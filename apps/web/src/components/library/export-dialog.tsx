@@ -320,7 +320,6 @@ function ProviderAction({
       ) : (
         <Button
           type={submit ? "submit" : "button"}
-          variant="outline"
           className="w-full min-w-0"
           data-testid={`export-${provider}-button`}
           disabled={status === "loading" || disabled}
