@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ChevronDown,
   ChevronRight,
   Download,
   ExternalLink,
@@ -10,7 +9,7 @@ import {
   Plus,
   Unlink,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { FileEntry, SongFile } from "@greenroom/shared";
 import { FileViewer } from "@/components/files/file-viewer";
@@ -82,7 +81,9 @@ function FileRow({
           aria-expanded={toggle.expanded}
           onClick={toggle.onToggle}
         >
-          {toggle.expanded ? <ChevronDown /> : <ChevronRight />}
+          <ChevronRight
+            className={`transition-transform duration-200 motion-reduce:transition-none ${toggle.expanded ? "rotate-90" : ""}`}
+          />
         </Button>
       ) : null}
       <Icon
@@ -189,6 +190,34 @@ function FolderGroup({
   onUnlink: (file: SongFile) => void;
 }) {
   const [expanded, setExpanded] = useState(true);
+  // `mounted` keeps the list in the DOM until the close transition ends.
+  const [mounted, setMounted] = useState(true);
+  // `open` drives the grid-rows transition; it trails `expanded` by a frame on expand.
+  const [open, setOpen] = useState(true);
+
+  useEffect(() => {
+    if (!expanded || open) return;
+    // Two frames, so the browser styles the 0fr state before the 1fr target.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setOpen(true));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [expanded, open]);
+
+  function onToggle() {
+    if (expanded) {
+      setExpanded(false);
+      setOpen(false);
+      // No transition fires under reduced motion, so unmount right away.
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setMounted(false);
+      }
+    } else {
+      setExpanded(true);
+      setMounted(true);
+    }
+  }
+
   return (
     <li className="flex min-w-0 flex-col gap-1.5">
       <FileRow
@@ -196,28 +225,33 @@ function FolderGroup({
         file={folder}
         busy={busy}
         onUnlink={() => onUnlink(folder)}
-        toggle={
-          autoAdded.length > 0
-            ? { expanded, onToggle: () => setExpanded((v) => !v) }
-            : undefined
-        }
+        toggle={autoAdded.length > 0 ? { expanded, onToggle } : undefined}
       />
-      {expanded && autoAdded.length > 0 ? (
-        <ul
-          data-testid="song-folder-files"
-          className="ml-4 flex min-w-0 flex-col gap-1.5 border-l-2 pl-2"
+      {mounted && autoAdded.length > 0 ? (
+        <div
+          inert={!expanded}
+          aria-hidden={!expanded}
+          onTransitionEnd={(e) => {
+            if (e.target === e.currentTarget && !expanded) setMounted(false);
+          }}
+          className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
         >
-          {autoAdded.map((f) => (
-            <li key={f.id} className="min-w-0">
-              <FileRow
-                bandId={bandId}
-                file={f}
-                busy={busy}
-                onUnlink={() => onUnlink(f)}
-              />
-            </li>
-          ))}
-        </ul>
+          <ul
+            data-testid="song-folder-files"
+            className="ml-4 flex min-h-0 min-w-0 flex-col gap-1.5 overflow-hidden border-l-2 pl-2"
+          >
+            {autoAdded.map((f) => (
+              <li key={f.id} className="min-w-0">
+                <FileRow
+                  bandId={bandId}
+                  file={f}
+                  busy={busy}
+                  onUnlink={() => onUnlink(f)}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
     </li>
   );
