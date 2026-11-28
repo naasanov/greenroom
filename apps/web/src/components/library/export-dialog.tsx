@@ -348,12 +348,10 @@ function ProviderAction({
 
 /** The connected YouTube account with a way out. */
 function YoutubeAccount({
-  displayName,
   justConnected,
   busy,
   onDisconnect,
 }: {
-  displayName: string | null;
   justConnected: boolean;
   busy: boolean;
   onDisconnect: () => void;
@@ -372,12 +370,7 @@ function YoutubeAccount({
           YouTube connected.
         </p>
       ) : null}
-      <div className="flex min-w-0 items-center justify-between gap-2">
-        <p className="min-w-0 truncate text-sm text-muted-foreground">
-          {displayName
-            ? `Saving playlists to YouTube as ${displayName}.`
-            : "Saving playlists to your YouTube account."}
-        </p>
+      <div className="flex min-w-0 items-center justify-end gap-2">
         <Button
           type="button"
           variant="ghost"
@@ -659,7 +652,6 @@ function ExportBody({
             : null}
           {youtubeState === "connected" ? (
             <YoutubeAccount
-              displayName={youtubeStatus.data?.displayName ?? null}
               justConnected={youtubeReturn === "start"}
               busy={busy}
               onDisconnect={() => disconnectYoutube.mutate()}
