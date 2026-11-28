@@ -251,7 +251,6 @@ function YoutubeQueueButton({ url }: { url: string | null }) {
 /** The saved-playlist prompt: connect YouTube, or the connected account with a way out. */
 function YoutubeAccount({
   connected,
-  displayName,
   justConnected,
   failed,
   busy,
@@ -259,7 +258,6 @@ function YoutubeAccount({
   onDisconnect,
 }: {
   connected: boolean;
-  displayName: string | null;
   justConnected: boolean;
   failed: boolean;
   busy: boolean;
@@ -281,12 +279,7 @@ function YoutubeAccount({
             YouTube connected.
           </p>
         ) : null}
-        <div className="flex items-center justify-between gap-2">
-          <p className="min-w-0 truncate text-sm text-muted-foreground">
-            {displayName
-              ? `Saving playlists to YouTube as ${displayName}.`
-              : "Saving playlists to your YouTube account."}
-          </p>
+        <div className="flex items-center justify-end gap-2">
           <Button
             type="button"
             variant="ghost"
@@ -570,7 +563,6 @@ function ExportBody({
       {youtubeStatus.data ? (
         <YoutubeAccount
           connected={youtubeStatus.data.connected}
-          displayName={youtubeStatus.data.displayName}
           justConnected={youtubeReturn === "start"}
           failed={youtubeConnectFailed}
           busy={busy}
