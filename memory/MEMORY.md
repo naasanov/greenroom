@@ -58,3 +58,4 @@ Before adding an entry, check for an existing one that covers it and update that
 - [Legacy column fallback and deletes](legacy-column-fallback-delete.md) — deleting a source reference must clear the fallback column or the derived value returns
 - [Identical-behavior refactors](identical-behavior-refactors.md) — name the old edge cases in the brief, pin them with tests, use opt-in flags not a normalized default
 - [Escalate unexplained test failures](escalate-unexplained-test-failures.md) — Sonnet cannot explain a failing or flaky spec: hand it to an Opus agent, do not quarantine
+- [Submit button double fire](submit-button-double-fire.md) — one trigger path per form action, in-flight guard, assert created-resource count before destructuring

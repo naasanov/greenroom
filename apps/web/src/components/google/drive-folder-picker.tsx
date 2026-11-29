@@ -14,6 +14,7 @@ import { GigsRootStep } from "@/components/google/gigs-root-step";
 import { Input } from "@/components/ui/input";
 import { isApiError } from "@/lib/api";
 import { useBands } from "@/lib/queries";
+import { filesKeys } from "@/lib/queries/files";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   fetchPickerConfig,
@@ -136,10 +137,11 @@ export function DriveFolderPicker({
     };
   }, [open, bandId]);
 
-  // Status queries refresh only when the flow ends so parents that swap on
-  // "folder set" do not unmount this dialog between the two steps.
+  // Status and Files listings refresh only when the flow ends so parents that
+  // swap on "folder set" do not unmount this dialog between the two steps.
   function finish() {
     void qc.invalidateQueries({ queryKey: googleKeys.all(bandId) });
+    void qc.invalidateQueries({ queryKey: filesKeys.all(bandId) });
     void qc.invalidateQueries({ queryKey: googleKeys.media(bandId) });
     onOpenChange(false);
   }
