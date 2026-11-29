@@ -1,0 +1,159 @@
+"use client";
+
+import { STAGING_ERROR_CODES, type StagingChangelog } from "@greenroom/shared";
+import { RightSheet } from "@/components/app/right-sheet";
+import { isApiError } from "@/lib/api";
+import { BUILD_SHA } from "./staging-flag";
+
+function relativeTime(iso: string): string {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "";
+  const mins = Math.max(0, Math.round((Date.now() - t) / 60_000));
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.round(hours / 24)}d ago`;
+}
+
+function Commits({ commits }: { commits: StagingChangelog["onMain"] }) {
+  // The api returns commits oldest or newest first; sort so newest is on top.
+  const sorted = [...commits].sort(
+    (a, b) => Date.parse(b.authoredAt) - Date.parse(a.authoredAt),
+  );
+  return (
+    <ul className="grid gap-1.5">
+      {sorted.map((c) => (
+        <li key={c.sha} className="flex items-baseline gap-2 text-sm">
+          <span className="min-w-0 flex-1 break-words">{c.summary}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {relativeTime(c.authoredAt)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const linkClass = "underline-offset-2 hover:underline focus-visible:underline";
+
+function Body({
+  data,
+  error,
+  loading,
+}: {
+  data?: StagingChangelog;
+  error: unknown;
+  loading: boolean;
+}) {
+  if (loading) {
+    return <p className="text-sm text-muted-foreground">Loading...</p>;
+  }
+  if (error || !data) {
+    const text =
+      isApiError(error, 503) && error.code === STAGING_ERROR_CODES.notConfigured
+        ? "Changelog is not set up on this server."
+        : "Could not load the changelog.";
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        {text}
+      </p>
+    );
+  }
+  return (
+    <div className="grid gap-5">
+      {data.groups.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Nothing staged right now.
+        </p>
+      ) : (
+        data.groups.map((g) => (
+          <section
+            key={g.pr.number}
+            data-testid="staging-group"
+            className="grid gap-2"
+          >
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <h3 className="text-sm leading-snug font-semibold">
+                  <a
+                    href={g.pr.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={linkClass}
+                  >
+                    {g.pr.title}
+                  </a>
+                </h3>
+                {g.issues.length > 0 ? (
+                  <ul className="mt-1 grid gap-0.5 text-xs text-muted-foreground">
+                    {g.issues.map((i) => (
+                      <li key={i.number}>
+                        <a
+                          href={i.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className={linkClass}
+                        >
+                          #{i.number} {i.title}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+              <div
+                data-testid="staging-group-actions"
+                className="flex shrink-0 items-center gap-1"
+              />
+            </div>
+            <Commits commits={g.commits} />
+          </section>
+        ))
+      )}
+      <section className="grid gap-2 border-t pt-4">
+        <h3 className="text-sm font-semibold">On main, not yet on prod</h3>
+        {data.onMain.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nothing waiting.</p>
+        ) : (
+          <Commits commits={data.onMain} />
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** Right sheet listing what is staged, grouped by PR. */
+export default function StagingChangelogPanel({
+  open,
+  onOpenChange,
+  data,
+  error,
+  loading,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  data?: StagingChangelog;
+  error: unknown;
+  loading: boolean;
+}) {
+  return (
+    <RightSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="What's new on staging"
+      testId="staging-changelog-sheet"
+      className="z-[44]"
+      footer={
+        <p
+          data-testid="staging-build-stamp"
+          className="px-4 py-2 text-xs text-muted-foreground"
+        >
+          Web build {BUILD_SHA}
+        </p>
+      }
+    >
+      <Body data={data} error={error} loading={loading} />
+    </RightSheet>
+  );
+}
