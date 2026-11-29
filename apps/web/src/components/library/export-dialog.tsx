@@ -37,7 +37,6 @@ import {
 } from "@/lib/queries/spotify-export";
 import {
   connectYoutube,
-  useDisconnectYoutube,
   useExportToYoutube,
   useYoutubeStatus,
 } from "@/lib/queries/youtube";
@@ -345,44 +344,16 @@ function ProviderAction({
   );
 }
 
-/** The connected YouTube account with a way out. */
-function YoutubeAccount({
-  justConnected,
-  busy,
-  onDisconnect,
-}: {
-  justConnected: boolean;
-  busy: boolean;
-  onDisconnect: () => void;
-}) {
+/** A one-time note after returning from the YouTube connect flow. */
+function YoutubeConnectedNote() {
   return (
-    <div
-      data-testid="export-youtube-account"
-      className="flex min-w-0 flex-col gap-1"
+    <p
+      role="status"
+      data-testid="export-youtube-connected"
+      className="text-sm font-medium"
     >
-      {justConnected ? (
-        <p
-          role="status"
-          data-testid="export-youtube-connected"
-          className="text-sm font-medium"
-        >
-          YouTube connected.
-        </p>
-      ) : null}
-      <div className="flex min-w-0 items-center justify-end gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="shrink-0"
-          data-testid="export-youtube-disconnect"
-          disabled={busy}
-          onClick={onDisconnect}
-        >
-          Disconnect
-        </Button>
-      </div>
-    </div>
+      YouTube connected.
+    </p>
   );
 }
 
@@ -458,16 +429,12 @@ function ExportBody({
   const youtubeExport = useExportToYoutube(bandId);
   const spotifyStatus = useSpotifyStatus();
   const youtubeStatus = useYoutubeStatus();
-  const disconnectYoutube = useDisconnectYoutube();
   const [youtubeConnectFailed, setYoutubeConnectFailed] = useState(
     youtubeReturn === "error",
   );
   const startedRef = useRef(false);
   const spotifyInFlight = useRef(false);
-  const busy =
-    exportMutation.isPending ||
-    youtubeExport.isPending ||
-    disconnectYoutube.isPending;
+  const busy = exportMutation.isPending || youtubeExport.isPending;
   const statusOf = (query: {
     isPending: boolean;
     data?: { connected: boolean };
@@ -649,12 +616,8 @@ function ExportBody({
                 "export-youtube-error",
               )
             : null}
-          {youtubeState === "connected" ? (
-            <YoutubeAccount
-              justConnected={youtubeReturn === "start"}
-              busy={busy}
-              onDisconnect={() => disconnectYoutube.mutate()}
-            />
+          {youtubeState === "connected" && youtubeReturn === "start" ? (
+            <YoutubeConnectedNote />
           ) : null}
         </ProviderAction>
         {anyExportable ? (
