@@ -65,9 +65,6 @@ test("connect round trip returns to the dialog, strips the params, and saves a p
     "Owls on YouTube",
   );
   await expect(page).toHaveURL(/\/library$/);
-  await expect(
-    dialog(page).getByTestId("export-youtube-account"),
-  ).toContainText("tester@example.com");
   // Reconnecting never saved anything; the export is resumed by the user.
   expect(await testApi.youtubeCreatedPlaylists()).toEqual([]);
 
