@@ -295,8 +295,13 @@ class Run {
     }
   }
 
+  // A main SHA that is already live keeps its success: the rollback restored it.
   async setMainStatus(state, description) {
     if (this.o.dryRun) return;
+    if (state !== "success" && state !== "pending" && this.mainWasLive) {
+      log(`main stays live; not posting ${state}: ${description}`);
+      return;
+    }
     try {
       await postStatus(this.o.repo, this.mainSha, state, description);
     } catch (err) {
@@ -968,6 +973,7 @@ async function main() {
         await rest("GET", `/repos/${opts.repo}/commits/${r.mainSha}/status`)
       ).statuses.find((s) => s.context === "staging");
     } catch {}
+    r.mainWasLive = mainStatus?.state === "success";
     if (needsPending(mainStatus))
       await r.setMainStatus("pending", descriptions.deploying());
 

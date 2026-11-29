@@ -66,8 +66,9 @@ jobs:
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           GH_TOKEN: ${{ github.token }}
-      - name: Mark cancelled run
-        if: cancelled()
+      # Runs after every outcome; it only touches pending statuses that point at this run.
+      - name: Mark interrupted run
+        if: always()
         run: node scripts/staging/deploy.mjs --finalize-cancelled
         env:
           GH_TOKEN: ${{ github.token }}
