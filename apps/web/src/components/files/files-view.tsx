@@ -27,6 +27,7 @@ import {
   type SegmentedOption,
 } from "@/components/app/segmented-toggle";
 import { DriveLinkPrompt } from "@/components/google/drive-link-prompt";
+import { GoogleLinkReturn } from "@/components/google/google-link-return";
 import { openMediaView } from "@/components/media/media-gallery-page";
 import { startDownload } from "@/components/media/media-download";
 import { Button } from "@/components/ui/button";
@@ -437,6 +438,7 @@ export function FilesView({
     >
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 p-3 md:p-4">
         <h1 className="sr-only">Files</h1>
+        <GoogleLinkReturn bandId={bandId} />
         <div className="flex items-center gap-1">
           <div className="min-w-0 flex-1">
             {data ? <Breadcrumbs crumbs={data.breadcrumbs} /> : null}
