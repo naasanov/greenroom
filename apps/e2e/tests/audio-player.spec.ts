@@ -456,6 +456,24 @@ test("Ctrl+arrow jumps between markers", async ({ page }) => {
   await expect.poll(() => positionSec(viewer)).toBe(0);
 });
 
+test("Ctrl+Left shortly after a marker goes to the one before it", async ({
+  page,
+}) => {
+  await addMarkerVia("One", 1000);
+  await addMarkerVia("Two", 3000);
+  const viewer = await openPlayer(page);
+  await expect(viewer.getByTestId("waveform-marker")).toHaveCount(2);
+  await page.keyboard.press("Control+ArrowRight");
+  await page.keyboard.press("Control+ArrowRight");
+  await expect.poll(() => positionSec(viewer)).toBe(3);
+  // Play a moment past the marker, then pause.
+  await page.keyboard.press(" ");
+  await page.waitForTimeout(700);
+  await page.keyboard.press(" ");
+  await page.keyboard.press("Control+ArrowLeft");
+  await expect.poll(() => positionSec(viewer)).toBe(1);
+});
+
 test("arrow keys in the marker title field do not seek", async ({ page }) => {
   const viewer = await openPlayer(page);
   await viewer.getByRole("button", { name: "Add marker" }).click();

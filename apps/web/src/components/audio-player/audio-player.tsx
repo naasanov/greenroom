@@ -51,6 +51,8 @@ const OWNS_ARROWS = `${OWNS_SPACE}, [role='slider']:not([data-seek-surface])`;
 const SEEK_STEP_MS = 5000;
 const SEEK_FINE_STEP_MS = 1000;
 const MARKER_JUMP_TOLERANCE_MS = 250;
+// Within this much listening time after a marker, Ctrl+Left skips to the one before it.
+const MARKER_BACK_WINDOW_MS = 2000;
 
 /** True where Space must keep its native meaning (typing or choosing text). */
 function ownsSpace(t: EventTarget | null): boolean {
@@ -199,12 +201,14 @@ export function AudioPlayer({
     markers,
     positionMs: engine.positionMs,
     durationMs: engine.durationMs,
+    rate: settings.rate,
   });
   useEffect(() => {
     keyRef.current = {
       markers,
       positionMs: engine.positionMs,
       durationMs: engine.durationMs,
+      rate: settings.rate,
     };
   });
   useEffect(() => {
@@ -213,25 +217,25 @@ export function AudioPlayer({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         if (e.defaultPrevented || e.altKey || ownsArrows(e.target)) return;
-        const { markers: ms, positionMs, durationMs } = keyRef.current;
+        const { markers: ms, positionMs, durationMs, rate } = keyRef.current;
         const dir = e.key === "ArrowRight" ? 1 : -1;
         e.preventDefault();
         let target: number;
         if (e.ctrlKey || e.metaKey) {
           const tol = MARKER_JUMP_TOLERANCE_MS;
-          const times = ms.map((m) => m.positionMs);
-          const next =
-            dir > 0
-              ? times
-                  .filter((t) => t > positionMs + tol)
-                  .sort((a, b) => a - b)[0]
-              : times
-                  .filter((t) => t < positionMs - tol)
-                  .sort((a, b) => b - a)[0];
-          if (next === undefined) {
-            if (dir > 0) return;
-            target = 0;
-          } else target = next;
+          const times = ms.map((m) => m.positionMs).sort((a, b) => a - b);
+          if (dir > 0) {
+            const next = times.find((t) => t > positionMs + tol);
+            if (next === undefined) return;
+            target = next;
+          } else {
+            // Like a CD player: early in a marker's section, go to the marker before it.
+            const cur = times.findLastIndex((t) => t <= positionMs + tol);
+            if (cur === -1) target = 0;
+            else if (positionMs - times[cur]! < MARKER_BACK_WINDOW_MS * rate)
+              target = cur > 0 ? times[cur - 1]! : 0;
+            else target = times[cur]!;
+          }
         } else {
           target =
             positionMs + dir * (e.shiftKey ? SEEK_FINE_STEP_MS : SEEK_STEP_MS);
