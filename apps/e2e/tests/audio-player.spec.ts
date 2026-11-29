@@ -420,21 +420,19 @@ const positionSec = async (viewer: ReturnType<typeof viewerOf>) =>
       .getAttribute("aria-valuenow"),
   );
 
-test("arrow keys seek 1 s and Shift+arrow seeks 5 s", async ({ page }) => {
+test("arrow keys seek 5 s and Shift+arrow seeks 1 s", async ({ page }) => {
   const viewer = await openPlayer(page);
   const wave = viewer.getByRole("slider", { name: "Seek" });
-  await page.keyboard.press("ArrowRight");
-  await expect(wave).toHaveAttribute("aria-valuenow", "1");
-  await page.keyboard.press("ArrowLeft");
-  await expect(wave).toHaveAttribute("aria-valuenow", "0");
   await page.keyboard.press("Shift+ArrowRight");
-  await expect(wave).toHaveAttribute("aria-valuenow", "5");
+  await expect(wave).toHaveAttribute("aria-valuenow", "1");
+  await page.keyboard.press("ArrowRight");
+  await expect(wave).toHaveAttribute("aria-valuenow", "6");
   // Clamped to the 6 s duration.
   await page.keyboard.press("Shift+ArrowRight");
   await expect(wave).toHaveAttribute("aria-valuenow", "6");
-  await page.keyboard.press("Shift+ArrowLeft");
-  await expect(wave).toHaveAttribute("aria-valuenow", "1");
   await page.keyboard.press("ArrowLeft");
+  await expect(wave).toHaveAttribute("aria-valuenow", "1");
+  await page.keyboard.press("Shift+ArrowLeft");
   await expect(wave).toHaveAttribute("aria-valuenow", "0");
 });
 
