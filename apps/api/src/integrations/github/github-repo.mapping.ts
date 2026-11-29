@@ -72,12 +72,18 @@ export function buildChangelog(
   raw: RawRepoData,
   now: Date = new Date(),
 ): StagingChangelog {
-  const staged = raw.prs.filter(
+  const candidates = raw.prs.filter(
     (p) =>
       !p.isCrossRepository &&
-      p.stagingState === "success" &&
       p.issues.some((i) => i.labels.includes(IN_STAGING_LABEL)),
   );
+  const staged = candidates.filter((p) => p.stagingState === "success");
+  const isSettling = (state: string | null) =>
+    state === null || state === "pending";
+  // A new head has no status until its deploy starts, so missing counts as deploying.
+  const deploying =
+    candidates.some((p) => isSettling(p.stagingState)) ||
+    (raw.mainHistory.length > 0 && isSettling(raw.mainHistory[0].stagingState));
   const groups = staged
     .map((p) => ({
       pr: { number: p.number, title: p.title, url: p.url, headSha: p.headSha },
@@ -103,6 +109,7 @@ export function buildChangelog(
       groups.map((g) => g.pr),
       liveMainSha,
     ),
+    deploying,
     liveMainSha,
     groups,
     onMain: raw.onMain

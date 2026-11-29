@@ -112,6 +112,66 @@ describe("buildChangelog", () => {
   });
 });
 
+describe("buildChangelog deploying", () => {
+  const main = (stagingState: string | null) => [
+    { ...commit("m1", "2026-01-09T00:00:00Z"), stagingState },
+  ];
+
+  it("is true when a staged PR head has no status yet", () => {
+    const out = buildChangelog(
+      raw({
+        prs: [pr(1, { stagingState: null })],
+        mainHistory: main("success"),
+      }),
+    );
+    assert.equal(out.deploying, true);
+  });
+
+  it("is true when a staged PR head is pending", () => {
+    const out = buildChangelog(
+      raw({
+        prs: [pr(1), pr(2, { stagingState: "pending" })],
+        mainHistory: main("success"),
+      }),
+    );
+    assert.equal(out.deploying, true);
+  });
+
+  it("is false when everything is success", () => {
+    const out = buildChangelog(
+      raw({ prs: [pr(1), pr(2)], mainHistory: main("success") }),
+    );
+    assert.equal(out.deploying, false);
+  });
+
+  it("ignores failed PRs and PRs that are not staged", () => {
+    const out = buildChangelog(
+      raw({
+        prs: [
+          pr(1),
+          pr(2, { stagingState: "failure" }),
+          pr(3, { stagingState: "error" }),
+          pr(4, { stagingState: null, isCrossRepository: true }),
+          pr(5, { stagingState: null, issues: [] }),
+        ],
+        mainHistory: main("success"),
+      }),
+    );
+    assert.equal(out.deploying, false);
+  });
+
+  it("is true when the newest main commit has no status or is pending", () => {
+    assert.equal(
+      buildChangelog(raw({ prs: [pr(1)], mainHistory: main(null) })).deploying,
+      true,
+    );
+    assert.equal(
+      buildChangelog(raw({ mainHistory: main("pending") })).deploying,
+      true,
+    );
+  });
+});
+
 describe("computeLiveKey", () => {
   it("is order independent, short, and changes with the live set", () => {
     const a = computeLiveKey(
@@ -167,10 +227,10 @@ describe("TtlCache", () => {
     };
   };
 
-  it("serves from cache for 60s then refetches", async () => {
+  it("serves from cache for 30s then refetches", async () => {
     const s = setup();
     assert.equal(await s.cache.get(), 1);
-    s.advance(59_000);
+    s.advance(29_000);
     assert.equal(await s.cache.get(), 1);
     s.advance(1_000);
     assert.equal(await s.cache.get(), 2);

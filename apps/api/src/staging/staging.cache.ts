@@ -1,4 +1,4 @@
-export const FRESH_MS = 60_000;
+export const FRESH_MS = 30_000;
 export const STALE_MAX_MS = 10 * 60_000;
 
 /** Caches one async value; concurrent callers share one fetch, errors fall back to a recent value. */

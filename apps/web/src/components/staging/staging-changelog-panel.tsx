@@ -62,6 +62,14 @@ function Body({
   }
   return (
     <div className="grid gap-5">
+      {data.deploying ? (
+        <p
+          data-testid="staging-deploying"
+          className="text-xs text-muted-foreground"
+        >
+          Deploying...
+        </p>
+      ) : null}
       {data.groups.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           Nothing staged right now.

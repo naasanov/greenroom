@@ -13,6 +13,8 @@ const commitSchema = z.object({
 /** Response of GET /staging/changelog (staging only). */
 export const stagingChangelogSchema = z.object({
   liveKey: z.string(),
+  /** True while a staging deploy is running or about to start. */
+  deploying: z.boolean(),
   liveMainSha: z.string().nullable(),
   groups: z.array(
     z.object({

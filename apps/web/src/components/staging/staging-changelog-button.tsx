@@ -24,10 +24,13 @@ export function StagingChangelogButton() {
   const { data, error, isPending } = useStagingChangelog();
   const seen = useSeenLiveKey();
   const openerRef = useRef<HTMLButtonElement>(null);
-  // The liveKey this page first saw; a later different value means a deploy.
+  // Only settled keys (no deploy running) are compared, so a push mid-deploy
+  // never looks like a new version. loadedKey is the first settled key seen.
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  const liveKey = data?.liveKey ?? null;
-  if (loadedKey === null && liveKey !== null) setLoadedKey(liveKey);
+  const [settledKey, setSettledKey] = useState<string | null>(null);
+  const liveKey = data && !data.deploying ? data.liveKey : null;
+  if (liveKey !== null && settledKey !== liveKey) setSettledKey(liveKey);
+  if (liveKey !== null && loadedKey === null) setLoadedKey(liveKey);
   const canPortal = useSyncExternalStore(
     noopSubscribe,
     () => true,
@@ -36,13 +39,14 @@ export function StagingChangelogButton() {
 
   // Keep the stored key current while the sheet is open.
   useEffect(() => {
-    if (open && liveKey) markLiveKeySeen(liveKey);
-  }, [open, liveKey]);
+    if (open && settledKey) markLiveKeySeen(settledKey);
+  }, [open, settledKey]);
 
   const showDot =
     !open &&
     !!data &&
-    (seen === null ? data.groups.length > 0 : data.liveKey !== seen);
+    settledKey !== null &&
+    (seen === null ? data.groups.length > 0 : settledKey !== seen);
   const showToast =
     liveKey !== null &&
     loadedKey !== null &&
