@@ -6,7 +6,7 @@ import {
   publicCalendarSchema,
   type PublicCalendar,
 } from "@greenroom/shared";
-import { ApiError, api, getApiUrl } from "@/lib/api";
+import { api, getApiUrl, readApiError } from "@/lib/api";
 
 const linkKey = (bandId: string) =>
   ["bands", bandId, "public-calendar"] as const;
@@ -41,6 +41,6 @@ export async function fetchPublicCalendar(
     `${getApiUrl()}/public/calendar/${encodeURIComponent(token)}`,
     { credentials: "omit" },
   );
-  if (!res.ok) throw new ApiError(res.status, res.statusText);
+  if (!res.ok) throw await readApiError(res);
   return publicCalendarSchema.parse(await res.json());
 }

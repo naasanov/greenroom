@@ -21,10 +21,38 @@ export class ApiError extends Error {
     readonly status: number,
     message: string,
     readonly code?: string,
+    /** The parsed JSON error body, for endpoint-specific fields. */
+    readonly body: Readonly<Record<string, unknown>> = {},
   ) {
     super(message);
     this.name = "ApiError";
   }
+}
+
+/**
+ * Parses the API error envelope (`{ message, code, ...extras }`) from a failed
+ * response. A non-JSON body or missing message falls back to the status text,
+ * then `fallback`.
+ */
+export async function readApiError(
+  res: Response,
+  fallback = "Request failed",
+): Promise<ApiError> {
+  let body: Record<string, unknown> = {};
+  try {
+    const data: unknown = await res.json();
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      body = data as Record<string, unknown>;
+    }
+  } catch {
+    // Non-JSON error body: the envelope fields stay empty.
+  }
+  const message =
+    typeof body.message === "string"
+      ? body.message
+      : res.statusText || fallback;
+  const code = typeof body.code === "string" ? body.code : undefined;
+  return new ApiError(res.status, message, code, body);
 }
 
 export const isApiError = (e: unknown, status?: number): e is ApiError =>
@@ -53,18 +81,7 @@ export async function api<T = void>(
   // A response the head script already started replaces the first GET; failures fall back to a fresh request.
   const early = method === "GET" ? takeEarlyResponse(path) : undefined;
   const res = early ? await early.catch(send) : await send();
-  if (!res.ok) {
-    let message = res.statusText || "Request failed";
-    let code: string | undefined;
-    try {
-      const data = (await res.json()) as { message?: unknown; code?: unknown };
-      if (typeof data.message === "string") message = data.message;
-      if (typeof data.code === "string") code = data.code;
-    } catch {
-      // Non-JSON error body: keep the status text.
-    }
-    throw new ApiError(res.status, message, code);
-  }
+  if (!res.ok) throw await readApiError(res);
   if (!schema) return undefined as T;
   return schema.parse(await res.json());
 }
