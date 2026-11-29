@@ -537,6 +537,33 @@ test("the private toggle is absent on someone else's marker", async ({
   ).toHaveCount(0);
 });
 
+test("a marker note typed in the sheet shows truncated on the card", async ({
+  page,
+}) => {
+  await addMarkerVia("Verse", 1000);
+  const viewer = await openPlayer(page);
+  const row = viewer.getByTestId("marker-row").filter({ hasText: "Verse" });
+  await expect(row.getByTestId("marker-note")).toHaveCount(0);
+  await row.click();
+  const sheet = viewer.getByRole("dialog", { name: "Edit marker" });
+  await sheet.getByLabel("Note").fill("Watch the tempo");
+  await sheet.getByLabel("Note").blur();
+  await sheet.getByRole("button", { name: "Close marker" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(row.getByTestId("marker-note")).toHaveText("Watch the tempo");
+
+  await row.click();
+  const long = "A very long note about this section. ".repeat(12).trim();
+  await sheet.getByLabel("Note").fill(long);
+  await sheet.getByLabel("Note").blur();
+  await sheet.getByRole("button", { name: "Close marker" }).click();
+  const note = row.getByTestId("marker-note");
+  await expect(note).toHaveClass(/truncate/);
+  expect(await note.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+    true,
+  );
+});
+
 test("the A-B loop survives a reload", async ({ page }) => {
   await addMarkerVia("Intro", 1000);
   await addMarkerVia("Mid", 3000);

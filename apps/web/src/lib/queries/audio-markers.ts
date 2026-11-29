@@ -118,6 +118,7 @@ export function useCreateAudioMarker(bandId: string, fileId: string) {
           positionMs: v.positionMs,
           title: v.title,
           isPrivate: false,
+          note: "",
           createdBy: me.data
             ? { userId: me.data.id, displayName: me.data.displayName }
             : null,

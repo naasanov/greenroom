@@ -23,6 +23,7 @@ const columns = {
   positionMs: audioMarkers.positionMs,
   title: audioMarkers.title,
   isPrivate: audioMarkers.isPrivate,
+  note: audioMarkers.note,
   createdAt: audioMarkers.createdAt,
   updatedAt: audioMarkers.updatedAt,
   userId: users.id,
@@ -35,6 +36,7 @@ type Row = {
   positionMs: number;
   title: string;
   isPrivate: boolean;
+  note: string;
   createdAt: Date;
   updatedAt: Date;
   userId: string | null;
@@ -47,6 +49,7 @@ const toMarker = (r: Row): AudioMarker => ({
   positionMs: r.positionMs,
   title: r.title,
   isPrivate: r.isPrivate && r.userId !== null,
+  note: r.note,
   createdBy:
     r.userId && r.displayName
       ? { userId: r.userId, displayName: r.displayName }
@@ -119,6 +122,7 @@ export class AudioMarkersService {
         positionMs: body.positionMs,
         title: body.title,
         isPrivate: body.isPrivate ?? false,
+        note: body.note ?? "",
         createdBy: userId,
       })
       .returning({ id: audioMarkers.id });
@@ -141,6 +145,7 @@ export class AudioMarkersService {
         positionMs: body.positionMs,
         title: body.title,
         isPrivate: body.isPrivate,
+        note: body.note,
       })
       .where(and(eq(audioMarkers.id, id), eq(audioMarkers.bandId, bandId)));
     return this.get(bandId, userId, id);

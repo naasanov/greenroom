@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  AUDIO_MARKER_NOTE_MAX,
   AUDIO_MARKER_TITLE_MAX,
   type AudioMarker,
   type UpdateAudioMarker,
@@ -26,6 +27,8 @@ const btn =
   "inline-flex min-h-11 items-center justify-center rounded-lg bg-white/10 px-3 text-sm font-medium text-white outline-none transition-colors hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/60 disabled:opacity-50";
 const field =
   "h-11 w-full rounded-lg border border-white/20 bg-white/10 px-3 text-base text-white outline-none placeholder:text-white/40 focus-visible:ring-2 focus-visible:ring-white/60";
+const noteField =
+  "min-h-[4.5rem] max-h-40 w-full resize-none rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-base text-white outline-none placeholder:text-white/40 focus-visible:ring-2 focus-visible:ring-white/60 [field-sizing:content]";
 
 /** Bottom panel for editing one marker; sits inside the viewer, not a portal. */
 export function MarkerSheet({
@@ -50,6 +53,7 @@ export function MarkerSheet({
   focusTitle?: boolean;
 }) {
   const [title, setTitle] = useState(marker.title);
+  const [note, setNote] = useState(marker.note);
   const [timeText, setTimeText] = useState(formatTime(marker.positionMs, true));
   const [timeError, setTimeError] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -58,6 +62,10 @@ export function MarkerSheet({
   const posRef = useRef(marker.positionMs);
   const dirtyPos = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const noteFocused = useRef(false);
+  const noteRef = useRef(marker.note);
+  const savedNote = useRef(marker.note);
   const titleFocused = useRef(false);
   const titleInput = useRef<HTMLInputElement>(null);
   const timeFocused = useRef(false);
@@ -86,6 +94,13 @@ export function MarkerSheet({
     if (!titleFocused.current) setTitle(marker.title);
   }, [marker.title]);
   useEffect(() => {
+    savedNote.current = marker.note;
+    if (!noteFocused.current) {
+      noteRef.current = marker.note;
+      setNote(marker.note);
+    }
+  }, [marker.note]);
+  useEffect(() => {
     if (dirtyPos.current) return;
     posRef.current = marker.positionMs;
     if (!timeFocused.current) {
@@ -94,7 +109,18 @@ export function MarkerSheet({
     }
   }, [marker.positionMs]);
 
+  const flushNote = () => {
+    if (noteTimer.current) clearTimeout(noteTimer.current);
+    noteTimer.current = null;
+    const n = noteRef.current.trim();
+    if (n !== savedNote.current) {
+      savedNote.current = n;
+      onChangeRef.current({ note: n });
+    }
+  };
+
   const flush = () => {
+    flushNote();
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
     if (dirtyPos.current) {
@@ -109,6 +135,13 @@ export function MarkerSheet({
     dirtyPos.current = true;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(flush, PERSIST_DEBOUNCE_MS);
+  };
+
+  const changeNote = (value: string) => {
+    noteRef.current = value;
+    setNote(value);
+    if (noteTimer.current) clearTimeout(noteTimer.current);
+    noteTimer.current = setTimeout(flushNote, PERSIST_DEBOUNCE_MS);
   };
 
   const setPosition = (ms: number) => {
@@ -176,6 +209,8 @@ export function MarkerSheet({
     deleted.current = true;
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
+    if (noteTimer.current) clearTimeout(noteTimer.current);
+    noteTimer.current = null;
     dirtyPos.current = false;
     onDelete();
   };
@@ -243,6 +278,23 @@ export function MarkerSheet({
           </button>
         ))}
       </div>
+
+      <label className="flex flex-col gap-1 text-xs text-white/70">
+        Note
+        <textarea
+          className={noteField}
+          rows={3}
+          placeholder="Add a note"
+          value={note}
+          maxLength={AUDIO_MARKER_NOTE_MAX}
+          onChange={(e) => changeNote(e.target.value)}
+          onFocus={() => (noteFocused.current = true)}
+          onBlur={() => {
+            noteFocused.current = false;
+            flushNote();
+          }}
+        />
+      </label>
 
       {isMine && (
         <div className="flex min-h-11 items-center justify-between gap-2">

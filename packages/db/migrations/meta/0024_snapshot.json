@@ -4177,6 +4177,13 @@
           "notNull": true,
           "default": false
         },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
         "created_by": {
           "name": "created_by",
           "type": "uuid",

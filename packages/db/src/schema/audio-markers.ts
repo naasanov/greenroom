@@ -1,4 +1,11 @@
-import { boolean, index, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  integer,
+  pgTable,
+  text,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { bands } from "./bands.js";
 import { users } from "./users.js";
 import { createdAt, id, updatedAt } from "./helpers.js";
@@ -15,6 +22,7 @@ export const audioMarkers = pgTable(
     positionMs: integer("position_ms").notNull(),
     title: text("title").notNull(),
     isPrivate: boolean("is_private").notNull().default(false),
+    note: text("note").notNull().default(""),
     createdBy: uuid("created_by").references(() => users.id, {
       onDelete: "set null",
     }),

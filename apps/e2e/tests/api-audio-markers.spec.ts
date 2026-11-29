@@ -15,6 +15,7 @@ interface Marker {
   positionMs: number;
   title: string;
   isPrivate: boolean;
+  note: string;
   createdBy: { userId: string; displayName: string } | null;
 }
 
@@ -268,4 +269,47 @@ test("only the creator can change visibility; others can still rename", async ({
     title: "renamed",
     isPrivate: false,
   });
+});
+
+test("note round-trips through create, patch and list; over-max is 400", async ({
+  testApi,
+}) => {
+  const { ava, ben, audio } = await setup(testApi);
+  const url = markersUrl(audio.id);
+
+  const plain = (await (
+    await ava.post(url, { data: { positionMs: 1, title: "plain" } })
+  ).json()) as Marker;
+  expect(plain.note).toBe("");
+
+  const created = (await (
+    await ava.post(url, {
+      data: { positionMs: 2, title: "noted", note: "  watch the tempo  " },
+    })
+  ).json()) as Marker;
+  expect(created.note).toBe("watch the tempo");
+
+  // Any member who can edit the marker can edit its note.
+  const patched = await ben.patch(markerUrl(created.id), {
+    data: { note: "slower here" },
+  });
+  expect(patched.status()).toBe(200);
+  expect(((await patched.json()) as Marker).note).toBe("slower here");
+
+  const listed = (await (await ava.get(url)).json()) as Marker[];
+  expect(listed.map((m) => m.note)).toEqual(["", "slower here"]);
+
+  const tooLong = "x".repeat(1001);
+  expect(
+    (
+      await ava.post(url, {
+        data: { positionMs: 3, title: "long", note: tooLong },
+      })
+    ).status(),
+  ).toBe(400);
+  expect(
+    (
+      await ava.patch(markerUrl(created.id), { data: { note: tooLong } })
+    ).status(),
+  ).toBe(400);
 });

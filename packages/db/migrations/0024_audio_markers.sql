@@ -5,12 +5,14 @@ CREATE TABLE IF NOT EXISTS "audio_markers" (
 	"position_ms" integer NOT NULL,
 	"title" text NOT NULL,
 	"is_private" boolean DEFAULT false NOT NULL,
+	"note" text DEFAULT '' NOT NULL,
 	"created_by" uuid,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 ALTER TABLE "audio_markers" ADD COLUMN IF NOT EXISTS "is_private" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "audio_markers" ADD COLUMN IF NOT EXISTS "note" text DEFAULT '' NOT NULL;--> statement-breakpoint
 DO $$ BEGIN
 	ALTER TABLE "audio_markers" ADD CONSTRAINT "audio_markers_band_id_bands_id_fk" FOREIGN KEY ("band_id") REFERENCES "public"."bands"("id") ON DELETE cascade ON UPDATE no action;
 EXCEPTION WHEN duplicate_object THEN NULL;

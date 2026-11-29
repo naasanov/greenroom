@@ -54,6 +54,14 @@ export function MarkerList({
                 )}
                 <span className="truncate">{m.title}</span>
               </span>
+              {m.note && (
+                <span
+                  data-testid="marker-note"
+                  className="block truncate text-xs text-white/70"
+                >
+                  {m.note}
+                </span>
+              )}
               <span className="block truncate text-xs text-white/60">
                 {m.createdBy
                   ? `added by ${m.createdBy.displayName}`
