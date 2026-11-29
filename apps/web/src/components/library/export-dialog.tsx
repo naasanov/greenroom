@@ -32,7 +32,6 @@ import {
 } from "@/lib/queries/spotify-export";
 import {
   connectYoutube,
-  useDisconnectYoutube,
   useExportToYoutube,
   useYoutubeStatus,
 } from "@/lib/queries/youtube";
@@ -248,49 +247,34 @@ function YoutubeQueueButton({ url }: { url: string | null }) {
   );
 }
 
-/** The saved-playlist prompt: connect YouTube, or the connected account with a way out. */
+/** The saved-playlist prompt: connect YouTube, or a note that the connection just succeeded. */
 function YoutubeAccount({
   connected,
   justConnected,
   failed,
   busy,
   onConnect,
-  onDisconnect,
 }: {
   connected: boolean;
   justConnected: boolean;
   failed: boolean;
   busy: boolean;
   onConnect: () => void;
-  onDisconnect: () => void;
 }) {
   if (connected) {
+    if (!justConnected) return null;
     return (
       <div
         data-testid="export-youtube-account"
         className="flex flex-col gap-1 border-t pt-4"
       >
-        {justConnected ? (
-          <p
-            role="status"
-            data-testid="export-youtube-connected"
-            className="text-sm font-medium"
-          >
-            YouTube connected.
-          </p>
-        ) : null}
-        <div className="flex items-center justify-end gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-testid="export-youtube-disconnect"
-            disabled={busy}
-            onClick={onDisconnect}
-          >
-            Disconnect
-          </Button>
-        </div>
+        <p
+          role="status"
+          data-testid="export-youtube-connected"
+          className="text-sm font-medium"
+        >
+          YouTube connected.
+        </p>
       </div>
     );
   }
@@ -383,15 +367,11 @@ function ExportBody({
   const exportMutation = useExportToSpotify(bandId);
   const youtubeExport = useExportToYoutube(bandId);
   const youtubeStatus = useYoutubeStatus();
-  const disconnectYoutube = useDisconnectYoutube();
   const [youtubeConnectFailed, setYoutubeConnectFailed] = useState(
     youtubeReturn === "error",
   );
   const startedRef = useRef(false);
-  const busy =
-    exportMutation.isPending ||
-    youtubeExport.isPending ||
-    disconnectYoutube.isPending;
+  const busy = exportMutation.isPending || youtubeExport.isPending;
 
   const run = (value: string) =>
     exportMutation.mutate(
@@ -570,7 +550,6 @@ function ExportBody({
             setYoutubeConnectFailed(false);
             connectYoutube(returnPath(returnTo, target.kind, name.trim()));
           }}
-          onDisconnect={() => disconnectYoutube.mutate()}
         />
       ) : null}
       <div className="border-t pt-5">

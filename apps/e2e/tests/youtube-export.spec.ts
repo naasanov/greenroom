@@ -157,8 +157,20 @@ test("a connected user saves a gig setlist in order and can disconnect", async (
   expect(playlist!.videoIds).toEqual(["redLine", "harborLights"]);
 
   await dialog(page).getByRole("button", { name: "Done" }).click();
+  await page.goto("/settings?tab=connections");
+  await page
+    .getByTestId("settings-youtube")
+    .getByRole("button", { name: "Disconnect" })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Disconnect" })
+    .click();
+  await expect(page.getByTestId("settings-youtube-status")).toHaveText(
+    "Not connected",
+  );
+  await page.goBack();
   await page.getByRole("button", { name: "Export to Spotify" }).click();
-  await dialog(page).getByTestId("export-youtube-disconnect").click();
   await expect(connectButton(page)).toBeVisible();
   await expect(save(page)).toHaveCount(0);
   await expect(queue(page)).toBeEnabled();
