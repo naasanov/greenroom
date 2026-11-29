@@ -59,5 +59,11 @@ jobs:
         with:
           node-version: 22
       - uses: superfly/flyctl-actions/setup-flyctl@master
+      # Installed from main's lockfile version so `turbo prune` never runs a binary from the merged tree.
+      - name: Install turbo
+        run: |
+          v=$(awk '/^importers:/{i=1} i&&/^  \.:/{r=1;next} r&&/^  [^ ]/{exit} r&&/^      turbo:/{t=1;next} t&&/version:/{print $2;exit}' pnpm-lock.yaml)
+          test -n "$v"
+          npm i -g "turbo@$v"
       - name: Build and deploy staging
         run: node scripts/staging/deploy.mjs
