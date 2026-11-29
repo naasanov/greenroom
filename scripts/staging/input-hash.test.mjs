@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildEntries, hashFiles, listFiles } from "./input-hash.mjs";
+import {
+  buildEntries,
+  hashFiles,
+  listFiles,
+  pruneArgs,
+} from "./input-hash.mjs";
 
 const b = (s) => Buffer.from(s);
 const tree = {
@@ -85,4 +90,11 @@ test("listFiles sorts and skips .turbo and node_modules", () => {
   } finally {
     rmSync(d, { recursive: true, force: true });
   }
+});
+
+test("pruneArgs skips turbo version inference", () => {
+  const args = pruneArgs("@greenroom/api", "/tmp/o");
+  assert.ok(args.includes("--skip-infer"));
+  assert.ok(args.indexOf("--skip-infer") < args.indexOf("prune"));
+  assert.deepEqual(args.slice(-2), ["--out-dir", "/tmp/o"]);
 });

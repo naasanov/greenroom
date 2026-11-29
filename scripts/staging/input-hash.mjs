@@ -58,24 +58,30 @@ export function buildEntries({ pruned, tree, main }) {
   ];
 }
 
+/** --skip-infer stops turbo from delegating to a repo-local turbo binary in the merged tree. */
+export const pruneArgs = (pkg, out) => [
+  "--skip-infer",
+  "prune",
+  pkg,
+  "--docker",
+  "--out-dir",
+  out,
+];
+
 export function computeHash({ tree, app, main }) {
   const pkg = PACKAGES[app];
   if (!pkg) throw new Error(`unknown app: ${app}`);
   const out = mkdtempSync(join(tmpdir(), "input-hash-"));
   try {
-    execFileSync(
-      process.env.TURBO_BIN || "turbo",
-      ["prune", pkg, "--docker", "--out-dir", out],
-      {
-        cwd: tree,
-        stdio: ["ignore", "pipe", "pipe"],
-        env: {
-          ...process.env,
-          TURBO_TELEMETRY_DISABLED: "1",
-          DO_NOT_TRACK: "1",
-        },
+    execFileSync(process.env.TURBO_BIN || "turbo", pruneArgs(pkg, out), {
+      cwd: tree,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...process.env,
+        TURBO_TELEMETRY_DISABLED: "1",
+        DO_NOT_TRACK: "1",
       },
-    );
+    });
     const rd = (base, p) => readFileSync(join(base, p));
     return hashFiles(
       buildEntries({

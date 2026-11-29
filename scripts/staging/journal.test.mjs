@@ -166,3 +166,37 @@ test("idx is contiguous across merged PRs", () => {
     [0, 1, 2, 3],
   );
 });
+
+test("stale PR that did not change main's migration does not edit it", () => {
+  const main2 = { ...mainSqlByTag, "0001_a": "a2" };
+  const state = {
+    applied: appliedOf(["init", 1000], ["a2", 2000]),
+    deployed: [{ tag: "0001_a", hash: sha256("a2") }],
+    stagedPrs: [],
+  };
+  const p = {
+    number: 5,
+    entries: mainEntries,
+    sqlByTag: mainSqlByTag,
+    changedTags: [],
+  };
+  const r = normalizeJournal({
+    mainEntries,
+    mainSqlByTag: main2,
+    prs: [p],
+    state,
+  });
+  assert.deepEqual(r.rejections, []);
+  assert.equal(r.sqlByTag["0001_a"], "a2");
+});
+
+test("PR that changed main's unapplied migration still edits it", () => {
+  const p = {
+    number: 5,
+    entries: mainEntries,
+    sqlByTag: { ...mainSqlByTag, "0001_a": "a2" },
+    changedTags: ["0001_a"],
+  };
+  const r = run([p]);
+  assert.equal(r.sqlByTag["0001_a"], "a2");
+});

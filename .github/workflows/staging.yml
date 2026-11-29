@@ -6,8 +6,7 @@ on:
   issues:
     types: [labeled, unlabeled]
   pull_request_target:
-    branches: [main]
-    types: [synchronize, closed, reopened, edited]
+    types: [opened, reopened, synchronize, closed, edited, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -24,7 +23,7 @@ jobs:
     outputs:
       relevant: ${{ steps.gate.outputs.relevant }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: main
           persist-credentials: false
@@ -37,28 +36,25 @@ jobs:
     needs: gate
     if: needs.gate.outputs.relevant == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     concurrency:
       group: staging-deploy
       cancel-in-progress: false
     environment:
       name: stage
       url: https://staging.greenroom.fyi
-    env:
-      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       # Workflow code, scripts and Fly tomls always come from main. The merged tree is built
       # by the driver with git only and is sent to Fly's remote builder as the build context.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - uses: superfly/flyctl-actions/setup-flyctl@98172f70657cb3e15db199af139be99bd3e61200 # master
       # Installed from main's lockfile version so `turbo prune` never runs a binary from the merged tree.
       - name: Install turbo
         run: |
@@ -67,3 +63,11 @@ jobs:
           npm i -g "turbo@$v"
       - name: Build and deploy staging
         run: node scripts/staging/deploy.mjs
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+      - name: Mark cancelled run
+        if: cancelled()
+        run: node scripts/staging/deploy.mjs --finalize-cancelled
+        env:
+          GH_TOKEN: ${{ github.token }}

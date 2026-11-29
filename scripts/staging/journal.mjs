@@ -18,6 +18,7 @@ export const sha256 = (text) => createHash("sha256").update(text).digest("hex");
  * Returns { entries, rejections, orphans, bumps, sqlByTag }; the caller drops rejected PRs and re-runs.
  */
 export function normalizeJournal({ mainEntries, mainSqlByTag, prs, state }) {
+  // pr.changedTags (optional) lists tags whose .sql the PR changed since its merge-base with main.
   if (!state) {
     throw new Error("migration state is required to normalize the journal");
   }
@@ -61,6 +62,14 @@ export function normalizeJournal({ mainEntries, mainSqlByTag, prs, state }) {
         throw new Error(`PR #${pr.number} has no SQL for ${e.tag}`);
       const prior = placed.get(e.tag);
       if (prior && prior.sql === sql) continue; // on main, or stacked on an earlier PR
+      // A PR that did not touch main's migration is only behind main, so main's SQL wins.
+      if (
+        prior &&
+        prior.pr === null &&
+        pr.changedTags &&
+        !pr.changedTags.includes(e.tag)
+      )
+        continue;
       if (editedAfterStaging(e.tag, sql)) {
         reason = `migration ${e.tag} edited after staging`;
         break;
@@ -165,6 +174,15 @@ function readSide(dir, ref) {
   return { journal, sqlByTag };
 }
 
+/** Tags of migration .sql files the ref changed relative to its merge-base with base. */
+function changedTags(dir, base, ref) {
+  const mb = git(dir, ["merge-base", base, ref]).trim();
+  return git(dir, ["diff", "--name-only", mb, ref, "--", MIGRATIONS_DIR])
+    .split("\n")
+    .filter((f) => f.endsWith(".sql"))
+    .map((f) => f.slice(f.lastIndexOf("/") + 1, -".sql".length));
+}
+
 function arg(argv, name, fallback) {
   const i = argv.indexOf(name);
   if (i < 0) {
@@ -178,10 +196,16 @@ export function runNormalize(argv) {
   const tree = arg(argv, "--tree");
   const state = JSON.parse(readFileSync(arg(argv, "--state"), "utf8"));
   const prRefs = JSON.parse(readFileSync(arg(argv, "--prs"), "utf8"));
-  const base = readSide(tree, arg(argv, "--base", "origin/main"));
+  const baseRef = arg(argv, "--base", "origin/main");
+  const base = readSide(tree, baseRef);
   const prs = prRefs.map(({ number, ref }) => {
     const side = readSide(tree, ref);
-    return { number, entries: side.journal.entries, sqlByTag: side.sqlByTag };
+    return {
+      number,
+      entries: side.journal.entries,
+      sqlByTag: side.sqlByTag,
+      changedTags: changedTags(tree, baseRef, ref),
+    };
   });
   const result = normalizeJournal({
     mainEntries: base.journal.entries,

@@ -2,14 +2,18 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { graphql } from "./github.mjs";
+import { fetchStagingStatus } from "./staged-set.mjs";
 
 export const STAGING_LABEL = "factory:in-staging";
 
-/** closingIssueLabels: label names across the PR's closing issues. */
+/**
+ * closingIssueLabels: label names across the PR's closing issues.
+ * headHasStatus: the PR head SHA already carries a `staging` commit status.
+ */
 export function isRelevant(
   eventName,
   payload,
-  { closingIssueLabels = [] } = {},
+  { closingIssueLabels = [], headHasStatus = false } = {},
 ) {
   switch (eventName) {
     case "push":
@@ -22,9 +26,14 @@ export function isRelevant(
       if (!pr || pr.head?.repo?.full_name !== payload.repository?.full_name) {
         return false;
       }
-      if (pr.base?.ref !== "main" && !payload.changes?.base) return false;
-      if (payload.action === "edited" && !payload.changes?.base) return false;
-      return closingIssueLabels.includes(STAGING_LABEL);
+      const changes = payload.changes;
+      if (payload.action === "edited" && !changes?.base && !changes?.body) {
+        return false;
+      }
+      if (headHasStatus) return true;
+      const baseWasMain =
+        pr.base?.ref === "main" || changes?.base?.ref?.from === "main";
+      return baseWasMain && closingIssueLabels.includes(STAGING_LABEL);
     }
     default:
       return false;
@@ -59,10 +68,21 @@ async function main() {
     readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"),
   );
   let closingIssueLabels = [];
-  if (eventName === "pull_request_target") {
+  let headHasStatus = false;
+  const pr = payload.pull_request;
+  if (
+    eventName === "pull_request_target" &&
+    pr?.head?.repo?.full_name === payload.repository?.full_name
+  ) {
     closingIssueLabels = await fetchClosingIssueLabels(payload);
+    headHasStatus = Boolean(
+      await fetchStagingStatus(payload.repository.full_name, pr.head.sha),
+    );
   }
-  const relevant = isRelevant(eventName, payload, { closingIssueLabels });
+  const relevant = isRelevant(eventName, payload, {
+    closingIssueLabels,
+    headHasStatus,
+  });
   console.log(`event=${eventName} relevant=${relevant}`);
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(process.env.GITHUB_OUTPUT, `relevant=${relevant}\n`);

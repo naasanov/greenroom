@@ -15,12 +15,18 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { rest, graphql } from "./github.mjs";
-import { fetchOpenPrs, fetchStatuses, selectStaged } from "./staged-set.mjs";
+import {
+  fetchOpenPrs,
+  fetchStagingStatus,
+  fetchStatuses,
+  selectStaged,
+} from "./staged-set.mjs";
 import {
   postStatus,
   descriptions,
   conflictReason,
-  isStickyFailure,
+  runUrl,
+  truncate,
 } from "./status.mjs";
 import { sha256 } from "./journal.mjs";
 
@@ -79,9 +85,91 @@ export function decideFailure({ attempt, changedMerged, kind }) {
   return { action: "fail", reason: `failed: ${kind}` };
 }
 
-/** A PR needs a fresh "deploying" mark when it has no status or an unfinished one. */
-export const isChanged = (status) =>
-  !status || (status.state !== "success" && !isStickyFailure(status));
+/** Only heads with no staging status yet get a "deploying" mark. */
+export const needsPending = (status) => !status;
+
+/** Heads that were never live: no status or a pending one at run start. */
+export function neverLivePrs(included, statuses) {
+  return new Set(
+    included
+      .filter((p) => {
+        const st = statuses.get(p.headRefOid);
+        return !st || st.state === "pending";
+      })
+      .map((p) => p.number),
+  );
+}
+
+/** PRs a failed attempt drops: unfinished heads, or PRs absent from the previous deployed set. */
+export function changedPrs(included, statuses, previous) {
+  const prev = new Set(previous ?? []);
+  return new Set(
+    included
+      .filter((p) => {
+        const st = statuses.get(p.headRefOid);
+        return (
+          !st ||
+          st.state === "pending" ||
+          st.state === "error" ||
+          !prev.has(p.number)
+        );
+      })
+      .map((p) => p.number),
+  );
+}
+
+/** previous/merged/staged are PR number collections. gone PRs own orphans; dropped ones are still staged. */
+export function orphanCandidates({ previous, merged, staged }) {
+  const mergedSet = new Set(merged);
+  const stagedSet = new Set(staged);
+  const left = [...new Set(previous)].filter((n) => !mergedSet.has(n));
+  return {
+    gone: left.filter((n) => !stagedSet.has(n)),
+    dropped: left.filter((n) => stagedSet.has(n)),
+  };
+}
+
+/** Adds the applied-migration note to a failure description when it fits. */
+export function appendMigrationNote(description, tag) {
+  const note = ` (migration ${tag} stays applied)`;
+  return description.length + note.length <= 140
+    ? description + note
+    : description;
+}
+
+const PROD_UNREACHABLE =
+  /unauthori[sz]ed|not authori[sz]ed|forbidden|permission|could not find|not found|no access/i;
+
+/** Classifies `flyctl status` on a prod app: reachable, unreachable (denied) or unknown. */
+export function classifyProdProbe({ ok, output }) {
+  if (ok) return { kind: "reachable", line: null };
+  const line = String(output ?? "")
+    .split("\n")
+    .find((l) => PROD_UNREACHABLE.test(l));
+  return line
+    ? { kind: "unreachable", line: line.trim().slice(0, 200) }
+    : { kind: "unknown", line: null };
+}
+
+/** First line of an error message, truncated, never a full command line. */
+export function errLine(err) {
+  const first = String(err?.message ?? err).split("\n")[0];
+  const text = /^Command failed:/.test(first)
+    ? `command failed${err?.status != null ? ` (exit ${err.status})` : ""}`
+    : first;
+  return text.slice(0, 300);
+}
+
+/** entries: [{ sha, status }]. Heads whose pending staging status belongs to this run. */
+export const cancelledTargets = (entries, url) =>
+  entries
+    .filter(
+      (e) =>
+        e.status?.state === "pending" &&
+        url !== undefined &&
+        e.status.target_url === url,
+    )
+    .map((e) => e.sha);
 
 export const orphanMarker = (tag) => `<!-- staging-orphan-migration:${tag} -->`;
 
@@ -149,6 +237,9 @@ class Run {
       orphans: [],
       notes: [],
     };
+    this.pendingPrs = [];
+    this.everMerged = new Set();
+    this.appliedTags = new Map();
     this.tmp = mkdtempSync(
       join(process.env.RUNNER_TEMP ?? tmpdir(), "staging-"),
     );
@@ -193,9 +284,14 @@ class Run {
         log(`#${pr.number} head moved; not posting status`);
         return;
       }
-      await postStatus(this.o.repo, pr.headRefOid, state, description);
+      const tag = this.appliedTags.get(pr.number);
+      const text =
+        state === "failure" && tag
+          ? appendMigrationNote(description, tag)
+          : description;
+      await postStatus(this.o.repo, pr.headRefOid, state, text);
     } catch (err) {
-      log(`warning: status for #${pr.number} failed: ${err.message}`);
+      log(`warning: status for #${pr.number} failed: ${errLine(err)}`);
     }
   }
 
@@ -204,7 +300,7 @@ class Run {
     try {
       await postStatus(this.o.repo, this.mainSha, state, description);
     } catch (err) {
-      log(`warning: main status failed: ${err.message}`);
+      log(`warning: main status failed: ${errLine(err)}`);
     }
   }
 
@@ -274,7 +370,7 @@ class Run {
     } catch (err) {
       return {
         ok: false,
-        reason: `skipped: could not fetch head (${err.message})`.slice(0, 140),
+        reason: truncate(`skipped: could not fetch head (${errLine(err)})`),
       };
     }
     try {
@@ -427,9 +523,14 @@ class Run {
     return files;
   }
 
-  // Only PRs that left the staged set own orphans; skipped or excluded PRs are still staged.
-  async handleOrphans(orphans, state) {
-    const gone = (state.stagedPrs ?? []).filter((n) => !this.stagedNow.has(n));
+  // Only PRs that left the staged set own orphans; dropped but still staged PRs get a note.
+  async handleOrphans(orphans, state, merged) {
+    const previous = [...(state.stagedPrs ?? []), ...this.everMerged];
+    const { gone, dropped } = orphanCandidates({
+      previous,
+      merged: merged.map((p) => p.number),
+      staged: this.stagedNow,
+    });
     for (const o of orphans) {
       if (!o.tag) {
         log(
@@ -438,18 +539,28 @@ class Run {
         this.summary.orphans.push(`${o.hash.slice(0, 12)} (no tag)`);
         continue;
       }
-      let owners = [];
-      for (const n of gone) {
+      const owns = async (n) => {
         try {
-          if ((await this.prFiles(n)).includes(`${MIGRATIONS}/${o.tag}.sql`))
-            owners.push(n);
+          return (await this.prFiles(n)).includes(`${MIGRATIONS}/${o.tag}.sql`);
         } catch (err) {
-          log(`warning: could not read files of #${n}: ${err.message}`);
+          log(`warning: could not read files of #${n}: ${errLine(err)}`);
+          return false;
         }
+      };
+      const owners = [];
+      for (const n of gone) if (await owns(n)) owners.push(n);
+      for (const n of dropped) {
+        if (!(await owns(n))) continue;
+        this.appliedTags.set(n, o.tag);
+        this.summary.notes.push(
+          `migration ${o.tag} from #${n} stays applied while #${n} is not in the staged build`,
+        );
       }
       if (owners.length === 0) {
-        log(`warning: orphan migration ${o.tag} has no attributable PR`);
-        this.summary.orphans.push(`${o.tag} (no attributable PR)`);
+        if (!dropped.some((n) => this.appliedTags.get(n) === o.tag)) {
+          log(`warning: orphan migration ${o.tag} has no attributable PR`);
+          this.summary.orphans.push(`${o.tag} (no attributable PR)`);
+        }
         continue;
       }
       for (const n of owners) {
@@ -459,7 +570,7 @@ class Run {
           await this.flagOrphan(o.tag, n);
         } catch (err) {
           log(
-            `warning: flagging orphan ${o.tag} for #${n} failed: ${err.message}`,
+            `warning: flagging orphan ${o.tag} for #${n} failed: ${errLine(err)}`,
           );
         }
       }
@@ -506,20 +617,34 @@ class Run {
   }
 
   // ----- steps 7-9 -----
-  guardProd() {
+  // Fails closed: only a clear access denial counts as unreachable; anything else retries then aborts.
+  async guardProd() {
     for (const app of PROD_APPS) {
-      let reached = true;
-      try {
-        run("flyctl", ["status", "--app", app], {
-          stdio: ["ignore", "ignore", "ignore"],
-        });
-      } catch {
-        reached = false;
+      let verdict;
+      for (let i = 0; i < 3; i++) {
+        let probe;
+        try {
+          run("flyctl", ["status", "--app", app, "--json"]);
+          probe = { ok: true };
+        } catch (err) {
+          probe = {
+            ok: false,
+            output: `${err.stdout ?? ""}\n${err.stderr ?? ""}`,
+          };
+        }
+        verdict = classifyProdProbe(probe);
+        if (verdict.kind !== "unknown") break;
+        if (i < 2) await sleep(3000);
       }
-      if (reached)
+      if (verdict.kind === "reachable")
         throw new Error(
           `the Fly token can reach production app ${app}; refusing to deploy`,
         );
+      if (verdict.kind === "unknown")
+        throw new Error(
+          `could not confirm the Fly token is denied for ${app}; refusing to deploy`,
+        );
+      log(`prod app ${app} not reachable with this token: ${verdict.line}`);
     }
   }
 
@@ -549,9 +674,7 @@ class Run {
       const h = out.trim().split("\n").pop().trim();
       return /^[0-9a-f]+$/.test(h) ? h : null;
     } catch (err) {
-      log(
-        `input hash for ${app} unavailable: ${String(err.message).split("\n")[0]}`,
-      );
+      log(`input hash for ${app} unavailable: ${errLine(err)}`);
       return null;
     }
   }
@@ -565,9 +688,7 @@ class Run {
       );
       return currentRelease(JSON.parse(out));
     } catch (err) {
-      log(
-        `could not read releases for ${app}: ${String(err.message).split("\n")[0]}`,
-      );
+      log(`could not read releases for ${app}: ${errLine(err)}`);
       return { imageRef: null, hash: null };
     }
   }
@@ -611,13 +732,13 @@ class Run {
           `infra/fly/staging.${app}.toml`,
           "--image",
           imageRef,
+          "--wait-timeout",
+          "10m",
         ],
         { cwd: this.merged, stdio: "inherit" },
       );
     } catch (err) {
-      log(
-        `warning: rollback of ${app} failed: ${String(err.message).split("\n")[0]}`,
-      );
+      log(`warning: rollback of ${app} failed: ${errLine(err)}`);
     }
   }
 
@@ -712,13 +833,14 @@ async function attempt(r, attemptNo, candidates, changed, state0) {
   s.skipped = skipped.map((x) => `#${x.pr.number}: ${x.reason}`);
   s.bumps = norm.bumps.map((b) => `${b.tag}: ${b.from} -> ${b.to}`);
 
-  await r.handleOrphans(norm.orphans, state0);
+  await r.handleOrphans(norm.orphans, state0, merged);
+  for (const p of merged) r.everMerged.add(p.number);
   const changedMerged = merged
     .filter((p) => changed.has(p.number))
     .map((p) => p.number);
 
   if (!r.o.dryRun) {
-    r.guardProd();
+    await r.guardProd();
   }
   r.installTomls();
 
@@ -785,8 +907,16 @@ async function attempt(r, attemptNo, candidates, changed, state0) {
       }
     }
   } catch (err) {
-    log(`attempt ${attemptNo} failed: ${err.message}`);
+    log(`attempt ${attemptNo} failed: ${errLine(err)}`);
     for (const app of attempted) r.rollback(app, plan[app]._ref);
+    if (attempted.length > 0) {
+      try {
+        await r.checkHealth();
+        log("health check after rollback: ok");
+      } catch (e) {
+        log(`health check after rollback failed: ${errLine(e)}`);
+      }
+    }
     return {
       failed: true,
       kind: failKind ?? "build",
@@ -823,14 +953,12 @@ async function main() {
     for (const x of excluded)
       r.summary.rejected.push(`#${x.pr.number} (excluded: ${x.reason})`);
 
-    const changed = new Set(
-      included
-        .filter((p) => isChanged(statuses.get(p.headRefOid)))
-        .map((p) => p.number),
-    );
+    const state0 = await r.readState();
+    const changed = changedPrs(included, statuses, state0.stagedPrs);
+    const neverLive = neverLivePrs(included, statuses);
     for (const pr of included) {
-      const st = statuses.get(pr.headRefOid);
-      if (changed.has(pr.number) && st?.state !== "pending") {
+      if (needsPending(statuses.get(pr.headRefOid))) {
+        r.pendingPrs.push(pr);
         await r.setPrStatus(pr, "pending", descriptions.deploying());
       }
     }
@@ -840,9 +968,10 @@ async function main() {
         await rest("GET", `/repos/${opts.repo}/commits/${r.mainSha}/status`)
       ).statuses.find((s) => s.context === "staging");
     } catch {}
-    if (!mainStatus) await r.setMainStatus("pending", descriptions.deploying());
+    if (needsPending(mainStatus))
+      await r.setMainStatus("pending", descriptions.deploying());
 
-    const state0 = await r.readState();
+    const dropped = [];
     let pool = included;
     let result;
     for (let n = 1; n <= 2; n++) {
@@ -858,13 +987,18 @@ async function main() {
       if (decision.action === "retry") {
         const drop = new Set(decision.drop);
         for (const p of result.merged.filter((p) => drop.has(p.number))) {
-          await r.setPrStatus(p, "failure", decision.reason);
+          dropped.push({ pr: p, reason: decision.reason });
         }
         r.summary.notes.push(
           `attempt ${n} ${decision.reason}; retried without #${[...drop].join(", #")}`,
         );
         pool = pool.filter((p) => !drop.has(p.number));
         continue;
+      }
+      for (const d of dropped) await r.setPrStatus(d.pr, "failure", d.reason);
+      for (const p of result.merged) {
+        if (neverLive.has(p.number))
+          await r.setPrStatus(p, "failure", decision.reason);
       }
       await r.setMainStatus("failure", decision.reason);
       for (const x of result.skipped)
@@ -877,6 +1011,7 @@ async function main() {
       console.log(JSON.stringify(result, null, 2));
       return;
     }
+    for (const d of dropped) await r.setPrStatus(d.pr, "failure", d.reason);
     for (const p of result.merged)
       await r.setPrStatus(p, "success", descriptions.live());
     for (const x of result.skipped)
@@ -884,9 +1019,11 @@ async function main() {
     await r.setMainStatus("success", descriptions.live());
     r.writeSummary();
   } catch (err) {
-    console.error(`staging run aborted: ${err.message}`);
-    r.summary.notes.push(`aborted: ${String(err.message).slice(0, 200)}`);
+    console.error(`staging run aborted: ${errLine(err)}`);
+    r.summary.notes.push(`aborted: ${errLine(err)}`);
     r.writeSummary();
+    for (const pr of r.pendingPrs)
+      await r.setPrStatus(pr, "error", "run aborted, see the run log");
     if (r.mainSha)
       await r.setMainStatus("error", "run aborted, see the run log");
     process.exitCode = 1;
@@ -895,9 +1032,39 @@ async function main() {
   }
 }
 
+// Marks this run's still-pending statuses as errored after a cancel or timeout.
+async function finalizeCancelled() {
+  const { repo } = parseArgs(process.argv.slice(2));
+  const url = runUrl();
+  const prs = (await fetchOpenPrs(repo)).filter((p) => !p.isCrossRepository);
+  const main = await rest("GET", `/repos/${repo}/commits/main`);
+  const shas = [...new Set([...prs.map((p) => p.headRefOid), main.sha])];
+  const entries = await Promise.all(
+    shas.map(async (sha) => ({
+      sha,
+      status: await fetchStagingStatus(repo, sha).catch(() => undefined),
+    })),
+  );
+  for (const sha of cancelledTargets(entries, url)) {
+    await postStatus(
+      repo,
+      sha,
+      "error",
+      "run cancelled or timed out, see the run log",
+    );
+  }
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  main();
+  if (process.argv.includes("--finalize-cancelled")) {
+    finalizeCancelled().catch((err) => {
+      console.error(`finalize failed: ${errLine(err)}`);
+      process.exitCode = 1;
+    });
+  } else {
+    main();
+  }
 }

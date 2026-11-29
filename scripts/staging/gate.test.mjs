@@ -60,6 +60,68 @@ test("edited: title-only change is not relevant, base change is", () => {
   assert.equal(isRelevant("pull_request_target", base, inStaging), true);
 });
 
+test("pull_request_target: head with a staging status is relevant without a Closes line", () => {
+  const opts = { closingIssueLabels: [], headHasStatus: true };
+  assert.equal(isRelevant("pull_request_target", pr(), opts), true);
+  const away = pr({
+    action: "edited",
+    changes: { base: { ref: { from: "main" } } },
+    pull_request: { head: { repo }, base: { ref: "dev" } },
+  });
+  assert.equal(isRelevant("pull_request_target", away, opts), true);
+  const fork = pr({
+    pull_request: {
+      head: { repo: { full_name: "x/r" } },
+      base: { ref: "main" },
+    },
+  });
+  assert.equal(isRelevant("pull_request_target", fork, opts), false);
+});
+
+test("pull_request_target: retarget away from main is relevant via the old base", () => {
+  const away = pr({
+    action: "edited",
+    changes: { base: { ref: { from: "main" } } },
+    pull_request: { head: { repo }, base: { ref: "dev" } },
+  });
+  assert.equal(isRelevant("pull_request_target", away, inStaging), true);
+  const unrelated = pr({
+    action: "edited",
+    changes: { base: { ref: { from: "x" } } },
+    pull_request: { head: { repo }, base: { ref: "dev" } },
+  });
+  assert.equal(isRelevant("pull_request_target", unrelated, inStaging), false);
+});
+
+test("pull_request_target: opened, ready_for_review, reopened and synchronize evaluate normally", () => {
+  for (const action of [
+    "opened",
+    "ready_for_review",
+    "reopened",
+    "synchronize",
+    "closed",
+  ]) {
+    assert.equal(
+      isRelevant("pull_request_target", pr({ action }), inStaging),
+      true,
+    );
+    assert.equal(isRelevant("pull_request_target", pr({ action })), false);
+  }
+});
+
+test("edited: body change is relevant, other edits are not", () => {
+  const body = pr({ action: "edited", changes: { body: { from: "x" } } });
+  assert.equal(isRelevant("pull_request_target", body, inStaging), true);
+  const bare = pr({ action: "edited" });
+  assert.equal(
+    isRelevant("pull_request_target", bare, {
+      ...inStaging,
+      headHasStatus: true,
+    }),
+    false,
+  );
+});
+
 test("unknown events are not relevant", () => {
   assert.equal(isRelevant("schedule", {}), false);
 });
