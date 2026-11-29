@@ -16,6 +16,7 @@ SESSION_COOKIE_NAME = "gr_staging_session"
 COOKIE_DOMAIN = "staging.greenroom.fyi"
 # Lets the release_command (migrate-cli) run against the non-local Fly db host.
 ALLOW_REMOTE_DB = "1"
+STAGING = "1"
 
 [deploy]
 release_command = "node packages/db/dist/migrate-cli.js"

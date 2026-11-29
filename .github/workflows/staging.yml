@@ -1,0 +1,63 @@
+name: Staging
+
+on:
+  push:
+    branches: [main]
+  issues:
+    types: [labeled, unlabeled]
+  pull_request_target:
+    branches: [main]
+    types: [synchronize, closed, reopened, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+  statuses: write
+  actions: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      relevant: ${{ steps.gate.outputs.relevant }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - id: gate
+        run: node scripts/staging/gate.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  deploy:
+    needs: gate
+    if: needs.gate.outputs.relevant == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: staging-deploy
+      cancel-in-progress: false
+    environment:
+      name: stage
+      url: https://staging.greenroom.fyi
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # Workflow code, scripts and Fly tomls always come from main. The merged tree is built
+      # by the driver with git only and is sent to Fly's remote builder as the build context.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Build and deploy staging
+        run: node scripts/staging/deploy.mjs
