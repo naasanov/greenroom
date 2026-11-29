@@ -25,7 +25,11 @@ import { formatTime } from "./format-time";
 import { LoopPanel } from "./loop-panel";
 import { MarkerList } from "./marker-list";
 import { MarkerSheet } from "./marker-sheet";
-import { SpeedPitch, type SettingPanel } from "./speed-pitch";
+import {
+  SpeedPitchButtons,
+  SpeedPitchSheet,
+  type SettingPanel,
+} from "./speed-pitch";
 import { useAudioEngine } from "./engine/use-audio-engine";
 import { usePlaybackSettings } from "./use-playback-settings";
 import { Waveform } from "./waveform";
@@ -42,6 +46,11 @@ const NON_TEXT_INPUTS = new Set([
   "submit",
 ]);
 const OWNS_SPACE = "textarea, select, [role='combobox'], [role='listbox']";
+// Sliders other than the waveform keep their own arrow keys.
+const OWNS_ARROWS = `${OWNS_SPACE}, [role='slider']:not([data-seek-surface])`;
+const SEEK_STEP_MS = 5000;
+const SEEK_BIG_STEP_MS = 30000;
+const MARKER_JUMP_TOLERANCE_MS = 250;
 
 /** True where Space must keep its native meaning (typing or choosing text). */
 function ownsSpace(t: EventTarget | null): boolean {
@@ -49,6 +58,16 @@ function ownsSpace(t: EventTarget | null): boolean {
   if (t.isContentEditable) return true;
   if (t instanceof HTMLInputElement) return !NON_TEXT_INPUTS.has(t.type);
   return t.closest(OWNS_SPACE) !== null;
+}
+
+/** True where arrow keys must keep their native meaning (text entry, selects, sliders). */
+function ownsArrows(t: EventTarget | null): boolean {
+  if (!(t instanceof HTMLElement)) return false;
+  if (t.isContentEditable) return true;
+  if (t instanceof HTMLInputElement) {
+    return !NON_TEXT_INPUTS.has(t.type) || t.type === "range";
+  }
+  return t.closest(OWNS_ARROWS) !== null;
 }
 
 function NativeFallback({ src, note }: { src: string; note: string }) {
@@ -141,6 +160,13 @@ export function AudioPlayer({
   }
 
   const [settingPanel, setSettingPanel] = useState<SettingPanel | null>(null);
+  const openSettingPanel = (next: SettingPanel | null) => {
+    if (next) {
+      pickEpoch.current++;
+      setSelectedId(null);
+    }
+    setSettingPanel(next);
+  };
 
   const stateRef = useRef({ selectedId, loopOpen, settingPanel });
   useEffect(() => {
@@ -168,11 +194,51 @@ export function AudioPlayer({
     };
   }, [escapeRef]);
 
-  const { toggle } = engine;
+  const { toggle, seek } = engine;
+  const keyRef = useRef({
+    markers,
+    positionMs: engine.positionMs,
+    durationMs: engine.durationMs,
+  });
+  useEffect(() => {
+    keyRef.current = {
+      markers,
+      positionMs: engine.positionMs,
+      durationMs: engine.durationMs,
+    };
+  });
   useEffect(() => {
     // A handled Space keydown arms this so its keyup cannot click a focused button.
     let swallowKeyup = false;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        if (e.defaultPrevented || e.altKey || ownsArrows(e.target)) return;
+        const { markers: ms, positionMs, durationMs } = keyRef.current;
+        const dir = e.key === "ArrowRight" ? 1 : -1;
+        e.preventDefault();
+        let target: number;
+        if (e.ctrlKey || e.metaKey) {
+          const tol = MARKER_JUMP_TOLERANCE_MS;
+          const times = ms.map((m) => m.positionMs);
+          const next =
+            dir > 0
+              ? times
+                  .filter((t) => t > positionMs + tol)
+                  .sort((a, b) => a - b)[0]
+              : times
+                  .filter((t) => t < positionMs - tol)
+                  .sort((a, b) => b - a)[0];
+          if (next === undefined) {
+            if (dir > 0) return;
+            target = 0;
+          } else target = next;
+        } else {
+          target =
+            positionMs + dir * (e.shiftKey ? SEEK_BIG_STEP_MS : SEEK_STEP_MS);
+        }
+        seek(Math.min(durationMs, Math.max(0, target)));
+        return;
+      }
       if (e.key !== " " || e.defaultPrevented) return;
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
       if (ownsSpace(e.target)) return;
@@ -191,7 +257,7 @@ export function AudioPlayer({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [toggle]);
+  }, [toggle, seek]);
 
   if (engine.status === "too-large") {
     return (
@@ -283,6 +349,7 @@ export function AudioPlayer({
                   onSuccess: (created) => {
                     if (pickEpoch.current !== epoch) return;
                     setFreshId(created.id);
+                    setSettingPanel(null);
                     setSelectedId(created.id);
                   },
                 },
@@ -293,13 +360,11 @@ export function AudioPlayer({
             <MapPinPlus />
             Add marker
           </Button>
-          <SpeedPitch
+          <SpeedPitchButtons
             open={settingPanel}
-            onOpenChange={setSettingPanel}
+            onOpenChange={openSettingPanel}
             rate={settings.rate}
             semitones={settings.semitones}
-            onRateChange={settings.setRate}
-            onSemitonesChange={settings.setSemitones}
           />
         </div>
 
@@ -309,6 +374,7 @@ export function AudioPlayer({
           onSelect={(id) => {
             if (isTempMarkerId(id)) return;
             pickEpoch.current++;
+            setSettingPanel(null);
             setSelectedId(id);
           }}
         />
@@ -324,6 +390,15 @@ export function AudioPlayer({
           onChange={setLoopSel}
         />
       ) : null}
+
+      <SpeedPitchSheet
+        open={settingPanel}
+        onClose={() => setSettingPanel(null)}
+        rate={settings.rate}
+        semitones={settings.semitones}
+        onRateChange={settings.setRate}
+        onSemitonesChange={settings.setSemitones}
+      />
 
       {selected ? (
         <MarkerSheet

@@ -362,7 +362,7 @@ test("speed and transpose are remembered per recording", async ({ page }) => {
   await viewer.getByRole("button", { name: "Faster" }).click();
   await expect(viewer.getByTestId("speed-readout")).toHaveText("1.1x");
 
-  // Only one panel is open at a time.
+  // Only one drawer is open at a time.
   await pitchBtn.click();
   await expect(pitchPanel).toBeVisible();
   await expect(speedPanel).toBeHidden();
@@ -392,6 +392,77 @@ test("speed and transpose are remembered per recording", async ({ page }) => {
   await expect(again.getByTestId("transpose-readout")).toHaveText("+1 st");
   await again.getByRole("button", { name: "Reset transpose" }).click();
   await expect(again.getByTestId("transpose-readout")).toHaveText("0 st");
+});
+
+test("opening speed closes the marker sheet and picking a marker closes speed", async ({
+  page,
+}) => {
+  await addMarkerVia("Verse", 1000);
+  const viewer = await openPlayer(page);
+  const sheet = viewer.getByRole("dialog", { name: "Edit marker" });
+  await viewer.getByTestId("marker-row").filter({ hasText: "Verse" }).click();
+  await expect(sheet).toBeVisible();
+
+  await viewer.getByTestId("speed-button").click();
+  await expect(viewer.getByTestId("speed-panel")).toBeVisible();
+  await expect(sheet).toBeHidden();
+
+  await viewer.getByTestId("marker-row").filter({ hasText: "Verse" }).click();
+  await expect(sheet).toBeVisible();
+  await expect(viewer.getByTestId("speed-panel")).toBeHidden();
+});
+
+/** Current playhead in whole seconds, read from the seek slider. */
+const positionSec = async (viewer: ReturnType<typeof viewerOf>) =>
+  Number(
+    await viewer
+      .getByRole("slider", { name: "Seek" })
+      .getAttribute("aria-valuenow"),
+  );
+
+test("arrow keys seek 5 s and Shift+arrow seeks 30 s", async ({ page }) => {
+  const viewer = await openPlayer(page);
+  const wave = viewer.getByRole("slider", { name: "Seek" });
+  await page.keyboard.press("ArrowRight");
+  await expect(wave).toHaveAttribute("aria-valuenow", "5");
+  await page.keyboard.press("ArrowLeft");
+  await expect(wave).toHaveAttribute("aria-valuenow", "0");
+  // Clamped to the 6 s duration.
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect(wave).toHaveAttribute("aria-valuenow", "6");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await expect(wave).toHaveAttribute("aria-valuenow", "0");
+});
+
+test("Ctrl+arrow jumps between markers", async ({ page }) => {
+  await addMarkerVia("One", 1000);
+  await addMarkerVia("Two", 3000);
+  const viewer = await openPlayer(page);
+  await expect(viewer.getByTestId("waveform-marker")).toHaveCount(2);
+
+  await page.keyboard.press("Control+ArrowRight");
+  await expect.poll(() => positionSec(viewer)).toBe(1);
+  await page.keyboard.press("Control+ArrowRight");
+  await expect.poll(() => positionSec(viewer)).toBe(3);
+  // No marker ahead: nothing happens.
+  await page.keyboard.press("Control+ArrowRight");
+  await expect.poll(() => positionSec(viewer)).toBe(3);
+  await page.keyboard.press("Control+ArrowLeft");
+  await expect.poll(() => positionSec(viewer)).toBe(1);
+  // No marker behind: goes to the start.
+  await page.keyboard.press("Control+ArrowLeft");
+  await expect.poll(() => positionSec(viewer)).toBe(0);
+});
+
+test("arrow keys in the marker title field do not seek", async ({ page }) => {
+  const viewer = await openPlayer(page);
+  await viewer.getByRole("button", { name: "Add marker" }).click();
+  const title = viewer.getByLabel("Marker title");
+  await expect(title).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Control+ArrowRight");
+  await expect.poll(() => positionSec(viewer)).toBe(0);
 });
 
 test("Escape closes the marker sheet first, then the viewer", async ({

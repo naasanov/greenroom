@@ -1,19 +1,19 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Minus, Plus } from "lucide-react";
+import { Gauge, Minus, Music, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
   MAX_SEMITONES,
   MIN_SEMITONES,
 } from "@/components/audio-player/use-playback-settings";
+import { PlayerSheet } from "./player-sheet";
 
 export type SettingPanel = "speed" | "pitch";
 
 const RATES = [
   0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.1, 1.25, 1.5, 1.75, 2,
 ];
-const GAP = 8;
 
 function nearestIndex(rate: number): number {
   let best = 0;
@@ -24,47 +24,79 @@ function nearestIndex(rate: number): number {
 }
 
 const stepClass =
-  "inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white outline-none hover:bg-white/20 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40";
+  "inline-flex size-11 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white outline-none transition-colors hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/60 disabled:pointer-events-none disabled:opacity-50";
+const resetClass =
+  "inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-white/10 px-3 text-sm font-medium text-white outline-none transition-colors hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/60 disabled:opacity-50";
+
+const signed = (n: number) => `${n > 0 ? "+" : ""}${n}`;
 
 function TriggerButton({
-  ref,
   testId,
-  label,
+  icon,
+  name,
+  value,
   open,
   muted,
   onClick,
 }: {
-  ref: React.Ref<HTMLButtonElement>;
   testId: string;
-  label: string;
+  icon: React.ReactNode;
+  name: string;
+  value: string;
   open: boolean;
   muted: boolean;
   onClick(): void;
 }) {
   return (
-    <button
-      ref={ref}
+    <Button
       type="button"
+      variant="secondary"
       data-testid={testId}
-      aria-haspopup="true"
       aria-expanded={open}
       onClick={onClick}
-      className={cn(
-        "inline-flex h-11 items-center rounded-lg border border-white/20 px-3 text-sm font-medium tabular-nums outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-        open ? "bg-white/25 text-white" : "bg-white/10 hover:bg-white/15",
-        !open && (muted ? "text-white/60" : "text-white"),
-      )}
+      className="h-11"
     >
-      {label}
-    </button>
+      {icon}
+      {name}{" "}
+      <span className={cn("tabular-nums", muted && "opacity-70")}>{value}</span>
+    </Button>
   );
 }
 
-/** Small non-modal popover anchored to its trigger; flips above when it does not fit below. */
-function Panel(props: {
-  anchor: React.RefObject<HTMLButtonElement | null>;
-  label: string;
-  testId: string;
+/** Speed and Pitch trigger buttons, styled like their sibling Add marker button. */
+export function SpeedPitchButtons(props: {
+  open: SettingPanel | null;
+  onOpenChange(next: SettingPanel | null): void;
+  rate: number;
+  semitones: number;
+}) {
+  const { open, onOpenChange } = props;
+  const toggle = (p: SettingPanel) => onOpenChange(open === p ? null : p);
+  return (
+    <>
+      <TriggerButton
+        testId="speed-button"
+        icon={<Gauge />}
+        name="Speed"
+        value={`${props.rate}x`}
+        open={open === "speed"}
+        muted={props.rate === 1}
+        onClick={() => toggle("speed")}
+      />
+      <TriggerButton
+        testId="pitch-button"
+        icon={<Music />}
+        name="Pitch"
+        value={signed(props.semitones)}
+        open={open === "pitch"}
+        muted={props.semitones === 0}
+        onClick={() => toggle("pitch")}
+      />
+    </>
+  );
+}
+
+function Stepper(props: {
   readoutId: string;
   readout: string;
   decLabel: string;
@@ -75,54 +107,9 @@ function Panel(props: {
   onDec(): void;
   onInc(): void;
   onReset(): void;
-  onClose(): void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
-  const { anchor, onClose } = props;
-
-  useLayoutEffect(() => {
-    const btn = anchor.current;
-    const panel = ref.current;
-    const parent = btn?.offsetParent;
-    if (!btn || !panel || !(parent instanceof HTMLElement)) return;
-    const rect = btn.getBoundingClientRect();
-    const viewH = window.visualViewport?.height ?? window.innerHeight;
-    const below = viewH - rect.bottom;
-    const above = rect.top;
-    const needed = panel.offsetHeight + GAP;
-    const goBelow = below >= needed || below >= above;
-    setPos({
-      left: Math.max(
-        0,
-        Math.min(btn.offsetLeft, parent.clientWidth - panel.offsetWidth),
-      ),
-      top: goBelow
-        ? btn.offsetTop + btn.offsetHeight + GAP
-        : btn.offsetTop - needed,
-    });
-  }, [anchor]);
-
-  useEffect(() => {
-    const onDown = (e: PointerEvent) => {
-      const t = e.target;
-      if (!(t instanceof Node)) return;
-      if (ref.current?.contains(t) || anchor.current?.contains(t)) return;
-      onClose();
-    };
-    document.addEventListener("pointerdown", onDown, true);
-    return () => document.removeEventListener("pointerdown", onDown, true);
-  }, [anchor, onClose]);
-
   return (
-    <div
-      ref={ref}
-      role="group"
-      aria-label={props.label}
-      data-testid={props.testId}
-      style={pos ?? { left: 0, top: 0, visibility: "hidden" }}
-      className="absolute z-20 w-60 max-w-full rounded-2xl border border-white/15 bg-neutral-900 p-3 text-white shadow-xl"
-    >
+    <>
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
@@ -154,49 +141,35 @@ function Panel(props: {
         type="button"
         aria-label={props.resetLabel}
         onClick={props.onReset}
-        className="mt-3 h-11 w-full rounded-lg border border-white/20 bg-white/10 text-sm font-medium outline-none hover:bg-white/20 focus-visible:ring-3 focus-visible:ring-ring/50"
+        className={resetClass}
       >
         Reset
       </button>
-    </div>
+    </>
   );
 }
 
-/**
- * Speed and Pitch trigger buttons plus their popovers, rendered as flex items so
- * they share a row with sibling controls. The row must be a positioned ancestor.
- */
-export function SpeedPitch(props: {
+/** Bottom drawer for the open setting panel, or nothing when none is open. */
+export function SpeedPitchSheet(props: {
   open: SettingPanel | null;
-  onOpenChange(next: SettingPanel | null): void;
+  onClose(): void;
   rate: number;
   semitones: number;
   onRateChange(r: number): void;
   onSemitonesChange(n: number): void;
 }) {
-  const { open, onOpenChange } = props;
-  const speedRef = useRef<HTMLButtonElement>(null);
-  const pitchRef = useRef<HTMLButtonElement>(null);
   const idx = nearestIndex(props.rate);
   const st = props.semitones;
-  const close = () => onOpenChange(null);
-  const toggle = (p: SettingPanel) => onOpenChange(open === p ? null : p);
 
-  return (
-    <>
-      <TriggerButton
-        ref={speedRef}
-        testId="speed-button"
-        label={`Speed ${props.rate}x`}
-        open={open === "speed"}
-        muted={props.rate === 1}
-        onClick={() => toggle("speed")}
-      />
-      {open === "speed" ? (
-        <Panel
-          anchor={speedRef}
-          label="Speed"
-          testId="speed-panel"
+  if (props.open === "speed") {
+    return (
+      <PlayerSheet
+        title="Speed"
+        closeLabel="Close speed"
+        testId="speed-panel"
+        onClose={props.onClose}
+      >
+        <Stepper
           readoutId="speed-readout"
           readout={`${props.rate}x`}
           decLabel="Slower"
@@ -217,24 +190,21 @@ export function SpeedPitch(props: {
             props.onRateChange(RATES[target]!);
           }}
           onReset={() => props.onRateChange(1)}
-          onClose={close}
         />
-      ) : null}
-      <TriggerButton
-        ref={pitchRef}
-        testId="pitch-button"
-        label={`Pitch ${st > 0 ? "+" : ""}${st}`}
-        open={open === "pitch"}
-        muted={st === 0}
-        onClick={() => toggle("pitch")}
-      />
-      {open === "pitch" ? (
-        <Panel
-          anchor={pitchRef}
-          label="Transpose"
-          testId="pitch-panel"
+      </PlayerSheet>
+    );
+  }
+  if (props.open === "pitch") {
+    return (
+      <PlayerSheet
+        title="Transpose"
+        closeLabel="Close transpose"
+        testId="pitch-panel"
+        onClose={props.onClose}
+      >
+        <Stepper
           readoutId="transpose-readout"
-          readout={`${st > 0 ? "+" : ""}${st} st`}
+          readout={`${signed(st)} st`}
           decLabel="Transpose down"
           incLabel="Transpose up"
           resetLabel="Reset transpose"
@@ -243,9 +213,9 @@ export function SpeedPitch(props: {
           onDec={() => props.onSemitonesChange(Math.max(MIN_SEMITONES, st - 1))}
           onInc={() => props.onSemitonesChange(Math.min(MAX_SEMITONES, st + 1))}
           onReset={() => props.onSemitonesChange(0)}
-          onClose={close}
         />
-      ) : null}
-    </>
-  );
+      </PlayerSheet>
+    );
+  }
+  return null;
 }

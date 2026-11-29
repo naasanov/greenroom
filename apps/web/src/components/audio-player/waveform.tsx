@@ -16,7 +16,6 @@ const FLAG_ROW_HEIGHT = 24;
 const FLAG_MAX_WIDTH = 96;
 const FLAG_MIN_WIDTH = 32;
 const BAR_STEP = 3;
-const SEEK_STEP_MS = 5000;
 
 /** Greedy row packing so neighbouring flags stay tappable; the last row shrinks them. */
 function layoutFlags(
@@ -138,13 +137,6 @@ export function Waveform(props: {
     props.onSeek(Math.round(Math.min(1, Math.max(0, f)) * durationMs));
   }
 
-  function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    e.preventDefault();
-    const delta = e.key === "ArrowRight" ? SEEK_STEP_MS : -SEEK_STEP_MS;
-    props.onSeek(Math.min(durationMs, Math.max(0, positionMs + delta)));
-  }
-
   return (
     <div className="w-full text-white">
       <div
@@ -180,7 +172,7 @@ export function Waveform(props: {
         aria-valuetext={formatTime(positionMs)}
         data-testid="waveform"
         onClick={(e) => seekFromPointer(e.clientX)}
-        onKeyDown={onKeyDown}
+        data-seek-surface
         className="relative w-full cursor-pointer touch-pan-y rounded-sm focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none"
         style={{ height: HEIGHT }}
       >
