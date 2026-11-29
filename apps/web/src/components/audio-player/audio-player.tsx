@@ -48,8 +48,8 @@ const NON_TEXT_INPUTS = new Set([
 const OWNS_SPACE = "textarea, select, [role='combobox'], [role='listbox']";
 // Sliders other than the waveform keep their own arrow keys.
 const OWNS_ARROWS = `${OWNS_SPACE}, [role='slider']:not([data-seek-surface])`;
-const SEEK_STEP_MS = 5000;
-const SEEK_BIG_STEP_MS = 30000;
+const SEEK_STEP_MS = 1000;
+const SEEK_BIG_STEP_MS = 5000;
 const MARKER_JUMP_TOLERANCE_MS = 250;
 
 /** True where Space must keep its native meaning (typing or choosing text). */
