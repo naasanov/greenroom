@@ -36,7 +36,7 @@ export class AudioMarkersController {
     @CurrentMembership() m: BandMembership,
     @Param("fileId") fileId: string,
   ): Promise<AudioMarker[]> {
-    return this.markers.list(m.bandId, fileId);
+    return this.markers.list(m.bandId, m.userId, fileId);
   }
 
   @Post("files/items/:fileId/markers")
@@ -54,7 +54,7 @@ export class AudioMarkersController {
     @Param("markerId", markerId()) id: string,
     @Body(new ZodPipe(updateAudioMarkerSchema)) body: UpdateAudioMarker,
   ): Promise<AudioMarker> {
-    return this.markers.update(m.bandId, id, body);
+    return this.markers.update(m.bandId, m.userId, id, body);
   }
 
   @Delete("audio-markers/:markerId")
@@ -63,6 +63,6 @@ export class AudioMarkersController {
     @CurrentMembership() m: BandMembership,
     @Param("markerId", markerId()) id: string,
   ): Promise<void> {
-    await this.markers.remove(m.bandId, id);
+    await this.markers.remove(m.bandId, m.userId, id);
   }
 }

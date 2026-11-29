@@ -14,6 +14,7 @@ interface Marker {
   fileId: string;
   positionMs: number;
   title: string;
+  isPrivate: boolean;
   createdBy: { userId: string; displayName: string } | null;
 }
 
@@ -201,4 +202,70 @@ test("cross-band, malformed ids and non-members", async ({ testApi }) => {
     await ava.get(markersUrl(audio.id))
   ).json()) as Marker[];
   expect(still.map((m) => m.title)).toEqual(["m"]);
+});
+
+test("private markers are visible only to their creator", async ({
+  testApi,
+}) => {
+  const { ava, ben, audio } = await setup(testApi);
+  const url = markersUrl(audio.id);
+
+  const pub = (await (
+    await ava.post(url, { data: { positionMs: 1, title: "pub" } })
+  ).json()) as Marker;
+  expect(pub.isPrivate).toBe(false);
+  const priv = (await (
+    await ava.post(url, {
+      data: { positionMs: 2, title: "priv", isPrivate: true },
+    })
+  ).json()) as Marker;
+  expect(priv.isPrivate).toBe(true);
+
+  const titles = async (c: typeof ava) =>
+    ((await (await c.get(url)).json()) as Marker[]).map((m) => m.title);
+  expect(await titles(ava)).toEqual(["pub", "priv"]);
+  expect(await titles(ben)).toEqual(["pub"]);
+
+  expect(
+    (await ben.patch(markerUrl(priv.id), { data: { title: "x" } })).status(),
+  ).toBe(404);
+  expect(
+    (
+      await ben.patch(markerUrl(priv.id), { data: { isPrivate: false } })
+    ).status(),
+  ).toBe(404);
+  expect((await ben.delete(markerUrl(priv.id))).status()).toBe(404);
+  expect(await titles(ava)).toEqual(["pub", "priv"]);
+
+  // The creator can flip it public, after which others see it.
+  const flipped = await ava.patch(markerUrl(priv.id), {
+    data: { isPrivate: false },
+  });
+  expect(((await flipped.json()) as Marker).isPrivate).toBe(false);
+  expect(await titles(ben)).toEqual(["pub", "priv"]);
+});
+
+test("only the creator can change visibility; others can still rename", async ({
+  testApi,
+}) => {
+  const { ava, ben, audio } = await setup(testApi);
+  const pub = (await (
+    await ava.post(markersUrl(audio.id), {
+      data: { positionMs: 1, title: "pub" },
+    })
+  ).json()) as Marker;
+
+  const flip = await ben.patch(markerUrl(pub.id), {
+    data: { isPrivate: true },
+  });
+  expect(flip.status()).toBe(403);
+
+  const renamed = await ben.patch(markerUrl(pub.id), {
+    data: { title: "renamed" },
+  });
+  expect(renamed.status()).toBe(200);
+  expect(await renamed.json()).toMatchObject({
+    title: "renamed",
+    isPrivate: false,
+  });
 });

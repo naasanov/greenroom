@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Lock } from "lucide-react";
 import { cn } from "cn";
 import { formatTime } from "@/components/audio-player/format-time";
 
@@ -8,6 +9,7 @@ interface WaveformMarker {
   id: string;
   title: string;
   positionMs: number;
+  isPrivate?: boolean;
 }
 
 const HEIGHT = 96;
@@ -157,6 +159,9 @@ export function Waveform(props: {
               alignRight ? "justify-end rounded-br-none" : "rounded-bl-none",
             )}
           >
+            {marker.isPrivate && (
+              <Lock aria-label="Private" className="mr-0.5 size-3 shrink-0" />
+            )}
             <span className="truncate">{marker.title}</span>
           </button>
         ))}

@@ -10,9 +10,20 @@ export const MAX_SEMITONES = 6;
 interface Settings {
   rate: number;
   semitones: number;
+  loopOpen: boolean;
+  loopStartId: string;
+  loopEndId: string;
 }
 
-const DEFAULTS: Settings = { rate: 1, semitones: 0 };
+const DEFAULTS: Settings = {
+  rate: 1,
+  semitones: 0,
+  loopOpen: false,
+  loopStartId: "",
+  loopEndId: "",
+};
+
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 function clampRate(v: unknown): number {
   return typeof v === "number" && Number.isFinite(v)
@@ -38,6 +49,9 @@ function read(key: string): Settings {
     return {
       rate: clampRate(parsed?.rate),
       semitones: clampSemitones(parsed?.semitones),
+      loopOpen: parsed?.loopOpen === true,
+      loopStartId: str(parsed?.loopStartId),
+      loopEndId: str(parsed?.loopEndId),
     };
   } catch {
     return DEFAULTS;
@@ -52,7 +66,7 @@ function write(key: string, settings: Settings) {
   }
 }
 
-/** Per recording, per browser speed and transpose, persisted in localStorage. */
+/** Per recording, per browser speed, transpose and A-B loop, persisted in localStorage. */
 export function usePlaybackSettings(bandId: string, fileId: string) {
   const key = keyFor(bandId, fileId);
   const [state, setState] = useState<{ key: string; settings: Settings }>(
@@ -80,10 +94,30 @@ export function usePlaybackSettings(bandId: string, fileId: string) {
     [update],
   );
 
+  const setLoop = useCallback(
+    (loop: { open: boolean; startId: string; endId: string }) =>
+      update({
+        loopOpen: loop.open,
+        loopStartId: loop.startId,
+        loopEndId: loop.endId,
+      }),
+    [update],
+  );
+
+  const setLoopOpen = useCallback(
+    (open: boolean) => update({ loopOpen: open }),
+    [update],
+  );
+
   return {
     rate: settings.rate,
     semitones: settings.semitones,
+    loopOpen: settings.loopOpen,
+    loopStartId: settings.loopStartId,
+    loopEndId: settings.loopEndId,
     setRate,
     setSemitones,
+    setLoop,
+    setLoopOpen,
   };
 }

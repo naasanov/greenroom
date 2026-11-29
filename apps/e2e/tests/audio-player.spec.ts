@@ -2,7 +2,7 @@ import type { BandSeedResult } from "@greenroom/db";
 import { USERS } from "@greenroom/db";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../src/fixtures.js";
-import { BAND } from "./api-media-helpers.js";
+import { BAND, clientFor } from "./api-media-helpers.js";
 import { seedGigMedia, type MediaSeed } from "./media-gallery-helpers.js";
 
 // Route stubs cannot intercept requests from a page controlled by the service worker (WebKit).
@@ -500,4 +500,74 @@ test("Escape closes the marker sheet first, then the viewer", async ({
 
   await page.keyboard.press("Escape");
   await expect(viewer).toBeHidden();
+});
+
+test("the owner can make a marker private and sees a lock", async ({
+  page,
+}) => {
+  await addMarkerVia("Verse", 1000);
+  const viewer = await openPlayer(page);
+  const row = viewer.getByTestId("marker-row").filter({ hasText: "Verse" });
+  await expect(row.getByLabel("Private")).toHaveCount(0);
+  await row.click();
+  const sheet = viewer.getByRole("dialog", { name: "Edit marker" });
+  await sheet.getByRole("switch", { name: "Only visible to me" }).click();
+  await expect(row.getByLabel("Private")).toBeVisible();
+  await expect(
+    viewer.getByTestId("waveform-marker").getByLabel("Private"),
+  ).toBeVisible();
+});
+
+test("the private toggle is absent on someone else's marker", async ({
+  page,
+  testApi,
+}) => {
+  const ben = await clientFor(testApi, USERS.ben.email);
+  const res = await ben.post(
+    `/bands/${BAND}/files/items/${encodeURIComponent(fileId)}/markers`,
+    { data: { title: "Bens", positionMs: 1000 } },
+  );
+  expect(res.status()).toBeLessThan(300);
+  const viewer = await openPlayer(page);
+  await viewer.getByTestId("marker-row").filter({ hasText: "Bens" }).click();
+  const sheet = viewer.getByRole("dialog", { name: "Edit marker" });
+  await expect(sheet.getByLabel("Marker title")).toBeVisible();
+  await expect(
+    sheet.getByRole("switch", { name: "Only visible to me" }),
+  ).toHaveCount(0);
+});
+
+test("the A-B loop survives a reload", async ({ page }) => {
+  await addMarkerVia("Intro", 1000);
+  await addMarkerVia("Mid", 3000);
+  await addMarkerVia("Outro", 5000);
+  const viewer = await openPlayer(page);
+  await expect(viewer.getByTestId("marker-row")).toHaveCount(3);
+
+  await viewer.getByTestId("loop-fab").click();
+  const panel = viewer.getByTestId("loop-panel");
+  await panel.getByLabel("Loop start").click();
+  await page.getByRole("option", { name: "Mid" }).click();
+  await panel.getByLabel("Loop end").click();
+  await page.getByRole("option", { name: "Outro" }).click();
+  await expect(panel.getByLabel("Loop start")).toHaveText("Mid");
+  await expect(panel.getByLabel("Loop end")).toHaveText("Outro");
+
+  await page.reload();
+  const again = viewerOf(page);
+  await expect(again.getByRole("slider", { name: "Seek" })).toBeVisible({
+    timeout: 30_000,
+  });
+  const panel2 = again.getByTestId("loop-panel");
+  await expect(panel2).toBeVisible();
+  await expect(panel2.getByLabel("Loop start")).toHaveText("Mid");
+  await expect(panel2.getByLabel("Loop end")).toHaveText("Outro");
+
+  await panel2.getByRole("button", { name: "Stop looping" }).click();
+  await page.reload();
+  const closed = viewerOf(page);
+  await expect(closed.getByTestId("loop-fab")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(closed.getByTestId("loop-panel")).toBeHidden();
 });

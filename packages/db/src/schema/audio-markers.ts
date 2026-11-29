@@ -1,9 +1,9 @@
-import { index, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { bands } from "./bands.js";
 import { users } from "./users.js";
 import { createdAt, id, updatedAt } from "./helpers.js";
 
-/** Band-shared markers on a Drive audio file (`file_id` is the Drive file id). */
+/** Markers (public to the band, or private to the creator) on a Drive audio file (`file_id` is the Drive file id). */
 export const audioMarkers = pgTable(
   "audio_markers",
   {
@@ -14,6 +14,7 @@ export const audioMarkers = pgTable(
     fileId: text("file_id").notNull(),
     positionMs: integer("position_ms").notNull(),
     title: text("title").notNull(),
+    isPrivate: boolean("is_private").notNull().default(false),
     createdBy: uuid("created_by").references(() => users.id, {
       onDelete: "set null",
     }),

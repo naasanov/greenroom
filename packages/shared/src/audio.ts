@@ -6,6 +6,7 @@ export const AUDIO_MARKER_MAX_POSITION_MS = 24 * 60 * 60 * 1000;
 export const createAudioMarkerSchema = z.object({
   positionMs: z.number().int().min(0).max(AUDIO_MARKER_MAX_POSITION_MS),
   title: z.string().trim().min(1).max(AUDIO_MARKER_TITLE_MAX),
+  isPrivate: z.boolean().optional(),
 });
 
 export const updateAudioMarkerSchema = createAudioMarkerSchema
@@ -17,12 +18,13 @@ export const updateAudioMarkerSchema = createAudioMarkerSchema
 export type CreateAudioMarker = z.infer<typeof createAudioMarkerSchema>;
 export type UpdateAudioMarker = z.infer<typeof updateAudioMarkerSchema>;
 
-/** A band-shared marker on a Drive audio file. */
+/** A marker on a Drive audio file, shared with the band unless `isPrivate`. */
 export interface AudioMarker {
   id: string;
   fileId: string;
   positionMs: number;
   title: string;
+  isPrivate: boolean;
   createdBy: { userId: string; displayName: string } | null;
   createdAt: string;
   updatedAt: string;

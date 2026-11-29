@@ -4170,6 +4170,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "is_private": {
+          "name": "is_private",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "uuid",

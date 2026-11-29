@@ -6,6 +6,7 @@ import {
   type AudioMarker,
   type UpdateAudioMarker,
 } from "@greenroom/shared";
+import { Switch } from "@/components/ui/switch";
 import { formatTime } from "./format-time";
 import { parseTime } from "./parse-time";
 import { PlayerSheet } from "./player-sheet";
@@ -35,6 +36,7 @@ export function MarkerSheet({
   onDelete,
   onClose,
   saving,
+  isMine,
   focusTitle = false,
 }: {
   marker: AudioMarker;
@@ -44,6 +46,7 @@ export function MarkerSheet({
   onDelete(): void;
   onClose(): void;
   saving: boolean;
+  isMine: boolean;
   focusTitle?: boolean;
 }) {
   const [title, setTitle] = useState(marker.title);
@@ -240,6 +243,20 @@ export function MarkerSheet({
           </button>
         ))}
       </div>
+
+      {isMine && (
+        <div className="flex min-h-11 items-center justify-between gap-2">
+          <label htmlFor="marker-private" className="text-sm text-white">
+            Only visible to me
+          </label>
+          <Switch
+            id="marker-private"
+            checked={marker.isPrivate}
+            onCheckedChange={(v) => onChange({ isPrivate: v })}
+            className="data-unchecked:bg-white/30"
+          />
+        </div>
+      )}
 
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-white/60" aria-live="polite">

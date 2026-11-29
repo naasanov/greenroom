@@ -1,5 +1,6 @@
 "use client";
 
+import { Lock } from "lucide-react";
 import type { AudioMarker } from "@greenroom/shared";
 import { cn } from "@/lib/utils";
 import { formatTime } from "./format-time";
@@ -44,8 +45,14 @@ export function MarkerList({
               {formatTime(m.positionMs, true)}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">
-                {m.title}
+              <span className="flex items-center gap-1 text-sm font-medium">
+                {m.isPrivate && (
+                  <Lock
+                    aria-label="Private"
+                    className="size-3.5 shrink-0 text-white/70"
+                  />
+                )}
+                <span className="truncate">{m.title}</span>
               </span>
               <span className="block truncate text-xs text-white/60">
                 {m.createdBy

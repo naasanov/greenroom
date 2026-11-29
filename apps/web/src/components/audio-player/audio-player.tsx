@@ -10,6 +10,7 @@ import {
   type FileEntry,
 } from "@greenroom/shared";
 import { cn } from "@/lib/utils";
+import { useMe } from "@/lib/queries";
 import { Button } from "@/components/ui/button";
 import {
   audioMarkerKeys,
@@ -99,6 +100,7 @@ export function AudioPlayer({
 }) {
   const src = filesContentUrl(bandId, entry.id);
   const settings = usePlaybackSettings(bandId, entry.id);
+  const meId = useMe().data?.id;
   const engine = useAudioEngine(src, {
     sizeBytes: entry.sizeBytes,
     mimeType: entry.mimeType,
@@ -128,8 +130,14 @@ export function AudioPlayer({
   const selected = markers.find((m) => m.id === pickedId) ?? null;
   const selectedId = selected?.id ?? null;
 
-  const [loopOpen, setLoopOpen] = useState(false);
-  const [loopSel, setLoopSel] = useState({ startId: "", endId: "" });
+  // Loop state lives in the persisted settings; unknown ids fall back to the default range.
+  const loopOpen = settings.loopOpen;
+  const loopSel = useMemo(
+    () => ({ startId: settings.loopStartId, endId: settings.loopEndId }),
+    [settings.loopStartId, settings.loopEndId],
+  );
+  const setLoopSel = (sel: { startId: string; endId: string }) =>
+    settings.setLoop({ open: loopOpen, ...sel });
   const points = useMemo(
     () => loopPoints(markers, engine.durationMs),
     [markers, engine.durationMs],
@@ -157,8 +165,14 @@ export function AudioPlayer({
   }, [loopStartMs, loopEndMs, setLoop, engineStatus]);
 
   function setLoopOpenState(open: boolean) {
-    if (open) setLoopSel(defaultLoopRange(points, engine.positionMs));
-    setLoopOpen(open);
+    if (open) {
+      settings.setLoop({
+        open,
+        ...defaultLoopRange(points, engine.positionMs),
+      });
+    } else {
+      settings.setLoopOpen(false);
+    }
   }
 
   const [settingPanel, setSettingPanel] = useState<SettingPanel | null>(null);
@@ -170,9 +184,11 @@ export function AudioPlayer({
     setSettingPanel(next);
   };
 
+  const setLoopOpenRef = useRef(settings.setLoopOpen);
   const stateRef = useRef({ selectedId, loopOpen, settingPanel });
   useEffect(() => {
     stateRef.current = { selectedId, loopOpen, settingPanel };
+    setLoopOpenRef.current = settings.setLoopOpen;
   });
   useEffect(() => {
     escapeRef.current = () => {
@@ -186,7 +202,7 @@ export function AudioPlayer({
         return true;
       }
       if (s.loopOpen) {
-        setLoopOpen(false);
+        setLoopOpenRef.current(false);
         return true;
       }
       return false;
@@ -410,6 +426,7 @@ export function AudioPlayer({
           marker={selected}
           durationMs={engine.durationMs}
           saving={saving}
+          isMine={!!meId && selected.createdBy?.userId === meId}
           focusTitle={selected.id === freshId}
           onNudge={(pos) => {
             // Seeking keeps the play state: playing continues from the marker, paused stays paused.
