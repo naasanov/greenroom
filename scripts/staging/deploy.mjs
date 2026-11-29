@@ -427,9 +427,9 @@ class Run {
     return files;
   }
 
-  async handleOrphans(orphans, state, merged) {
-    const mergedNums = new Set(merged.map((p) => p.number));
-    const gone = (state.stagedPrs ?? []).filter((n) => !mergedNums.has(n));
+  // Only PRs that left the staged set own orphans; skipped or excluded PRs are still staged.
+  async handleOrphans(orphans, state) {
+    const gone = (state.stagedPrs ?? []).filter((n) => !this.stagedNow.has(n));
     for (const o of orphans) {
       if (!o.tag) {
         log(
@@ -712,7 +712,7 @@ async function attempt(r, attemptNo, candidates, changed, state0) {
   s.skipped = skipped.map((x) => `#${x.pr.number}: ${x.reason}`);
   s.bumps = norm.bumps.map((b) => `${b.tag}: ${b.from} -> ${b.to}`);
 
-  await r.handleOrphans(norm.orphans, state0, merged);
+  await r.handleOrphans(norm.orphans, state0);
   const changedMerged = merged
     .filter((p) => changed.has(p.number))
     .map((p) => p.number);
@@ -817,6 +817,9 @@ async function main() {
       candidatesAll.filter((p) => !p.isCrossRepository),
     );
     const { included, excluded } = selectStaged(prs, statuses, opts.repo);
+    r.stagedNow = new Set(
+      [...included, ...excluded.map((x) => x.pr)].map((p) => p.number),
+    );
     for (const x of excluded)
       r.summary.rejected.push(`#${x.pr.number} (excluded: ${x.reason})`);
 
