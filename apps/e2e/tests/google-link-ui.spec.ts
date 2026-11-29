@@ -96,3 +96,30 @@ test("link Drive from a gig drawer, pick a folder, manage it in settings", async
     .click();
   await expect(status).toHaveText("Not linked");
 });
+
+test("choosing the Drive folder on return to the Files page clears the prompt without a reload", async ({
+  page,
+}) => {
+  await fakeGoogleConsent(page);
+  await page.goto("/files");
+  const prompt = page.getByTestId("drive-link-prompt");
+  await prompt.getByRole("button", { name: "Link Google Drive" }).click();
+
+  const picker = page.getByTestId("drive-picker");
+  await expect(picker).toBeVisible();
+  await expect(page).toHaveURL(/\/files$/);
+  await page.evaluate(() => {
+    (window as unknown as { noReload: boolean }).noReload = true;
+  });
+  await picker.getByRole("button", { name: "Band stuff" }).click();
+  await picker.getByRole("button", { name: "Confirm" }).click();
+  await expect(picker).toBeHidden();
+
+  await expect(prompt).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open in Drive" })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { noReload?: boolean }).noReload,
+    ),
+  ).toBe(true);
+});
