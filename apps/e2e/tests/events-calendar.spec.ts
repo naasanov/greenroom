@@ -5,14 +5,15 @@ import {
   calendar,
   eventIn,
   pickSide,
+  seedBandFrozen,
   showGigDate,
   showWeekOf,
 } from "./events-helpers.js";
 
 let seed: BandSeedResult;
 
-test.beforeEach(async ({ testApi, loginAs }) => {
-  seed = await testApi.seed("band");
+test.beforeEach(async ({ page, db, loginAs }) => {
+  seed = await seedBandFrozen(page, db);
   await loginAs(AVA);
 });
 

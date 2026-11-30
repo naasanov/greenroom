@@ -6,13 +6,13 @@ import {
   AVA,
   calendar,
   eventIn,
-  pageToDay,
+  seedBandFrozen,
   showGigDate,
 } from "./events-helpers.js";
 
 let seed: BandSeedResult;
 
-test.beforeEach(async ({ page, testApi, loginAs }) => {
+test.beforeEach(async ({ page, db, loginAs }) => {
   // Records every drawer that enters its exit slide, so the short window cannot be missed by polling.
   await page.addInitScript(() => {
     const seen = new Set<string>();
@@ -29,7 +29,7 @@ test.beforeEach(async ({ page, testApi, loginAs }) => {
       }),
     );
   });
-  seed = await testApi.seed("band");
+  seed = await seedBandFrozen(page, db);
   await loginAs(AVA);
 });
 
@@ -88,7 +88,6 @@ test("tapping another gig slides the first drawer down while the second slides u
   await showGigDate(page, a.id, a.title);
   await eventIn(page, a.title).click();
   await expect(live(page, a.title)).toBeVisible();
-  await pageToDay(page, b.date);
   await tap(eventIn(page, b.title));
 
   // Both drawers exist at once: A closing, B open.
@@ -129,7 +128,6 @@ test("rapid taps across three events end on the last one with no stuck drawers",
   await showGigDate(page, a.id, a.title);
   await eventIn(page, a.title).click();
   await expect(live(page, a.title)).toBeVisible();
-  await pageToDay(page, b.date);
   await tap(eventIn(page, b.title));
   await tap(eventIn(page, seed.practice.title).first());
   await expect(page).toHaveURL(/\/practices\/[^/?]+\?date=/);
