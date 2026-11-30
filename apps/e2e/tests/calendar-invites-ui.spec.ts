@@ -2,12 +2,18 @@ import type { BandSeedResult, Database } from "@greenroom/db";
 import { USERS, memberships, users } from "@greenroom/db";
 import { and, eq } from "drizzle-orm";
 import { expect, test } from "../src/fixtures.js";
-import { AVA, isoDay, pickSide } from "./events-helpers.js";
+import {
+  AVA,
+  FIXED_NOW,
+  isoDay,
+  pickSide,
+  seedBandFrozen,
+} from "./events-helpers.js";
 
 let seed: BandSeedResult;
 
-test.beforeEach(async ({ testApi, loginAs }) => {
-  seed = await testApi.seed("band");
+test.beforeEach(async ({ page, db, loginAs }) => {
+  seed = await seedBandFrozen(page, db);
   await loginAs(AVA);
 });
 
@@ -223,7 +229,7 @@ test("the banner shows for a fresh member and hides for a week once dismissed", 
   await expect(banner).toBeHidden({ timeout: 40_000 });
 
   const key = bannerKey(seed);
-  const eightDays = Date.now() - 8 * 24 * 60 * 60 * 1000;
+  const eightDays = FIXED_NOW.getTime() - 8 * 24 * 60 * 60 * 1000;
   await page.evaluate(
     ([k, t]) => localStorage.setItem(k, JSON.stringify({ dismissedAt: t })),
     [key, eightDays] as const,

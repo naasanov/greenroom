@@ -13,6 +13,7 @@ import {
   calendar,
   eventIn,
   isoDay,
+  expectDaysShown,
   seedBandFrozen,
   showGigDate,
   showWeekOf,
@@ -98,6 +99,7 @@ test("tapping another event while one is open switches to it", async ({
   const a = seed.gigs.hidden;
   const b = seed.gigs.upcomingClub;
   await showGigDate(page, a.id, a.title);
+  await expectDaysShown(page, a.date, b.date);
   await eventIn(page, a.title).click();
   await expect(dialog(page, a.title)).toBeVisible();
   await eventIn(page, b.title).dispatchEvent("click");

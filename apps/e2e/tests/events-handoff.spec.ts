@@ -6,6 +6,7 @@ import {
   AVA,
   calendar,
   eventIn,
+  expectDaysShown,
   seedBandFrozen,
   showGigDate,
 } from "./events-helpers.js";
@@ -86,6 +87,7 @@ test("tapping another gig slides the first drawer down while the second slides u
   const a = seed.gigs.upcomingClub;
   const b = seed.gigs.hidden;
   await showGigDate(page, a.id, a.title);
+  await expectDaysShown(page, a.date, b.date);
   await eventIn(page, a.title).click();
   await expect(live(page, a.title)).toBeVisible();
   await tap(eventIn(page, b.title));
@@ -126,6 +128,7 @@ test("rapid taps across three events end on the last one with no stuck drawers",
   const a = seed.gigs.upcomingClub;
   const b = seed.gigs.hidden;
   await showGigDate(page, a.id, a.title);
+  await expectDaysShown(page, a.date, b.date);
   await eventIn(page, a.title).click();
   await expect(live(page, a.title)).toBeVisible();
   await tap(eventIn(page, b.title));

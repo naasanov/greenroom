@@ -6,13 +6,13 @@ import {
 } from "@greenroom/db";
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "../src/fixtures.js";
+import { anchorFrom } from "../src/fixed-now.js";
 
 /**
- * The instant calendar specs treat as "now": a Sunday on the last day of a month, so today
- * sits in two neighbouring grids. It must stay ahead of the real date, because the API
- * judges gigs past or upcoming by its own clock (lineups lock once a gig date has passed).
+ * The instant calendar specs treat as "now". Computed from the real date only to stay within
+ * the API's real-clock windows (lineup locks, RSVP horizon); see `anchorFrom` for the layout.
  */
-export const FIXED_NOW = new Date("2029-09-30T12:00:00Z");
+export const FIXED_NOW = anchorFrom(new Date());
 
 /** Pins the browser's `Date` to FIXED_NOW; call before navigating. */
 export const freezeClock = (page: Page) => page.clock.setFixedTime(FIXED_NOW);
@@ -45,6 +45,17 @@ export async function closeSideDrawer(scope: Locator) {
 }
 
 export const calendar = (page: Page) => page.getByTestId("calendar");
+
+/** Asserts the month grid shows every given `YYYY-MM-DD`, so a broken FIXED_NOW layout fails clearly. */
+export async function expectDaysShown(page: Page, ...dates: string[]) {
+  for (const date of dates) {
+    await expect(
+      calendar(page).locator(
+        `[data-grid] td.fc-daygrid-day[data-date="${date}"]`,
+      ),
+    ).toHaveCount(1);
+  }
+}
 
 /** A calendar event chip or block by its title. */
 export const eventIn = (page: Page, title: string): Locator =>

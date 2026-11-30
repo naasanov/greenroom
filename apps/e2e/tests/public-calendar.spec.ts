@@ -1,7 +1,7 @@
 import { BANDS, USERS, bands, gigs } from "@greenroom/db";
 import { eq } from "drizzle-orm";
 import { expect, test } from "../src/fixtures.js";
-import { AVA, isoDay } from "./events-helpers.js";
+import { AVA, isoDay, seedBandFrozen } from "./events-helpers.js";
 import { NIGHT_OWLS_SETTINGS } from "./band-helpers.js";
 
 const tokenOf = (url: string) => url.split("/c/")[1]!;
@@ -77,11 +77,10 @@ test("members do not see the public link settings", async ({
 test("gig form toggle is on by default and hides the gig from the public page", async ({
   page,
   browser,
-  testApi,
   loginAs,
   db,
 }) => {
-  await testApi.seed("band");
+  await seedBandFrozen(page, db);
   await loginAs(AVA);
   await page.goto("/events");
   await page.getByRole("button", { name: "Add event" }).click();
