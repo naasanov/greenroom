@@ -2,7 +2,7 @@ import type { BandSeedResult } from "@greenroom/db";
 import { SONGS, USERS } from "@greenroom/db";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../src/fixtures.js";
-import { WEB_URL } from "../src/env.js";
+import { API_URL, WEB_URL } from "../src/env.js";
 import { BAND } from "./api-media-helpers.js";
 import { seedGigMedia, type MediaSeed } from "./media-gallery-helpers.js";
 
@@ -648,3 +648,43 @@ test("an unlinked band sees the Drive link prompt", async ({
   expect(folderCalls).toEqual([]);
   expect(failures).toEqual([]);
 });
+
+for (const mode of ["sync", "afterFetch", "afterFetchLocation"] as const) {
+  test(`DIAG download ${mode}`, async ({ page, browserName }) => {
+    await page.goto("/files");
+    await expect(row(page, "chart.txt")).toBeVisible();
+    const file = await m.fake.byName("chart.txt");
+    const events: string[] = [];
+    page.on("download", (d) => events.push(d.suggestedFilename()));
+    await page.evaluate(
+      async ({ mode, url }) => {
+        const go = () => {
+          if (mode === "afterFetchLocation") {
+            window.location.assign(url);
+            return;
+          }
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "chart.txt";
+          document.body.append(a);
+          a.click();
+          a.remove();
+        };
+        if (mode !== "sync") {
+          const res = await fetch(url, {
+            credentials: "include",
+            headers: { Range: "bytes=0-0" },
+          });
+          void res.body?.cancel();
+        }
+        go();
+      },
+      {
+        mode,
+        url: `${API_URL}/bands/${BAND}/files/items/${encodeURIComponent(file!.id)}/content?download=1`,
+      },
+    );
+    await page.waitForTimeout(3000);
+    expect(`DIAG ${browserName} ${mode} downloads=${events.length}`).toBe("x");
+  });
+}
