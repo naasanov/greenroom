@@ -436,6 +436,47 @@ test("a ?file= link to a missing file shows the plain folder", async ({
   await expect(page).toHaveURL(/\/files$/);
 });
 
+test("Download from the file menu starts a browser download", async ({
+  page,
+}) => {
+  await page.goto("/files");
+  await openMenu(page, "chart.txt");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("menuitem", { name: "Download" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("chart.txt");
+  await expect(page.getByTestId("files-toast")).toHaveCount(0);
+});
+
+test("Download of a file deleted in Drive shows a toast and stays on the page", async ({
+  page,
+}) => {
+  await page.goto("/files");
+  await expect(row(page, "chart.txt")).toBeVisible();
+  const file = await m.fake.byName("chart.txt");
+  await m.fake.external({ action: "delete", fileId: file!.id });
+  await openMenu(page, "chart.txt");
+  await page.getByRole("menuitem", { name: "Download" }).click();
+  await expect(page.getByTestId("files-toast")).toHaveText("File not found");
+  await expect(page).toHaveURL(/\/files$/);
+  // The stale entry drops out of the refetched listing.
+  await expect(row(page, "chart.txt")).toHaveCount(0);
+});
+
+test("Download in the viewer of a deleted file shows the toast", async ({
+  page,
+}) => {
+  await page.goto("/files");
+  await page.getByRole("button", { name: "Open chart.txt" }).click();
+  const viewer = page.getByRole("dialog", { name: "chart.txt" });
+  const file = await m.fake.byName("chart.txt");
+  await m.fake.external({ action: "delete", fileId: file!.id });
+  await viewer.getByRole("button", { name: "Download" }).first().click();
+  await expect(page.getByTestId("files-toast")).toHaveText("File not found");
+  await expect(page).toHaveURL(/\/files(\?|$)/);
+});
+
 test("Copy link in the file menu copies the deep link", async ({
   page,
   context,
