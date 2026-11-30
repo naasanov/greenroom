@@ -156,7 +156,7 @@ function FileRow({
           </a>
         </Button>
       ) : null}
-      {file.available && !file.isFolder ? (
+      {file.available && !file.isFolder && !isGoogleDoc(entry) ? (
         <Button
           variant="ghost"
           size="icon-sm"
@@ -177,7 +177,7 @@ function FileRow({
       >
         <Unlink />
       </Button>
-      {viewing
+      {viewing && file.available
         ? createPortal(
             <FileViewer
               bandId={bandId}

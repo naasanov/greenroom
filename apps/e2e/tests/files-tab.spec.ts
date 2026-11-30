@@ -19,6 +19,13 @@ const nav = (page: Page, isMobile: boolean) =>
 const row = (page: Page, name: string) =>
   page.locator(`[data-testid="file-row"][data-name="${name}"]:visible`);
 
+/** Counts browser downloads the page starts from now on. */
+function countDownloads(page: Page) {
+  let n = 0;
+  page.on("download", () => n++);
+  return { count: () => n };
+}
+
 async function openMenu(page: Page, name: string) {
   const trigger = page.getByRole("button", { name: `Actions for ${name}` });
   await trigger.evaluate((el) => el.scrollIntoView({ block: "center" }));
@@ -440,6 +447,7 @@ test("Download from the file menu starts a browser download", async ({
   page,
 }) => {
   await page.goto("/files");
+  const downloads = countDownloads(page);
   await openMenu(page, "chart.txt");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
@@ -447,6 +455,8 @@ test("Download from the file menu starts a browser download", async ({
   ]);
   expect(download.suggestedFilename()).toBe("chart.txt");
   await expect(page.getByTestId("files-toast")).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(downloads.count()).toBe(1);
 });
 
 test("Download of a file deleted in Drive shows a toast and stays on the page", async ({
@@ -454,11 +464,14 @@ test("Download of a file deleted in Drive shows a toast and stays on the page", 
 }) => {
   await page.goto("/files");
   await expect(row(page, "chart.txt")).toBeVisible();
+  const downloads = countDownloads(page);
   const file = await m.fake.byName("chart.txt");
   await m.fake.external({ action: "delete", fileId: file!.id });
   await openMenu(page, "chart.txt");
   await page.getByRole("menuitem", { name: "Download" }).click();
   await expect(page.getByTestId("files-toast")).toHaveText("File not found");
+  await page.waitForTimeout(500);
+  expect(downloads.count()).toBe(0);
   await expect(page).toHaveURL(/\/files$/);
   // The stale entry drops out of the refetched listing.
   await expect(row(page, "chart.txt")).toHaveCount(0);
@@ -470,11 +483,37 @@ test("Download in the viewer of a deleted file shows the toast", async ({
   await page.goto("/files");
   await page.getByRole("button", { name: "Open chart.txt" }).click();
   const viewer = page.getByRole("dialog", { name: "chart.txt" });
+  const downloads = countDownloads(page);
   const file = await m.fake.byName("chart.txt");
   await m.fake.external({ action: "delete", fileId: file!.id });
   await viewer.getByRole("button", { name: "Download" }).first().click();
   await expect(page.getByTestId("files-toast")).toHaveText("File not found");
   await expect(page).toHaveURL(/\/files(\?|$)/);
+  await page.waitForTimeout(500);
+  expect(downloads.count()).toBe(0);
+  // The refetched listing drops the file, which closes the viewer.
+  await expect(viewer).toBeHidden();
+});
+
+test("double-clicking Download in the viewer checks and downloads once", async ({
+  page,
+}) => {
+  await page.goto("/files");
+  await page.getByRole("button", { name: "Open chart.txt" }).click();
+  const viewer = page.getByRole("dialog", { name: "chart.txt" });
+  const downloads = countDownloads(page);
+  const checks: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/content?download=1") && r.headers()["range"])
+      checks.push(r.url());
+  });
+  await Promise.all([
+    page.waitForEvent("download"),
+    viewer.getByRole("button", { name: "Download" }).first().dblclick(),
+  ]);
+  await page.waitForTimeout(500);
+  expect(downloads.count()).toBe(1);
+  expect(checks).toHaveLength(1);
 });
 
 test("Copy link in the file menu copies the deep link", async ({
