@@ -3,7 +3,6 @@
 import { Download, ExternalLink, FileQuestion, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FileEntry } from "@greenroom/shared";
-import { startDownload } from "@/components/media/media-download";
 import { Button } from "@/components/ui/button";
 import { filesContentUrl } from "@/lib/queries/files";
 import { driveOpenUrl, isGoogleDoc, previewKind } from "./file-utils";
@@ -14,12 +13,15 @@ export function FileViewer({
   bandId,
   entry,
   actions,
+  onDownload,
   onClose,
 }: {
   bandId: string;
   entry: FileEntry;
   /** Adds the actions menu; omitted where the host has no handlers for it. */
   actions?: EntryActions;
+  /** Starts the download; the host owns the missing-file feedback. */
+  onDownload: (entry: FileEntry) => void;
   onClose: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -27,8 +29,7 @@ export function FileViewer({
   const kind = previewKind(entry);
   const src = filesContentUrl(bandId, entry.id);
   const canDownload = !isGoogleDoc(entry);
-  const download = () =>
-    startDownload(filesContentUrl(bandId, entry.id, true), entry.name);
+  const download = () => onDownload(entry);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

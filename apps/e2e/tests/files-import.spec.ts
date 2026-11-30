@@ -344,6 +344,21 @@ test.describe("song detail Files section", () => {
     expect(songs.map((f: { name: string }) => f.name)).toEqual(["chart.pdf"]);
   });
 
+  test("Download of a file deleted in Drive shows a toast and refreshes the row", async ({
+    page,
+  }) => {
+    await addFile("chart.pdf", true);
+    const gone = await addFile("old chart.pdf", true);
+    const files = await openSong(page);
+    await expect(files.getByTestId("song-file")).toHaveCount(2);
+    await fake.external({ action: "delete", fileId: gone });
+    await files.getByRole("button", { name: "Download old chart.pdf" }).click();
+    await expect(page.getByTestId("files-toast")).toHaveText("File not found");
+    await expect(
+      files.locator('[data-name="old chart.pdf"][data-available="true"]'),
+    ).toHaveCount(0);
+  });
+
   test("image and audio files open in the in-app viewer", async ({ page }) => {
     await addFile("cover.png", true, "image/png");
     await addFile("demo.mp3", true, "audio/mpeg");

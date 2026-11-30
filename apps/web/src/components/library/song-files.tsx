@@ -14,6 +14,8 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { FileEntry, SongFile } from "@greenroom/shared";
 import { FileViewer } from "@/components/files/file-viewer";
+import { Toast } from "@/components/files/files-toast";
+import { useFileDownload } from "@/components/files/use-file-download";
 import {
   driveOpenUrl,
   entryHref,
@@ -62,6 +64,8 @@ function FileRow({
   const Icon = file.isFolder ? Folder : FileIcon;
   const muted = !file.available;
   const [viewing, setViewing] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const download = useFileDownload(bandId, setToast);
   const entry = toEntry(file);
   const kind = previewKind(entry);
   const inApp =
@@ -152,14 +156,16 @@ function FileRow({
           </a>
         </Button>
       ) : null}
-      {file.available && !file.isFolder ? (
-        <Button variant="ghost" size="icon-sm" asChild>
-          <a
-            href={fileContentUrl(bandId, file.driveFileId, true)}
-            aria-label={`Download ${file.name}`}
-          >
-            <Download />
-          </a>
+      {file.available && !file.isFolder && !isGoogleDoc(entry) ? (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Download ${file.name}`}
+          onClick={() =>
+            void download({ id: file.driveFileId, name: file.name })
+          }
+        >
+          <Download />
         </Button>
       ) : null}
       <Button
@@ -171,13 +177,20 @@ function FileRow({
       >
         <Unlink />
       </Button>
-      {viewing
+      {viewing && file.available
         ? createPortal(
             <FileViewer
               bandId={bandId}
               entry={entry}
+              onDownload={(e) => void download(e)}
               onClose={() => setViewing(false)}
             />,
+            document.body,
+          )
+        : null}
+      {toast
+        ? createPortal(
+            <Toast text={toast} onDismiss={() => setToast(null)} />,
             document.body,
           )
         : null}
