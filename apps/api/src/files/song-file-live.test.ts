@@ -97,7 +97,11 @@ test("a dead source folder is never listed and its links fall back", async () =>
 test("a failing listing does not break the read", async () => {
   const files = [file("F", "root"), file("x", "F")];
   const { lookup } = stub(files, { failListing: true });
-  const live = await resolveLiveFiles([auto("x"), auto("y")], lookup);
+  const failed: string[] = [];
+  const live = await resolveLiveFiles([auto("x"), auto("y")], lookup, (id) =>
+    failed.push(id),
+  );
   assert.equal(live.get("x")?.id, "x");
   assert.equal(live.get("y"), null);
+  assert.deepEqual(failed, ["F"]);
 });

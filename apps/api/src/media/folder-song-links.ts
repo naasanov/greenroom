@@ -102,7 +102,7 @@ export async function detachMovedFile(
     );
 }
 
-/** Refreshes the name and mime snapshot of every link to a live Drive file (folders keep a null mime). */
+/** Refreshes the name and mime snapshot of every link to a Drive file or folder, trashed or moved-out ones included (folders keep a null mime). */
 export async function syncLinkSnapshots(
   tx: Tx,
   bandId: string,

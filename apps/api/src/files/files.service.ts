@@ -2,6 +2,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from "@nestjs/common";
@@ -47,6 +48,8 @@ const notFound = () => new NotFoundException("File not found");
 /** Drive-style browsing and management of the band's Files root. */
 @Injectable()
 export class FilesService {
+  private readonly log = new Logger(FilesService.name);
+
   constructor(
     @Inject(DRIZZLE) private readonly db: Database,
     private readonly structure: DriveStructureService,
@@ -471,11 +474,18 @@ export class FilesService {
     const ctx = await this.structure.context(bandId);
     const memo: DriveLookupMemo = new Map();
     const live = ctx
-      ? await resolveLiveFiles(links, {
-          ancestry: (id) =>
-            this.structure.ancestry(ctx.token, id, ctx.rootFolderId, memo),
-          listChildren: (id) => this.drive.listChildren(ctx.token, id),
-        })
+      ? await resolveLiveFiles(
+          links,
+          {
+            ancestry: (id) =>
+              this.structure.ancestry(ctx.token, id, ctx.rootFolderId, memo),
+            listChildren: (id) => this.drive.listChildren(ctx.token, id),
+          },
+          (folderId, err) =>
+            this.log.warn(
+              `song files listing failed folderId=${folderId}: ${err instanceof Error ? err.message : String(err)}`,
+            ),
+        )
       : new Map<string, DriveFile | null>();
     const gigByFolder = await this.gigsByFolder(
       bandId,

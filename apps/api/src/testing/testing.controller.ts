@@ -58,6 +58,7 @@ export class TestingController {
     // The postgres.js debug hook sees every statement this process sends.
     this.db.$client.options.debug = (_conn: number, query: string) => {
       this.queryLog.push(query);
+      if (this.queryLog.length > 5000) this.queryLog.shift();
     };
   }
 

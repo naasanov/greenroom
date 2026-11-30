@@ -55,3 +55,5 @@ A folder linked to a song (`drive_file_song_links.is_folder`) attaches its top-l
 ## Ancestry cache
 
 `DriveAncestryCache` (60s TTL) holds verified folder chains up to the Files root, so a listing skips the per-ancestor `getFile` walk. Listed child folders are cached as verified, and the GOOGLE_DRIVE adapter is wrapped to clear the cache after createFolder, rename, move, and trash. Edits made directly in Drive show up when the TTL lapses. The folder listing runs concurrently with the authorization walk and is discarded if the walk fails.
+
+Song files read cost: the per-source-folder listing scales with that folder's size (paginated on real Drive), and each hand link still costs one `getFile`; only auto-linked files are batched.

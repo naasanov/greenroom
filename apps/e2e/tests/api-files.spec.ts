@@ -1091,21 +1091,29 @@ test("song files read issues no UPDATEs and a constant number of queries and Dri
       fileId: files[0]!.id,
       name: renameTo,
     });
-    await fake.calls(true);
-    await sqlLog.get("/__test__/db/queries", { params: { clear: "1" } });
-    const res = await ava.get(songFilesUrl(skyline));
-    expect(res.status()).toBe(200);
-    const statements = (
-      (await (await sqlLog.get("/__test__/db/queries")).json()) as string[]
-    ).filter((q) => !/pgboss/i.test(q));
-    return {
-      links: ((await res.json()) as unknown[]).length,
-      queries: statements.length,
-      updates: statements.filter((q) =>
-        /^\s*update\s+"drive_file_song_links"/i.test(q),
-      ).length,
-      driveCalls: (await fake.calls()).length,
-    };
+    // The minutely poller cron shares the API's DB; retry any read that overlapped a pass.
+    for (let attempt = 0; ; attempt++) {
+      await fake.calls(true);
+      await sqlLog.get("/__test__/db/queries", { params: { clear: "1" } });
+      const res = await ava.get(songFilesUrl(skyline));
+      expect(res.status()).toBe(200);
+      const statements = (await (
+        await sqlLog.get("/__test__/db/queries")
+      ).json()) as string[];
+      if (
+        statements.some((q) => /drive_sync_cursors|advisory/i.test(q)) &&
+        attempt < 5
+      )
+        continue;
+      return {
+        links: ((await res.json()) as unknown[]).length,
+        queries: statements.length,
+        updates: statements.filter((q) =>
+          /^\s*update\s+"drive_file_song_links"/i.test(q),
+        ).length,
+        driveCalls: (await fake.calls()).length,
+      };
+    }
   };
   const versions = async () =>
     (
@@ -1120,7 +1128,6 @@ test("song files read issues no UPDATEs and a constant number of queries and Dri
   const before = await versions();
   expect(before).toHaveLength(51);
   const large = await measure("chart 0 v3.pdf");
-  console.log("SONGFILES-COUNTS", JSON.stringify({ small, large }));
 
   expect(small.links).toBe(4);
   expect(large.links).toBe(51);

@@ -20,6 +20,7 @@ export interface LinkRef {
 export async function resolveLiveFiles(
   links: LinkRef[],
   lookup: LiveLookup,
+  onListingError: (folderId: string, err: unknown) => void = () => undefined,
 ): Promise<Map<string, DriveFile | null>> {
   const sources = new Set<string>();
   for (const l of links) if (l.sourceFolderId) sources.add(l.sourceFolderId);
@@ -37,8 +38,9 @@ export async function resolveLiveFiles(
               .map((c) => [c.id, c]),
           ),
         );
-      } catch {
+      } catch (err) {
         // A failed listing falls back to the per-file checks below.
+        onListingError(folderId, err);
       }
     }),
   );
