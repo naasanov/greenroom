@@ -24,6 +24,7 @@ import {
   detachMovedFile,
   drivePollLockKey,
   lockDrivePoll,
+  syncLinkSnapshots,
 } from "./folder-song-links.js";
 import { isHeic } from "./heic-util.js";
 import {
@@ -215,6 +216,9 @@ export class DrivePollerService implements OnModuleInit {
 
     const f = change.file;
     const parentGig = f.parentId ? gigByFolder.get(f.parentId) : undefined;
+
+    // Song links keep the latest name and mime Drive reported, trashed files included.
+    await syncLinkSnapshots(tx, bandId, f);
 
     if (f.mimeType === FOLDER_MIME) {
       let existing = subByDriveId.get(f.id);

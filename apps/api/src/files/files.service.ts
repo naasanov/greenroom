@@ -34,6 +34,7 @@ import {
   lockDrivePoll,
 } from "../media/folder-song-links.js";
 import type { OkDownload } from "../media/media-util.js";
+import { resolveLiveFiles } from "./song-file-live.js";
 
 const isFolder = (f: { mimeType: string }) => f.mimeType === DRIVE_FOLDER_MIME;
 const byFolderThenName = (a: DriveFile, b: DriveFile): number =>
@@ -441,7 +442,10 @@ export class FilesService {
     if (removed.length === 0) throw new NotFoundException("Link not found");
   }
 
-  /** Linked files for a song; unavailable ones stay listed with `available: false`. */
+  /**
+   * Linked files for a song; unavailable ones stay listed with `available: false`.
+   * Read-only: stored name and mime snapshots are refreshed by the Drive poller.
+   */
   async songFiles(bandId: string, songId: string): Promise<SongFile[]> {
     const [song] = await this.db
       .select({ id: songs.id })
@@ -466,20 +470,13 @@ export class FilesService {
       .orderBy(asc(driveFileSongLinks.createdAt), asc(driveFileSongLinks.id));
     const ctx = await this.structure.context(bandId);
     const memo: DriveLookupMemo = new Map();
-    const live = new Map<string, DriveFile | null>();
-    if (ctx) {
-      await Promise.all(
-        links.map(async (l) => {
-          const chain = await this.structure.ancestry(
-            ctx.token,
-            l.driveFileId,
-            ctx.rootFolderId,
-            memo,
-          );
-          live.set(l.driveFileId, chain?.[0] ?? null);
-        }),
-      );
-    }
+    const live = ctx
+      ? await resolveLiveFiles(links, {
+          ancestry: (id) =>
+            this.structure.ancestry(ctx.token, id, ctx.rootFolderId, memo),
+          listChildren: (id) => this.drive.listChildren(ctx.token, id),
+        })
+      : new Map<string, DriveFile | null>();
     const gigByFolder = await this.gigsByFolder(
       bandId,
       links.filter((l) => l.isFolder).map((l) => l.driveFileId),
@@ -487,14 +484,6 @@ export class FilesService {
     const out: SongFile[] = [];
     for (const l of links) {
       const f = live.get(l.driveFileId) ?? null;
-      if (
-        f &&
-        (f.name !== l.name || (!isFolder(f) && f.mimeType !== l.mimeType))
-      )
-        await this.db
-          .update(driveFileSongLinks)
-          .set({ name: f.name, mimeType: isFolder(f) ? null : f.mimeType })
-          .where(eq(driveFileSongLinks.id, l.id));
       out.push({
         id: l.id,
         driveFileId: l.driveFileId,
