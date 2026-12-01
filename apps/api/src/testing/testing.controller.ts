@@ -44,6 +44,8 @@ import { StagingService } from "../staging/staging.service.js";
 @Public()
 @Controller("__test__")
 export class TestingController {
+  private queryLog: string[] = [];
+
   constructor(
     @Inject(DRIZZLE) private readonly db: Database,
     private readonly registry: FakeIntegrationsRegistry,
@@ -55,7 +57,21 @@ export class TestingController {
     private readonly inviteQueue: CalendarInviteQueue,
     private readonly inbound: CalendarInviteInboundService,
     private readonly staging: StagingService,
-  ) {}
+  ) {
+    // The postgres.js debug hook sees every statement this process sends.
+    this.db.$client.options.debug = (_conn: number, query: string) => {
+      this.queryLog.push(query);
+      if (this.queryLog.length > 5000) this.queryLog.shift();
+    };
+  }
+
+  /** SQL statements this API process issued since the last clear; `clear=1` empties the log after reading. */
+  @Get("db/queries")
+  queries(@Query("clear") clear?: string): string[] {
+    const log = [...this.queryLog];
+    if (clear === "1") this.queryLog = [];
+    return log;
+  }
 
   @Post("reset")
   @HttpCode(200)

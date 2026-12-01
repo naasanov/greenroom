@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, eq, isNotNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { driveFileSongLinks, type Database } from "@greenroom/db";
 import type { DriveFile } from "../integrations/index.js";
 import { FOLDER_MIME } from "./media-util.js";
@@ -99,5 +99,27 @@ export async function detachMovedFile(
       file.parentId
         ? and(stale, ne(driveFileSongLinks.sourceFolderId, file.parentId))
         : stale,
+    );
+}
+
+/** Refreshes the name and mime snapshot of every link to a Drive file or folder, trashed or moved-out ones included (folders keep a null mime). */
+export async function syncLinkSnapshots(
+  tx: Tx,
+  bandId: string,
+  file: DriveFile,
+): Promise<void> {
+  const mimeType = file.mimeType === FOLDER_MIME ? null : file.mimeType;
+  await tx
+    .update(driveFileSongLinks)
+    .set({ name: file.name, mimeType })
+    .where(
+      and(
+        eq(driveFileSongLinks.bandId, bandId),
+        eq(driveFileSongLinks.driveFileId, file.id),
+        or(
+          ne(driveFileSongLinks.name, file.name),
+          sql`${driveFileSongLinks.mimeType} is distinct from ${mimeType}`,
+        ),
+      ),
     );
 }
