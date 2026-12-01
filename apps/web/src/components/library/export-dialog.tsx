@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { isApiError } from "@/lib/api";
+import { useSingleFlight } from "@/lib/use-single-flight";
 import { useSetlist } from "@/lib/queries/setlists";
 import { useSongPool } from "@/lib/queries/songs";
 import {
@@ -433,8 +434,6 @@ function ExportBody({
     youtubeReturn === "error",
   );
   const startedRef = useRef(false);
-  const spotifyInFlight = useRef(false);
-  const busy = exportMutation.isPending || youtubeExport.isPending;
   const statusOf = (query: {
     isPending: boolean;
     data?: { connected: boolean };
@@ -448,33 +447,39 @@ function ExportBody({
   const youtubeState = statusOf(youtubeStatus);
   const nameOk = !!name.trim();
 
-  const run = (value: string) => {
-    if (spotifyInFlight.current) return;
-    spotifyInFlight.current = true;
-    exportMutation.mutate(
-      { target, name: value },
-      {
-        onSettled: () => {
-          spotifyInFlight.current = false;
-        },
-        onError: (e) => {
-          if (!isApiError(e, 409)) return;
-          if (e.code === SONG_ERROR_CODES.spotifyReconnectRequired) {
-            setNeedsReconnect(true);
-          } else if (e.code === SONG_ERROR_CODES.spotifyLoginRequired) {
-            void qc.invalidateQueries({ queryKey: spotifyKey });
-          }
-        },
-      },
-    );
-  };
+  const spotifyFlight = useSingleFlight(async (value: string) => {
+    try {
+      await exportMutation.mutateAsync({ target, name: value });
+    } catch (e) {
+      if (!isApiError(e, 409)) return;
+      if (e.code === SONG_ERROR_CODES.spotifyReconnectRequired) {
+        setNeedsReconnect(true);
+      } else if (e.code === SONG_ERROR_CODES.spotifyLoginRequired) {
+        void qc.invalidateQueries({ queryKey: spotifyKey });
+      }
+    }
+  });
+  const youtubeFlight = useSingleFlight(async (value: string) => {
+    exportMutation.reset();
+    try {
+      await youtubeExport.mutateAsync({ target, name: value });
+    } catch {
+      // The mutation state shows the error under the button.
+    }
+  });
+  const run = spotifyFlight.run;
+  const busy =
+    exportMutation.isPending ||
+    youtubeExport.isPending ||
+    spotifyFlight.pending ||
+    youtubeFlight.pending;
   const connectReturnPath = () =>
     returnPath(returnTo, target.kind, name.trim());
 
   useEffect(() => {
     if (!autoStart || startedRef.current || !defaultName.trim()) return;
     startedRef.current = true;
-    run(defaultName.trim());
+    void run(defaultName.trim());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -537,7 +542,7 @@ function ExportBody({
             spotifyState === "connected" &&
             hasSpotifyLinks
           ) {
-            run(name.trim());
+            void run(name.trim());
           }
         }}
       >
@@ -569,7 +574,7 @@ function ExportBody({
           busy={busy}
           pending={exportMutation.isPending}
           submit
-          onExport={() => run(name.trim())}
+          onExport={() => void run(name.trim())}
           onConnect={() => {
             setSpotifyConnectFailed(false);
             connectSpotifyForExport(connectReturnPath());
@@ -595,10 +600,7 @@ function ExportBody({
           disabled={!nameOk || busy || rowsLoading}
           busy={busy}
           pending={youtubeExport.isPending}
-          onExport={() => {
-            exportMutation.reset();
-            youtubeExport.mutate({ target, name: name.trim() });
-          }}
+          onExport={() => void youtubeFlight.run(name.trim())}
           onConnect={() => {
             setYoutubeConnectFailed(false);
             connectYoutube(connectReturnPath());

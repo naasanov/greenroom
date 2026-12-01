@@ -211,6 +211,28 @@ test("pressing Enter in the name field exports exactly once", async ({
   expect(playlists[0]).toMatchObject({ name: "Enter once" });
 });
 
+test("double-clicking Export to Spotify creates exactly one playlist", async ({
+  page,
+  testApi,
+  loginAs,
+}) => {
+  await testApi.seed("band");
+  const { cookie } = await loginAs(USERS.ava.email);
+  const api = await apiWithCookie(cookie);
+  await connectSpotify(api);
+  await api.dispose();
+  await openLibrary(page);
+  await page.getByRole("button", { name: "Export to Spotify" }).click();
+  await dialog(page).getByLabel("Playlist name").fill("Twice clicked");
+  await exportButton(page).dblclick();
+  await expect(dialog(page).getByTestId("export-summary")).toContainText(
+    "Exported 3 songs to “Twice clicked”.",
+  );
+  const playlists = await testApi.spotifyCreatedPlaylists();
+  expect(playlists).toHaveLength(1);
+  expect(playlists[0]).toMatchObject({ name: "Twice clicked" });
+});
+
 test("a read-only link asks to reconnect once with a clear message", async ({
   page,
   testApi,

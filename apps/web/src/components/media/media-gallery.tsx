@@ -82,6 +82,7 @@ import { useGigSetlist, useSetlist } from "@/lib/queries/setlists";
 import { useSongPool } from "@/lib/queries/songs";
 import { useMyUploads } from "@/lib/queries/uploads";
 import { createLocalChoice } from "@/lib/use-local-choice";
+import { useSingleFlight } from "@/lib/use-single-flight";
 import { cn } from "@/lib/utils";
 import {
   downloadUrl,
@@ -648,21 +649,23 @@ export function MediaGallery({
     );
   }
 
-  async function share(items: MediaItem[], fallbackToZip: boolean) {
-    try {
-      if (await shareItems(items)) return;
-    } catch {
-      // Falls through to the zip download below.
-    }
-    if (fallbackToZip) {
-      startDownload(
-        zipUrl(
-          bandId,
-          items.map((i) => i.id),
-        ),
-      );
-    }
-  }
+  const { run: share } = useSingleFlight(
+    async (items: MediaItem[], fallbackToZip: boolean) => {
+      try {
+        if (await shareItems(items)) return;
+      } catch {
+        // Falls through to the zip download below.
+      }
+      if (fallbackToZip) {
+        startDownload(
+          zipUrl(
+            bandId,
+            items.map((i) => i.id),
+          ),
+        );
+      }
+    },
+  );
 
   function download() {
     if (selectedItems.length === 1) {

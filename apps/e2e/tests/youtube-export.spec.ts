@@ -99,6 +99,27 @@ test("a denied YouTube connect reopens with a notice and the connect button", as
   await expect(connectButton(page)).toBeVisible();
 });
 
+test("double-clicking Export to YouTube creates exactly one playlist", async ({
+  page,
+  testApi,
+  loginAs,
+}) => {
+  await testApi.seed("band");
+  const { cookie } = await loginAs(USERS.ava.email);
+  const session = await apiWithCookie(cookie);
+  await connectYoutube(session);
+  await session.dispose();
+  await openExport(page);
+  await dialog(page).getByLabel("Playlist name").fill("Twice on YouTube");
+  await save(page).dblclick();
+  await expect(dialog(page).getByTestId("export-summary")).toContainText(
+    "Twice on YouTube",
+  );
+  const playlists = await testApi.youtubeCreatedPlaylists();
+  expect(playlists).toHaveLength(1);
+  expect(playlists[0]).toMatchObject({ name: "Twice on YouTube" });
+});
+
 test("a connected user saves a gig setlist in order and can disconnect", async ({
   page,
   testApi,
