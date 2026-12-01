@@ -20,6 +20,29 @@ export interface CalendarInviteEmail {
   sentAt: string;
 }
 
+interface ChangelogCommit {
+  sha: string;
+  summary: string;
+  authoredAt: string;
+  parentCount: number;
+}
+
+/** Mirrors the api's RawRepoData; every field is optional and defaults to empty. */
+export interface ChangelogRepoData {
+  prs?: {
+    number: number;
+    title: string;
+    url: string;
+    headSha: string;
+    isCrossRepository: boolean;
+    stagingState: string | null;
+    issues: { number: number; title: string; url: string; labels: string[] }[];
+    commits: ChangelogCommit[];
+  }[];
+  mainHistory?: (ChangelogCommit & { stagingState: string | null })[];
+  onMain?: ChangelogCommit[];
+}
+
 export interface User {
   id: string;
   email: string;
@@ -126,6 +149,11 @@ export class TestApi {
   /** Creates the user if needed plus a session; returns the raw session cookie. */
   login(email: string): Promise<LoginResult> {
     return this.call("post", "login", { data: { email } });
+  }
+
+  /** Replaces the repo data behind the staging changelog. */
+  async setChangelog(data: ChangelogRepoData): Promise<void> {
+    await this.call("post", "github/changelog", { data });
   }
 
   /** Issues the GitHub fake received, in creation order. */

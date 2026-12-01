@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { api, isApiError } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 // Deep-link segments map to the nav tab they live under.
 const DEEP_LINK_TABS: Record<string, string> = {
@@ -60,6 +61,8 @@ function useKeyboardGap(active: boolean): number {
   }, [active]);
   return gap;
 }
+
+const COUNTER_THRESHOLD = FEEDBACK_MESSAGE_MAX * 0.9;
 
 const noopSubscribe = () => () => {};
 
@@ -252,6 +255,20 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
                     }}
                     placeholder="What happened, or what would help?"
                   />
+                  {message.length > COUNTER_THRESHOLD ? (
+                    <p
+                      data-testid="feedback-counter"
+                      aria-live="polite"
+                      className={cn(
+                        "text-right text-xs",
+                        message.length >= FEEDBACK_MESSAGE_MAX
+                          ? "text-destructive"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {message.length} / {FEEDBACK_MESSAGE_MAX}
+                    </p>
+                  ) : null}
                   {error ? (
                     <p role="alert" className="text-sm text-destructive">
                       {error}

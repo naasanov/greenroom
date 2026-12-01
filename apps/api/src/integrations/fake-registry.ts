@@ -1,5 +1,6 @@
 import { FakeEmailAdapter } from "./email/email.fake.js";
 import { FakeGithubAdapter } from "./github/github.fake.js";
+import { FakeGithubRepoReader } from "./github/github-repo.fake.js";
 import { FakeGoogleDriveAdapter } from "./google-drive/google-drive.fake.js";
 import { FakeGoogleOAuthAdapter } from "./google-oauth/google-oauth.fake.js";
 import { FakeGooglePlacesAdapter } from "./google-places/google-places.fake.js";
@@ -18,6 +19,7 @@ export class FakeIntegrationsRegistry {
   readonly musiclink = new FakeMusicLinkAdapter();
   readonly ultimateGuitar = new FakeUltimateGuitarAdapter();
   readonly github = new FakeGithubAdapter();
+  readonly githubRepo = new FakeGithubRepoReader();
   readonly email = new FakeEmailAdapter();
 
   resetAll(): void {
@@ -29,6 +31,7 @@ export class FakeIntegrationsRegistry {
     this.musiclink.reset();
     this.ultimateGuitar.reset();
     this.github.reset();
+    this.githubRepo.reset();
     this.email.reset();
   }
 }

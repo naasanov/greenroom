@@ -30,8 +30,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - name: Migration journal unit tests
-        run: node --test scripts/check-migration-journal.test.mjs
+      - name: Migration journal and staging script unit tests
+        run: node --test scripts/check-migration-journal.test.mjs scripts/staging/*.test.mjs
       - name: Check migration journal against base branch
         if: github.event_name == 'pull_request'
         env:

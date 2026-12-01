@@ -16,3 +16,4 @@ export * from "./chords.js";
 export * from "./load-in.js";
 export * from "./audio.js";
 export * from "./audio-loop.js";
+export * from "./staging.js";

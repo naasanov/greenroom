@@ -14,6 +14,8 @@ import Link from "next/link";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { BandSwitcher, type BandSummary } from "@/components/app/band-switcher";
 import { FeedbackWidget } from "@/components/feedback/feedback-widget";
+import { StagingChangelogButton } from "@/components/staging/staging-changelog-button";
+import { STAGING_ENABLED } from "@/components/staging/staging-flag";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -342,6 +344,7 @@ export function AppShell({
             className="ml-3"
           />
           <div className="flex-1" />
+          {STAGING_ENABLED ? <StagingChangelogButton /> : null}
           <FeedbackWidget bandId={activeBandId} />
           <ProfileButton
             {...profile}

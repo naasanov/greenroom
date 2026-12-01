@@ -173,8 +173,15 @@
     {
       "idx": 24,
       "version": "7",
+      "when": 1795504194747,
+      "tag": "0024_song_folder_auto_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
       "when": 1795917977670,
-      "tag": "0024_audio_markers",
+      "tag": "0025_audio_markers",
       "breakpoints": true
     }
   ]
