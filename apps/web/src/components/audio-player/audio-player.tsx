@@ -303,7 +303,9 @@ export function AudioPlayer({
       <div
         className={cn(
           "flex size-full flex-col gap-4 overflow-y-auto overscroll-contain p-1",
-          loopOpen ? "pb-40" : "pb-28",
+          loopOpen
+            ? "pb-[max(10rem,var(--player-sheet-h,0px))]"
+            : "pb-[max(7rem,var(--player-sheet-h,0px))]",
         )}
       >
         <div className="flex items-center gap-4">
