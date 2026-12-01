@@ -581,10 +581,7 @@ test("the A-B loop survives a reload", async ({ page }) => {
   await expect(panel.getByLabel("Loop end")).toHaveText("Outro");
 
   await page.reload();
-  const again = viewerOf(page);
-  await expect(again.getByRole("slider", { name: "Seek" })).toBeVisible({
-    timeout: 30_000,
-  });
+  const again = await openPlayer(page);
   const panel2 = again.getByTestId("loop-panel");
   await expect(panel2).toBeVisible();
   await expect(panel2.getByLabel("Loop start")).toHaveText("Mid");
@@ -592,7 +589,7 @@ test("the A-B loop survives a reload", async ({ page }) => {
 
   await panel2.getByRole("button", { name: "Stop looping" }).click();
   await page.reload();
-  const closed = viewerOf(page);
+  const closed = await openPlayer(page);
   await expect(closed.getByTestId("loop-fab")).toBeVisible({
     timeout: 30_000,
   });
