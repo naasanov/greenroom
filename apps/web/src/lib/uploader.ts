@@ -1,5 +1,5 @@
 import { UPLOAD_ERROR_CODES, type UploadSession } from "@greenroom/shared";
-import { ApiError, getApiUrl } from "@/lib/api";
+import { getApiUrl, readApiError } from "@/lib/api";
 
 /** The two calls the engine needs; implementations translate HTTP errors into the error classes below. */
 export interface UploadEndpoints {
@@ -143,12 +143,6 @@ export async function uploadFile(
   return session;
 }
 
-interface ErrorBody {
-  message?: unknown;
-  code?: unknown;
-  bytesReceived?: unknown;
-}
-
 /**
  * Sends one chunk to `url` (the session endpoint) and maps failures: 409
  * offset mismatch, 502 and network errors become the engine's error classes,
@@ -182,17 +176,12 @@ export async function sendChunk(
     throw new UploadRetryableError(null);
   }
   if (res.ok) return (await res.json()) as UploadSession;
-  let data: ErrorBody = {};
-  try {
-    data = (await res.json()) as ErrorBody;
-  } catch {
-    // Non-JSON error body.
-  }
+  const err = await readApiError(res);
   const received =
-    typeof data.bytesReceived === "number" ? data.bytesReceived : null;
+    typeof err.body.bytesReceived === "number" ? err.body.bytesReceived : null;
   if (
     res.status === 409 &&
-    data.code === UPLOAD_ERROR_CODES.offsetMismatch &&
+    err.code === UPLOAD_ERROR_CODES.offsetMismatch &&
     received !== null
   ) {
     throw new UploadOffsetMismatchError(received);
@@ -200,11 +189,7 @@ export async function sendChunk(
   if (res.status === 502 || res.status === 503 || res.status === 504) {
     throw new UploadRetryableError(received);
   }
-  throw new ApiError(
-    res.status,
-    typeof data.message === "string" ? data.message : res.statusText,
-    typeof data.code === "string" ? data.code : undefined,
-  );
+  throw err;
 }
 
 export { getApiUrl };

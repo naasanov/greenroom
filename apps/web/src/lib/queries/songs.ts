@@ -27,7 +27,7 @@ import {
   type ReferenceSuggestion,
   type UpdateSong,
 } from "@greenroom/shared";
-import { api, getApiUrl } from "@/lib/api";
+import { api, getApiUrl, readApiError } from "@/lib/api";
 import { keys } from "@/lib/queries";
 import { invalidateSetlists } from "@/lib/queries/setlists";
 
@@ -236,16 +236,19 @@ export function useCreateSong(bandId: string) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (res.status === 409) {
-        const data = (await res.json().catch(() => ({}))) as {
-          code?: string;
-          songId?: string;
-        };
-        if (data.code === SONG_ERROR_CODES.duplicateSong && data.songId) {
-          throw new DuplicateSongError(data.songId);
+      if (!res.ok) {
+        const err = await readApiError(res);
+        const songId = err.body.songId;
+        if (
+          err.status === 409 &&
+          err.code === SONG_ERROR_CODES.duplicateSong &&
+          typeof songId === "string" &&
+          songId
+        ) {
+          throw new DuplicateSongError(songId);
         }
+        throw err;
       }
-      if (!res.ok) throw new Error("Could not save the song");
       return (await res.json()) as SongCreated;
     },
     onSuccess: (song) => {
