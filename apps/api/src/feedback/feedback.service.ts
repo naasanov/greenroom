@@ -9,6 +9,7 @@ import {
 import { and, eq, isNull } from "drizzle-orm";
 import { bands, memberships, type Database } from "@greenroom/db";
 import {
+  buildFeedbackBody,
   FEEDBACK_CATEGORIES,
   FEEDBACK_ERROR_CODES,
   type FeedbackInput,
@@ -97,17 +98,16 @@ export class FeedbackService {
     const category = FEEDBACK_CATEGORIES.find(
       (c) => c.value === input.category,
     );
-    const body = [
-      input.message,
-      "",
-      "---",
-      `Reporter: ${user.displayName} (${user.email})`,
-      `Band: ${band ?? "none"}`,
-      ...(category ? [`Category: ${category.label}`] : []),
-      ...(input.area ? [`Area: ${input.area}`] : []),
-      `Page: ${input.pageUrl ?? "unknown"}`,
-      `User agent: ${input.userAgent ?? "unknown"}`,
-    ].join("\n");
+    const body = buildFeedbackBody({
+      message: input.message,
+      displayName: user.displayName,
+      email: user.email,
+      band,
+      category: category?.label,
+      area: input.area,
+      pageUrl: input.pageUrl,
+      userAgent: input.userAgent,
+    });
     try {
       await this.github.createIssue({
         title: input.title ?? deriveTitle(input.message),

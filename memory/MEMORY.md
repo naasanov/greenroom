@@ -60,3 +60,4 @@ Before adding an entry, check for an existing one that covers it and update that
 - [Escalate unexplained test failures](escalate-unexplained-test-failures.md) — Sonnet cannot explain a failing or flaky spec: hand it to an Opus agent, do not quarantine
 - [Submit button double fire](submit-button-double-fire.md) — one trigger path per form action, in-flight guard, assert created-resource count before destructuring
 - [Staging workflow invariants](staging-workflow-invariants.md) — never run merged-tree code, fail-closed prod guard, re-read migration state per attempt, no dangling pending statuses, compare live keys only when settled
+- [WebKit has no download event](webkit-no-download-event.md) — Playwright WebKit emits no download event for attachment clicks; skip those asserts on mobile
