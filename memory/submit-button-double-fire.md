@@ -9,4 +9,5 @@ In the export dialog rework (#167) the Spotify export button was `type="submit"`
 
 **Why:** caught only by the build's review round (2026-11-27).
 
-**How to apply:** give a form action one trigger path: either `type="button"` with `onClick`, or a submit button with only `onSubmit`, plus an in-flight guard (ref or pending flag) in the handler. In specs that create external resources, assert the exact count (`toHaveLength(1)`) before destructuring. Also add a press-Enter case. Related: [[pending-save-vs-edit-mode]].
+**How to apply:** any async click handler that starts a side effect (not only forms) needs the in-flight guard. Give a form action one trigger path: either `type="button"` with `onClick`, or a submit button with only `onSubmit`, plus an in-flight guard (ref or pending flag) in the handler. In specs that create external resources, assert the exact count (`toHaveLength(1)`) before destructuring. Also add a press-Enter case. Related: [[pending-save-vs-edit-mode]].
+Seen again: 2026-11-30, #205. The new async download handler ran one request and one download per click and had no in-flight guard, so a double click started two; the entry was not in the implementer brief and only the review round caught it. Escalated in a `[factory]` issue (shared single-flight helper).
