@@ -22,6 +22,7 @@ import { LinkPreviewModule } from "./link-preview/link-preview.module.js";
 import { SetlistsModule } from "./setlists/setlists.module.js";
 import { SongsModule } from "./songs/songs.module.js";
 import { SpotifyConnectModule } from "./spotify-connect/spotify-connect.module.js";
+import { StagingModule } from "./staging/staging.module.js";
 import { stagingLoginEnabled } from "./staging-login/staging-login.enabled.js";
 import { StagingLoginModule } from "./staging-login/staging-login.module.js";
 import { testingEnabled } from "./testing/testing.enabled.js";
@@ -51,6 +52,7 @@ import { YoutubeConnectModule } from "./youtube-connect/youtube-connect.module.j
     PublicCalendarModule,
     LinkPreviewModule,
     FeedbackModule,
+    StagingModule,
     // The test-control API is only registered with fakes outside production.
     ...(testingEnabled() ? [TestingModule] : []),
     // Passcode sign-in stands in for Google when fakes run with a passcode secret.
