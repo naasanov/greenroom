@@ -1078,7 +1078,7 @@ test("song files read issues no UPDATEs and a constant number of queries and Dri
       parentId: charts.id,
       mimeType: "application/pdf",
     });
-  const files = [];
+  const files: Awaited<ReturnType<typeof add>>[] = [];
   for (let i = 0; i < 3; i++) files.push(await add(i));
   await ava.put(`${itemUrl(charts.id)}/songs`, {
     data: { songIds: [skyline] },

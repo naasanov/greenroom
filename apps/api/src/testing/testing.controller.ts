@@ -35,7 +35,9 @@ import {
   type SentCalendarInvite,
   type SentMagicLink,
   SuggestionLookupState,
+  type RawRepoData,
 } from "../integrations/index.js";
+import { StagingService } from "../staging/staging.service.js";
 
 // To add a control: inject nothing new, read/mutate the fake on `this.registry`,
 // and return plain JSON. Mirror it in apps/e2e/src/test-api.ts.
@@ -54,6 +56,7 @@ export class TestingController {
     private readonly invites: CalendarInviteService,
     private readonly inviteQueue: CalendarInviteQueue,
     private readonly inbound: CalendarInviteInboundService,
+    private readonly staging: StagingService,
   ) {
     // The postgres.js debug hook sees every statement this process sends.
     this.db.$client.options.debug = (_conn: number, query: string) => {
@@ -75,6 +78,7 @@ export class TestingController {
   async reset(): Promise<{ ok: true }> {
     await resetDatabase(this.db);
     this.registry.resetAll();
+    this.staging.clearCache();
     this.driveCache.clear();
     this.lookupState.reset();
     this.inviteQueue.reset();
@@ -199,6 +203,15 @@ export class TestingController {
   @Get("github/issues")
   githubIssues(): FakeIssue[] {
     return this.registry.github.createdIssues();
+  }
+
+  /** Replaces the repo data behind the staging changelog (RawRepoData shape). */
+  @Post("github/changelog")
+  @HttpCode(200)
+  setChangelog(@Body() body: Partial<RawRepoData>): { ok: true } {
+    this.registry.githubRepo.setData(body ?? {});
+    this.staging.clearCache();
+    return { ok: true };
   }
 
   /** Creates the user if needed plus a session, and returns the raw cookie. */
