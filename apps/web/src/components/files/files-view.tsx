@@ -14,7 +14,7 @@ import {
   Upload,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { FileEntry } from "@greenroom/shared";
 import { FILES_ERROR_CODES } from "@greenroom/shared";
@@ -27,8 +27,8 @@ import {
   type SegmentedOption,
 } from "@/components/app/segmented-toggle";
 import { DriveLinkPrompt } from "@/components/google/drive-link-prompt";
+import { GoogleLinkReturn } from "@/components/google/google-link-return";
 import { openMediaView } from "@/components/media/media-gallery-page";
-import { startDownload } from "@/components/media/media-download";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -38,7 +38,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { isApiError } from "@/lib/api";
 import {
-  filesContentUrl,
   useCreateFilesFolder,
   useFilesFolder,
   useRenameFile,
@@ -47,15 +46,19 @@ import {
   useTrashFiles,
 } from "@/lib/queries/files";
 import { useDriveStatus, useGoogleIntegrations } from "@/lib/queries/google";
+import { pathWithout } from "@/lib/queries/spotify";
 import { createLocalChoice } from "@/lib/use-local-choice";
 import { cn } from "@/lib/utils";
 import { Breadcrumbs } from "./breadcrumbs";
 import { FileRow, FileTile, type EntryProps } from "./file-entry";
 import { FilesSkeleton } from "./files-skeleton";
 import { FileViewer } from "./file-viewer";
+import { Toast } from "./files-toast";
+import { useFileDownload } from "./use-file-download";
 import {
   driveOpenUrl,
   entryHref,
+  fileLinkPath,
   isGoogleDoc,
   isProtected,
 } from "./file-utils";
@@ -94,23 +97,6 @@ const PROTECTED_HINT = "Delete the gig to remove its folder";
 const PROTECTED_ERROR =
   "Gig folders, the gigs folder, and Profile photos can't be moved to trash.";
 
-function Toast({ text, onDismiss }: { text: string; onDismiss: () => void }) {
-  useEffect(() => {
-    const t = setTimeout(onDismiss, 5000);
-    return () => clearTimeout(t);
-  }, [text, onDismiss]);
-  return (
-    <div
-      role="status"
-      data-testid="files-toast"
-      onClick={onDismiss}
-      className="fixed inset-x-4 bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom)+5rem)] z-40 mx-auto w-fit max-w-sm rounded-2xl bg-foreground px-4 py-3 text-sm text-background shadow-lift md:bottom-6"
-    >
-      {text}
-    </div>
-  );
-}
-
 /** Folder browser: breadcrumbs, list or grid, and the New, rename, trash and song-link flows. */
 export function FilesView({
   bandId,
@@ -120,6 +106,9 @@ export function FilesView({
   folderId: string;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const urlParams = useSearchParams();
+  const fileParam = urlParams.get("file");
   const integrations = useGoogleIntegrations(bandId);
   const drive = integrations.data?.drive;
   const driveReady = drive ? drive.linked && !!drive.folderId : undefined;
@@ -141,10 +130,12 @@ export function FilesView({
   const addSongs = useAddSongsToFiles(bandId);
 
   const [toast, setToast] = useState<string | null>(null);
+  const downloadFile = useFileDownload(bandId, setToast);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [nameDialog, setNameDialog] = useState<NameDialogState | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
-  const [viewer, setViewer] = useState<FileEntry | null>(null);
+  const [viewerId, setViewerId] = useState<string | null>(null);
+  const [handledFile, setHandledFile] = useState<string | null>(null);
   const [linkTarget, setLinkTarget] = useState<LinkSongsTarget | null>(null);
   const [gigTarget, setGigTarget] = useState<FileEntry | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -154,6 +145,27 @@ export function FilesView({
 
   const data = listing.data;
   const items = data?.items ?? [];
+  const viewer = items.find((i) => i.id === viewerId) ?? null;
+
+  // A `?file=` marker opens that file once the listing has loaded; Back removing it closes the viewer.
+  if (fileParam !== handledFile && (data || !fileParam)) {
+    setHandledFile(fileParam);
+    const target = items.find((i) => i.id === fileParam);
+    if (target && target.kind === "file" && !isGoogleDoc(target)) {
+      setViewerId(target.id);
+    } else if (!fileParam) {
+      setViewerId(null);
+    }
+  }
+
+  // The viewed file vanished from the listing (trashed or removed); leave the viewer.
+  if (viewerId && data && !viewer) setViewerId(null);
+  // With no viewer open, a handled marker is dropped from the URL (replace, so Back does not loop).
+  useEffect(() => {
+    if (!viewerId && fileParam && fileParam === handledFile) {
+      router.replace(pathWithout(pathname, urlParams, ["file"]));
+    }
+  }, [viewerId, fileParam, handledFile, pathname, urlParams, router]);
 
   const dropFolder = (e: React.DragEvent): string | null => {
     const hasFiles = Array.from(e.dataTransfer.types).includes("Files");
@@ -184,7 +196,7 @@ export function FilesView({
   const openFile = (e: FileEntry) => {
     const tab = isGoogleDoc(e) ? window.open(driveOpenUrl(e), "_blank") : null;
     if (tab) tab.opener = null;
-    else setViewer(e);
+    else setViewerId(e.id);
   };
 
   const actions: EntryActions = {
@@ -198,13 +210,21 @@ export function FilesView({
       setNameError(null);
       setNameDialog({ kind: "rename", fileId: e.id, name: e.name });
     },
-    onDownload: (e) =>
-      startDownload(filesContentUrl(bandId, e.id, true), e.name),
+    onDownload: (e) => void downloadFile(e),
     onLinkSongs: (e) => {
       setLinkError(null);
       setLinkTarget({ entries: [e], mode: "replace" });
     },
     onLinkGig: setGigTarget,
+    onCopyLink: (e) => {
+      const url = `${window.location.origin}${fileLinkPath(folderId, e.id)}`;
+      const copy = navigator.clipboard?.writeText(url);
+      if (!copy) return setToast("Could not copy the link.");
+      copy.then(
+        () => setToast("Link copied"),
+        () => setToast("Could not copy the link."),
+      );
+    },
     onTrash: (e) => setTrashTargets([e]),
   };
 
@@ -401,6 +421,7 @@ export function FilesView({
     >
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 p-3 md:p-4">
         <h1 className="sr-only">Files</h1>
+        <GoogleLinkReturn bandId={bandId} />
         <div className="flex items-center gap-1">
           <div className="min-w-0 flex-1">
             {data ? <Breadcrumbs crumbs={data.breadcrumbs} /> : null}
@@ -601,7 +622,9 @@ export function FilesView({
         <FileViewer
           bandId={bandId}
           entry={viewer}
-          onClose={() => setViewer(null)}
+          actions={actions}
+          onDownload={downloadFile}
+          onClose={() => setViewerId(null)}
         />
       ) : null}
       {toast ? <Toast text={toast} onDismiss={() => setToast(null)} /> : null}

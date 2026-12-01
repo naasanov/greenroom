@@ -1,0 +1,74 @@
+name: Staging
+
+on:
+  push:
+    branches: [main]
+  issues:
+    types: [labeled, unlabeled]
+  pull_request_target:
+    types: [opened, reopened, synchronize, closed, edited, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+  statuses: write
+  actions: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      relevant: ${{ steps.gate.outputs.relevant }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          persist-credentials: false
+      - id: gate
+        run: node scripts/staging/gate.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  deploy:
+    needs: gate
+    if: needs.gate.outputs.relevant == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: staging-deploy
+      cancel-in-progress: false
+    environment:
+      name: stage
+      url: https://staging.greenroom.fyi
+    steps:
+      # Workflow code, scripts and Fly tomls always come from main. The merged tree is built
+      # by the driver with git only and is sent to Fly's remote builder as the build context.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - uses: superfly/flyctl-actions/setup-flyctl@98172f70657cb3e15db199af139be99bd3e61200 # master
+      # Installed from main's lockfile version so `turbo prune` never runs a binary from the merged tree.
+      - name: Install turbo
+        run: |
+          v=$(awk '/^importers:/{i=1} i&&/^  \.:/{r=1;next} r&&/^  [^ ]/{exit} r&&/^      turbo:/{t=1;next} t&&/version:/{print $2;exit}' pnpm-lock.yaml)
+          test -n "$v"
+          npm i -g "turbo@$v"
+      - name: Build and deploy staging
+        run: node scripts/staging/deploy.mjs
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+      # Runs after every outcome; it only touches pending statuses that point at this run.
+      - name: Mark interrupted run
+        if: always()
+        run: node scripts/staging/deploy.mjs --finalize-cancelled
+        env:
+          GH_TOKEN: ${{ github.token }}

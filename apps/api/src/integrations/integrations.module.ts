@@ -4,6 +4,8 @@ import { RealEmailAdapter } from "./email/email.real.js";
 import { FakeIntegrationsRegistry } from "./fake-registry.js";
 import { GITHUB } from "./github/github.adapter.js";
 import { RealGithubAdapter } from "./github/github.real.js";
+import { GITHUB_REPO_READER } from "./github/github-repo.reader.js";
+import { RealGithubRepoReader } from "./github/github-repo.real.js";
 import { DriveAncestryCache } from "./google-drive/drive-ancestry-cache.js";
 import { withAncestryInvalidation } from "./google-drive/google-drive.invalidating.js";
 import { GOOGLE_DRIVE } from "./google-drive/google-drive.adapter.js";
@@ -58,6 +60,7 @@ const providers: Provider[] = [
   bind(MUSICLINK, (r) => r.musiclink, RealMusicLinkAdapter),
   bind(ULTIMATE_GUITAR, (r) => r.ultimateGuitar, RealUltimateGuitarAdapter),
   bind(GITHUB, (r) => r.github, RealGithubAdapter),
+  bind(GITHUB_REPO_READER, (r) => r.githubRepo, RealGithubRepoReader),
   bind(EMAIL, (r) => r.email, RealEmailAdapter),
 ];
 
@@ -76,6 +79,7 @@ const providers: Provider[] = [
     MUSICLINK,
     ULTIMATE_GUITAR,
     GITHUB,
+    GITHUB_REPO_READER,
     EMAIL,
   ],
 })

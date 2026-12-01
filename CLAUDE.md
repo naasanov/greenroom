@@ -43,15 +43,15 @@ Run from the repo root: `pnpm install`, `pnpm dev`, `pnpm build`, `pnpm typechec
 
 - Machines: `FACTORY=1` in the environment means the remote Linux factory; otherwise assume the user's Mac.
 - Local setup on the Mac: `cp .env.example .env` (secrets come from the Keychain, see `memory/secrets-in-keychain.md`), `pnpm db:up`, `pnpm db:migrate`, `pnpm db:seed`.
-- On the factory: `.env` already exists (dev values only) and Postgres 17 runs natively on localhost:5432 with the same credentials and both DBs, so skip `pnpm db:up` (no Docker); run `pnpm db:migrate` and `pnpm db:seed`. `fly` is on PATH but not logged in: staging deploys only through CI on push to `main`.
-- Staging: https://staging.greenroom.fyi and https://api.staging.greenroom.fyi (Fly apps `greenroom-staging-{web,api,db}`, region `iad`). Pushes to `main` run CI and then auto-deploy staging; manual deploy with `pnpm deploy:staging`. Runbook, DNS, backups, and prod setup: `infra/fly/README.md`. Creating cloud resources or DNS changes needs explicit user approval.
+- On the factory: `.env` already exists (dev values only) and Postgres 17 runs natively on localhost:5432 with the same credentials and both DBs, so skip `pnpm db:up` (no Docker); run `pnpm db:migrate` and `pnpm db:seed`. `fly` is on PATH but not logged in: staging deploys only through the Staging workflow.
+- Staging: https://staging.greenroom.fyi and https://api.staging.greenroom.fyi (Fly apps `greenroom-staging-{web,api,db}`, region `iad`). The Staging workflow (`.github/workflows/staging.yml`) deploys `main` plus every staged PR (open, closes an issue labelled `factory:in-staging`) on each push, without waiting for CI; each PR head gets a `staging` commit status. Details in `infra/fly/README.md`. Runbook, DNS, backups, and prod setup: `infra/fly/README.md`. Creating cloud resources or DNS changes needs explicit user approval.
 - Tests: targeted specs during work (`pnpm test:e2e -- <area>- smoke.spec`, args are Playwright path regex filters, not globs; always go through the root script, since `pnpm --filter @greenroom/e2e test:e2e` skips the web/api rebuild and tests a stale build); never run the full `pnpm test:e2e` locally, CI runs the whole suite on every code push (Playwright, desktop + iPhone/WebKit, fake integrations, test DB). How to write specs and add fake-control endpoints: `apps/e2e/README.md`.
 
 ## Conventions
 
 - Code comments: three lines max, describe current behavior declaratively (no change-history narration), never use em dashes.
 - Status lines in `docs/execution-plan.md` are updated and pushed the moment a task or gate changes state (staging `/status` renders them from GitHub `main`).
-- The orchestrator commits on its own at sensible checkpoints (e.g. after each validated wave or task), without being asked. Subagents never commit. Each commit is pushed to `main` immediately (CI runs, then staging redeploys); check both go green. No AI attribution, co-author trailers, or session links in commit messages. Do not branch unless the user asks.
+- The orchestrator commits on its own at sensible checkpoints (e.g. after each validated wave or task), without being asked. Subagents never commit. Each commit is pushed to `main` immediately (staging redeploys and CI runs); check both go green. No AI attribution, co-author trailers, or session links in commit messages. Do not branch unless the user asks.
 - External services (Google, Spotify, MusicLink, GitHub) sit behind adapter interfaces with fakes for tests.
 
 ## Memory
