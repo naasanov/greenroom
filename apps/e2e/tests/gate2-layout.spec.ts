@@ -5,14 +5,14 @@ import {
   AVA,
   calendar,
   eventIn,
-  pageAwayFromDay,
+  seedBandFrozen,
   showGigDate,
 } from "./events-helpers.js";
 
 let seed: BandSeedResult;
 
-test.beforeEach(async ({ testApi, loginAs }) => {
-  seed = await testApi.seed("band");
+test.beforeEach(async ({ page, db, loginAs }) => {
+  seed = await seedBandFrozen(page, db);
   await loginAs(AVA);
 });
 
@@ -185,13 +185,16 @@ test("tapping an agenda card brings its month into view, even on a repeat tap", 
   const title = page.getByTestId("calendar-title");
   const card = agendaCard(page, gig.title);
   await card.scrollIntoViewIfNeeded();
-  // The gig can sit in a neighbouring month's grid, where a card tap would not navigate.
-  await pageAwayFromDay(page, gig.date);
+  const gigDay = calendar(page).locator(`td[data-date="${gig.date}"]`);
+  // The fixed month grid does not hold the gig, so the card tap has to navigate.
+  await expect(gigDay).toHaveCount(0);
   const away = await title.textContent();
   await card.click();
   await expect(title).not.toHaveText(away!);
+  await expect(gigDay).toHaveCount(1);
   const home = await title.textContent();
-  await pageAwayFromDay(page, gig.date);
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(gigDay).toHaveCount(0);
   await expect(title).not.toHaveText(home!);
   await card.click();
   await expect(title).toHaveText(home!);

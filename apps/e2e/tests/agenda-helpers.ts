@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "../src/fixtures.js";
+import { FIXED_NOW } from "./events-helpers.js";
 
 /** The agenda sheet. */
 export const agendaSheet = (page: Page) => page.getByTestId("right-sheet");
@@ -21,7 +22,7 @@ export function cardDate(date: string): string {
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(`${date}T12:00:00Z`));
-  const year = String(new Date().getFullYear());
+  const year = String(FIXED_NOW.getUTCFullYear());
   return date.startsWith(year) ? label.replace(`, ${year}`, "") : label;
 }
 

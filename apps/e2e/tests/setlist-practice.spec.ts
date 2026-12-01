@@ -7,6 +7,7 @@ import {
   closeSideDrawer,
   isoDay,
   pickSide,
+  seedBandFrozen,
   sideDrawerOf,
 } from "./events-helpers.js";
 import { apiAs } from "./library-helpers.js";
@@ -18,8 +19,8 @@ let seriesId: string;
 let startDate: string;
 let dtstart: Date;
 
-test.beforeEach(async ({ testApi, loginAs }) => {
-  seed = await testApi.seed("band");
+test.beforeEach(async ({ page, testApi, db, loginAs }) => {
+  seed = await seedBandFrozen(page, db);
   bandId = seed.bands.nightOwls.id;
   await loginAs(AVA);
   api = await apiAs(testApi, AVA);

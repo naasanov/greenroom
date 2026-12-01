@@ -48,7 +48,7 @@ Before adding an entry, check for an existing one that covers it and update that
 - [Pending save vs edit mode](pending-save-vs-edit-mode.md) — disable edit entry points while a mutation is pending; shared mutationKey, no reset mid-flight
 - [Text locators vs list changes](e2e-text-locators-vs-list-changes.md) — adding items to a picker breaks `.first()` and hasText drawer specs; grep before pushing
 - [Drawer and aside gotchas](drawer-aside-focus-gotchas.md) — retry-focus in the setlist aside, no always-mounted sheets, one aside, Escape in viewers
-- [Calendar grid date dependence](calendar-grid-date-dependence.md) — seed dates are relative to today; page the grid with `pageToDay` / `pageAwayFromDay`
+- [Calendar grid date dependence](calendar-grid-date-dependence.md) — calendar specs run on a frozen clock (`seedBandFrozen`, `FIXED_NOW`); never read the real date or hardcode months
 - [Untrusted file parsing caps](untrusted-file-parsing-caps.md) — cap bytes, pixels and element counts before decoding user files
 - [Upload type allowlist](upload-type-allowlist.md) — type exceptions must still pass the per-link allow callback
 - [Dialog grid min-width](dialog-grid-min-width.md) — long names widen the DialogContent grid track; use grid-cols-[minmax(0,1fr)] plus min-w-0 on direct children, not on the container
