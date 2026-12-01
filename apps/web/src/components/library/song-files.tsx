@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ChevronRight,
   Download,
   ExternalLink,
   File as FileIcon,
@@ -8,12 +9,16 @@ import {
   Plus,
   Unlink,
 } from "lucide-react";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { FileEntry, SongFile } from "@greenroom/shared";
 import { FileViewer } from "@/components/files/file-viewer";
+import { Toast } from "@/components/files/files-toast";
+import { useFileDownload } from "@/components/files/use-file-download";
 import {
   driveOpenUrl,
+  entryHref,
   isGoogleDoc,
   previewKind,
 } from "@/components/files/file-utils";
@@ -47,26 +52,46 @@ function FileRow({
   file,
   busy,
   onUnlink,
+  toggle,
 }: {
   bandId: string;
   file: SongFile;
   busy: boolean;
   onUnlink: () => void;
+  /** Collapse control for a folder group, rendered before the icon. */
+  toggle?: { expanded: boolean; onToggle: () => void };
 }) {
   const Icon = file.isFolder ? Folder : FileIcon;
   const muted = !file.available;
   const [viewing, setViewing] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const download = useFileDownload(bandId, setToast);
   const entry = toEntry(file);
   const kind = previewKind(entry);
   const inApp =
     file.available && !file.isFolder && (kind === "image" || kind === "audio");
   return (
-    <li
+    <div
       data-testid="song-file"
       data-name={file.name}
       data-available={file.available ? "true" : "false"}
       className="flex items-center gap-2 rounded-xl border bg-card px-3 py-2 text-sm"
     >
+      {toggle ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="-ml-1.5"
+          aria-label={`${toggle.expanded ? "Collapse" : "Expand"} ${file.name}`}
+          aria-expanded={toggle.expanded}
+          onClick={toggle.onToggle}
+        >
+          <ChevronRight
+            className={`transition-transform duration-200 motion-reduce:transition-none ${toggle.expanded ? "rotate-90" : ""}`}
+          />
+        </Button>
+      ) : null}
       <Icon
         className={`size-4 shrink-0 ${muted ? "text-muted-foreground/60" : "text-muted-foreground"}`}
       />
@@ -94,6 +119,14 @@ function FileRow({
           >
             {file.name}
           </a>
+        ) : file.available && file.isFolder ? (
+          <Link
+            href={entryHref(entry) ?? "/files"}
+            aria-label={`Open ${file.name}`}
+            className="truncate font-medium hover:underline"
+          >
+            {file.name}
+          </Link>
         ) : (
           <span
             className={`truncate font-medium ${muted ? "text-muted-foreground" : ""}`}
@@ -123,14 +156,16 @@ function FileRow({
           </a>
         </Button>
       ) : null}
-      {file.available && !file.isFolder ? (
-        <Button variant="ghost" size="icon-sm" asChild>
-          <a
-            href={fileContentUrl(bandId, file.driveFileId, true)}
-            aria-label={`Download ${file.name}`}
-          >
-            <Download />
-          </a>
+      {file.available && !file.isFolder && !isGoogleDoc(entry) ? (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Download ${file.name}`}
+          onClick={() =>
+            void download({ id: file.driveFileId, name: file.name })
+          }
+        >
+          <Download />
         </Button>
       ) : null}
       <Button
@@ -142,16 +177,105 @@ function FileRow({
       >
         <Unlink />
       </Button>
-      {viewing
+      {viewing && file.available
         ? createPortal(
             <FileViewer
               bandId={bandId}
               entry={entry}
+              onDownload={(e) => void download(e)}
               onClose={() => setViewing(false)}
             />,
             document.body,
           )
         : null}
+      {toast
+        ? createPortal(
+            <Toast text={toast} onDismiss={() => setToast(null)} />,
+            document.body,
+          )
+        : null}
+    </div>
+  );
+}
+
+/** A linked folder row with the files it auto-added nested under a collapsible rail. */
+function FolderGroup({
+  bandId,
+  folder,
+  autoAdded,
+  busy,
+  onUnlink,
+}: {
+  bandId: string;
+  folder: SongFile;
+  autoAdded: SongFile[];
+  busy: boolean;
+  onUnlink: (file: SongFile) => void;
+}) {
+  const [expanded, setExpanded] = useState(true);
+  // `mounted` keeps the list in the DOM until the close transition ends.
+  const [mounted, setMounted] = useState(true);
+  // `open` drives the grid-rows transition; it trails `expanded` by a frame on expand.
+  const [open, setOpen] = useState(true);
+
+  useEffect(() => {
+    if (!expanded || open) return;
+    // Two frames, so the browser styles the 0fr state before the 1fr target.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setOpen(true));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [expanded, open]);
+
+  function onToggle() {
+    if (expanded) {
+      setExpanded(false);
+      setOpen(false);
+      // No transition fires under reduced motion, so unmount right away.
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setMounted(false);
+      }
+    } else {
+      setExpanded(true);
+      setMounted(true);
+    }
+  }
+
+  return (
+    <li className="flex min-w-0 flex-col gap-1.5">
+      <FileRow
+        bandId={bandId}
+        file={folder}
+        busy={busy}
+        onUnlink={() => onUnlink(folder)}
+        toggle={autoAdded.length > 0 ? { expanded, onToggle } : undefined}
+      />
+      {mounted && autoAdded.length > 0 ? (
+        <div
+          inert={!expanded}
+          aria-hidden={!expanded}
+          onTransitionEnd={(e) => {
+            if (e.target === e.currentTarget && !expanded) setMounted(false);
+          }}
+          className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+        >
+          <ul
+            data-testid="song-folder-files"
+            className="ml-4 flex min-h-0 min-w-0 flex-col gap-1.5 overflow-hidden border-l-2 pl-2"
+          >
+            {autoAdded.map((f) => (
+              <li key={f.id} className="min-w-0">
+                <FileRow
+                  bandId={bandId}
+                  file={f}
+                  busy={busy}
+                  onUnlink={() => onUnlink(f)}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -178,6 +302,16 @@ export function SongFiles({
   }
 
   const list = files.data ?? [];
+  const busy = setSongs.isPending || unlinkFile.isPending;
+  const folders = list.filter((f) => f.isFolder);
+  const folderIds = new Set(folders.map((f) => f.driveFileId));
+  // A hand link has no source folder, so it stays out of every group.
+  const autoAddedBy = (folder: SongFile) =>
+    list.filter((f) => !f.isFolder && f.sourceFolderId === folder.driveFileId);
+  const ungrouped = list.filter(
+    (f) =>
+      !f.isFolder && !(f.sourceFolderId && folderIds.has(f.sourceFolderId)),
+  );
   return (
     <section className="flex flex-col gap-1.5" data-testid="song-files">
       <div className="flex items-center justify-between gap-2">
@@ -203,14 +337,25 @@ export function SongFiles({
         <p className="text-sm text-muted-foreground">No files linked.</p>
       ) : (
         <ul className="flex flex-col gap-1.5">
-          {list.map((f) => (
-            <FileRow
-              key={f.id}
+          {folders.map((folder) => (
+            <FolderGroup
+              key={folder.id}
               bandId={bandId}
-              file={f}
-              busy={setSongs.isPending || unlinkFile.isPending}
-              onUnlink={() => unlink(f)}
+              folder={folder}
+              autoAdded={autoAddedBy(folder)}
+              busy={busy}
+              onUnlink={unlink}
             />
+          ))}
+          {ungrouped.map((f) => (
+            <li key={f.id} className="min-w-0">
+              <FileRow
+                bandId={bandId}
+                file={f}
+                busy={busy}
+                onUnlink={() => unlink(f)}
+              />
+            </li>
           ))}
         </ul>
       )}
