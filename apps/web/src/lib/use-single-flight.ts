@@ -45,7 +45,7 @@ export function useSingleFlight<A extends unknown[], R>(
   const [pending, setPending] = useState(false);
   const flight = useRef<SingleFlight<A, R> | null>(null);
   useEffect(() => {
-    flight.current = createSingleFlight(
+    flight.current ??= createSingleFlight(
       (...args: A) => latest.current(...args),
       setPending,
     );
