@@ -11,7 +11,7 @@ import {
   type UploadLinkInvalidReason,
   type UploadSession,
 } from "@greenroom/shared";
-import { ApiError, api, getApiUrl } from "@/lib/api";
+import { api, getApiUrl, readApiError } from "@/lib/api";
 import { sendChunk, type UploadEndpoints } from "@/lib/uploader";
 
 const linksKey = (bandId: string, gigId: string) =>
@@ -82,23 +82,14 @@ const publicBase = (token: string) =>
   `${getApiUrl()}/public/upload-links/${encodeURIComponent(token)}`;
 
 async function readError(res: Response): Promise<Error> {
-  let data: { message?: unknown; code?: unknown; reason?: unknown } = {};
-  try {
-    data = await res.json();
-  } catch {
-    // Non-JSON body.
-  }
-  if (res.status === 404 && data.code === "UPLOAD_LINK_INVALID") {
-    const r = data.reason;
+  const err = await readApiError(res);
+  if (err.status === 404 && err.code === "UPLOAD_LINK_INVALID") {
+    const r = err.body.reason;
     return new UploadLinkInvalidError(
       r === "expired" || r === "revoked" ? r : "unknown",
     );
   }
-  return new ApiError(
-    res.status,
-    typeof data.message === "string" ? data.message : res.statusText,
-    typeof data.code === "string" ? data.code : undefined,
-  );
+  return err;
 }
 
 export async function fetchPublicLinkInfo(

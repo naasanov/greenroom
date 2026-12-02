@@ -2,6 +2,7 @@ import type { BandSeedResult } from "@greenroom/db";
 import { SONGS, USERS } from "@greenroom/db";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../src/fixtures.js";
+import { WEB_URL } from "../src/env.js";
 import { BAND } from "./api-media-helpers.js";
 import { seedGigMedia, type MediaSeed } from "./media-gallery-helpers.js";
 
@@ -17,6 +18,13 @@ const nav = (page: Page, isMobile: boolean) =>
   page.getByTestId(isMobile ? "bottom-tab-bar" : "top-tabs");
 const row = (page: Page, name: string) =>
   page.locator(`[data-testid="file-row"][data-name="${name}"]:visible`);
+
+/** Counts browser downloads the page starts from now on. */
+function countDownloads(page: Page) {
+  let n = 0;
+  page.on("download", () => n++);
+  return { count: () => n };
+}
 
 async function openMenu(page: Page, name: string) {
   const trigger = page.getByRole("button", { name: `Actions for ${name}` });
@@ -380,6 +388,164 @@ test("opens a file in the viewer", async ({ page }) => {
   await expect(viewer.getByTestId("viewer-image")).toBeAttached();
   await viewer.getByRole("button", { name: "Close viewer" }).click();
   await expect(viewer).toBeHidden();
+});
+
+test("the viewer's more menu renames and trashes the open file", async ({
+  page,
+}) => {
+  await page.goto("/files");
+  await page.getByRole("button", { name: "Open stage-plot.png" }).click();
+  const viewer = page.getByRole("dialog", { name: "stage-plot.png" });
+  await viewer.getByRole("button", { name: "More actions" }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(viewer).toBeVisible();
+  await viewer.getByRole("button", { name: "More actions" }).click();
+  // Download and Share stay toolbar buttons, so the menu omits them.
+  await expect(page.getByRole("menuitem", { name: "Download" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue(
+    "stage-plot.png",
+  );
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  await viewer.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Move to trash" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Move to trash" })
+    .click();
+  await expect(viewer).toBeHidden();
+  await expect(row(page, "stage-plot.png")).toHaveCount(0);
+  expect((await m.fake.byName("stage-plot.png"))?.trashed).toBe(true);
+});
+
+test("a ?file= link opens the viewer and closing drops the marker", async ({
+  page,
+}) => {
+  const file = await m.fake.byName("stage-plot.png");
+  await page.goto(`/files?file=${file!.id}`);
+  const viewer = page.getByRole("dialog", { name: "stage-plot.png" });
+  await expect(viewer.getByTestId("viewer-image")).toBeAttached();
+  await viewer.getByRole("button", { name: "Close viewer" }).click();
+  await expect(viewer).toBeHidden();
+  await expect(page).toHaveURL(/\/files$/);
+  await expect(row(page, "chart.txt")).toBeVisible();
+});
+
+test("a ?file= link to a missing file shows the plain folder", async ({
+  page,
+}) => {
+  await page.goto("/files?file=does-not-exist");
+  await expect(row(page, "stage-plot.png")).toBeVisible();
+  await expect(page.getByTestId("file-viewer")).toBeHidden();
+  await expect(page).toHaveURL(/\/files$/);
+});
+
+test("Download from the file menu starts a browser download", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(
+    browserName !== "chromium",
+    "Playwright WebKit emits no download event for attachment navigations",
+  );
+  await page.goto("/files");
+  const downloads = countDownloads(page);
+  await openMenu(page, "chart.txt");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("menuitem", { name: "Download" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("chart.txt");
+  await expect(page.getByTestId("files-toast")).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(downloads.count()).toBe(1);
+});
+
+test("Download of a file deleted in Drive shows a toast and stays on the page", async ({
+  page,
+}) => {
+  await page.goto("/files");
+  await expect(row(page, "chart.txt")).toBeVisible();
+  const downloads = countDownloads(page);
+  const file = await m.fake.byName("chart.txt");
+  await m.fake.external({ action: "delete", fileId: file!.id });
+  await openMenu(page, "chart.txt");
+  await page.getByRole("menuitem", { name: "Download" }).click();
+  await expect(page.getByTestId("files-toast")).toHaveText("File not found");
+  await page.waitForTimeout(500);
+  expect(downloads.count()).toBe(0);
+  await expect(page).toHaveURL(/\/files$/);
+  // The stale entry drops out of the refetched listing.
+  await expect(row(page, "chart.txt")).toHaveCount(0);
+});
+
+test("Download in the viewer of a deleted file shows the toast", async ({
+  page,
+}) => {
+  await page.goto("/files");
+  await page.getByRole("button", { name: "Open chart.txt" }).click();
+  const viewer = page.getByRole("dialog", { name: "chart.txt" });
+  const downloads = countDownloads(page);
+  const file = await m.fake.byName("chart.txt");
+  await m.fake.external({ action: "delete", fileId: file!.id });
+  await viewer.getByRole("button", { name: "Download" }).first().click();
+  await expect(page.getByTestId("files-toast")).toHaveText("File not found");
+  await expect(page).toHaveURL(/\/files(\?|$)/);
+  await page.waitForTimeout(500);
+  expect(downloads.count()).toBe(0);
+  // The refetched listing drops the file, which closes the viewer.
+  await expect(viewer).toBeHidden();
+});
+
+test("double-clicking Download in the viewer checks and downloads once", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(
+    browserName !== "chromium",
+    "Playwright WebKit emits no download event for attachment navigations",
+  );
+  await page.goto("/files");
+  await page.getByRole("button", { name: "Open chart.txt" }).click();
+  const viewer = page.getByRole("dialog", { name: "chart.txt" });
+  const downloads = countDownloads(page);
+  const checks: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/content?download=1") && r.headers()["range"])
+      checks.push(r.url());
+  });
+  await Promise.all([
+    page.waitForEvent("download"),
+    viewer.getByRole("button", { name: "Download" }).first().dblclick(),
+  ]);
+  await page.waitForTimeout(500);
+  expect(downloads.count()).toBe(1);
+  expect(checks).toHaveLength(1);
+});
+
+test("Copy link in the file menu copies the deep link", async ({
+  page,
+  context,
+  isMobile,
+  browserName,
+}) => {
+  test.skip(
+    !!isMobile || browserName !== "chromium",
+    "clipboard reads are only granted on desktop Chromium",
+  );
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+    origin: WEB_URL,
+  });
+  const file = await m.fake.byName("stage-plot.png");
+  await page.goto("/files");
+  await openMenu(page, "stage-plot.png");
+  await page.getByRole("menuitem", { name: "Copy link" }).click();
+  await expect(page.getByTestId("files-toast")).toHaveText("Link copied");
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toBe(`${WEB_URL}/files?file=${file!.id}`);
 });
 
 test("the header links to the band's Drive folder in a new tab", async ({

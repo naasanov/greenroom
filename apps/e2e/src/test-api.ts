@@ -20,6 +20,29 @@ export interface CalendarInviteEmail {
   sentAt: string;
 }
 
+interface ChangelogCommit {
+  sha: string;
+  summary: string;
+  authoredAt: string;
+  parentCount: number;
+}
+
+/** Mirrors the api's RawRepoData; every field is optional and defaults to empty. */
+export interface ChangelogRepoData {
+  prs?: {
+    number: number;
+    title: string;
+    url: string;
+    headSha: string;
+    isCrossRepository: boolean;
+    stagingState: string | null;
+    issues: { number: number; title: string; url: string; labels: string[] }[];
+    commits: ChangelogCommit[];
+  }[];
+  mainHistory?: (ChangelogCommit & { stagingState: string | null })[];
+  onMain?: ChangelogCommit[];
+}
+
 export interface User {
   id: string;
   email: string;
@@ -128,6 +151,11 @@ export class TestApi {
     return this.call("post", "login", { data: { email } });
   }
 
+  /** Replaces the repo data behind the staging changelog. */
+  async setChangelog(data: ChangelogRepoData): Promise<void> {
+    await this.call("post", "github/changelog", { data });
+  }
+
   /** Issues the GitHub fake received, in creation order. */
   async githubIssues(): Promise<
     {
@@ -151,6 +179,28 @@ export class TestApi {
     { id: string; name: string; isPublic: boolean; trackIds: string[] }[]
   > {
     return this.call("get", "spotify/created-playlists");
+  }
+
+  /** Makes the Google fake reject every issued refresh token. */
+  async revokeGoogleRefreshTokens(): Promise<void> {
+    await this.call("post", "google/revoke-refresh-tokens");
+  }
+
+  /** Playlists created in the YouTube fake by export, in creation order. */
+  async youtubeCreatedPlaylists(): Promise<
+    { id: string; name: string; isPublic: boolean; videoIds: string[] }[]
+  > {
+    return this.call("get", "youtube/created-playlists");
+  }
+
+  /** Makes YouTube playlist writes fail as if the daily quota ran out. */
+  async setYoutubeQuotaExceeded(on: boolean): Promise<void> {
+    await this.call("post", "youtube/quota-exceeded", { data: { on } });
+  }
+
+  /** Makes the YouTube fake refuse these video ids when added to a playlist. */
+  async setYoutubeUnavailableVideos(ids: string[]): Promise<void> {
+    await this.call("post", "youtube/unavailable-videos", { data: { ids } });
   }
 
   /** Seeds the MusicLink fake with platform links for a source URL. */

@@ -5,14 +5,15 @@ import {
   calendar,
   eventIn,
   pickSide,
+  seedBandFrozen,
   showGigDate,
   showWeekOf,
 } from "./events-helpers.js";
 
 let seed: BandSeedResult;
 
-test.beforeEach(async ({ testApi, loginAs }) => {
-  seed = await testApi.seed("band");
+test.beforeEach(async ({ page, db, loginAs }) => {
+  seed = await seedBandFrozen(page, db);
   await loginAs(AVA);
 });
 
@@ -211,6 +212,8 @@ test("Month to Week keeps the paged-to month instead of snapping to today", asyn
   page,
 }) => {
   await page.goto("/events");
+  // The anchor is two months out so its week can never contain today.
+  await page.getByRole("button", { name: "Next" }).click();
   await page.getByRole("button", { name: "Next" }).click();
   const firstDay = calendar(page)
     .locator("[data-grid] .fc-daygrid-day:not(.fc-day-other)")

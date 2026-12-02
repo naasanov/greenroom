@@ -2,12 +2,18 @@ import type { BandSeedResult } from "@greenroom/db";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../src/fixtures.js";
 import { agendaSheet, openAgenda } from "./agenda-helpers.js";
-import { AVA, eventIn, pickSide, showGigDate } from "./events-helpers.js";
+import {
+  AVA,
+  eventIn,
+  pickSide,
+  seedBandFrozen,
+  showGigDate,
+} from "./events-helpers.js";
 
 let seed: BandSeedResult;
 
-test.beforeEach(async ({ testApi, loginAs }) => {
-  seed = await testApi.seed("band");
+test.beforeEach(async ({ page, db, loginAs }) => {
+  seed = await seedBandFrozen(page, db);
   await loginAs(AVA);
 });
 

@@ -169,6 +169,27 @@
       "when": 1795018077723,
       "tag": "0023_chord_sheets",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795504194747,
+      "tag": "0024_song_folder_auto_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795505212828,
+      "tag": "0025_youtube_provider",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795591612828,
+      "tag": "0026_reference_source_of_truth",
+      "breakpoints": true
     }
   ]
 }

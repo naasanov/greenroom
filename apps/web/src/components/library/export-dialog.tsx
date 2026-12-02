@@ -1,9 +1,16 @@
 "use client";
 
-import { Check, ClipboardCopy } from "lucide-react";
+import { Check, ClipboardCopy, ExternalLink } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { SONG_ERROR_CODES, type ExportResult } from "@greenroom/shared";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  SONG_ERROR_CODES,
+  YOUTUBE_ERROR_CODES,
+  YOUTUBE_PLAYLIST_MAX,
+  type ExportResult,
+  type YoutubeExportResult,
+} from "@greenroom/shared";
 import { FormField } from "@/components/app/form-field";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,44 +23,65 @@ import { Input } from "@/components/ui/input";
 import { isApiError } from "@/lib/api";
 import { useSetlist } from "@/lib/queries/setlists";
 import { useSongPool } from "@/lib/queries/songs";
-import { pathWithout } from "@/lib/queries/spotify";
 import {
-  buildYoutubeQueue,
+  pathWithout,
+  spotifyKey,
+  useSpotifyStatus,
+} from "@/lib/queries/spotify";
+import {
   connectSpotifyForExport,
-  YOUTUBE_QUEUE_MAX,
+  hasExportLink,
   useExportToSpotify,
+  type ExportProvider,
   type ExportTarget,
 } from "@/lib/queries/spotify-export";
+import {
+  connectYoutube,
+  useExportToYoutube,
+  useYoutubeStatus,
+} from "@/lib/queries/youtube";
 
-/** Query params the dialog adds to the Spotify login return path. */
-export const EXPORT_PARAMS = ["spotify", "export", "exportName"] as const;
+/** Query params the dialog adds to the Spotify and YouTube login return paths. */
+export const EXPORT_PARAMS = [
+  "spotify",
+  "youtube",
+  "export",
+  "exportName",
+] as const;
 
 export interface ExportResume {
+  provider: "spotify" | "youtube";
   state: "start" | "error";
   name: string;
 }
 
 /**
- * Reads the Spotify login return (`spotify`, `export`, `exportName`) for one
- * export kind, clears those params from the URL, and holds the resume state.
+ * Reads the Spotify or YouTube login return (`spotify` or `youtube`, `export`,
+ * `exportName`) for one export kind, clears those params from the URL, and
+ * holds the resume state.
  */
 export function useExportReturn(kind: "library" | "setlist") {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const spotify = params.get("spotify");
+  const provider = params.get("spotify") ? "spotify" : "youtube";
+  const result = params.get(provider);
   const name = params.get("exportName") ?? "";
   const key =
-    (spotify === "connected" || spotify === "error") &&
+    (result === "connected" || result === "error") &&
     params.get("export") === kind
-      ? `${spotify}|${name}`
+      ? `${provider}|${result}|${name}`
       : null;
   const [handled, setHandled] = useState<string | null>(null);
   const [resume, setResume] = useState<ExportResume | null>(null);
   if (key !== handled && (key || handled)) {
     setHandled(key);
     if (key) {
-      setResume({ state: spotify === "connected" ? "start" : "error", name });
+      setResume({
+        provider,
+        state: result === "connected" ? "start" : "error",
+        name,
+      });
     }
   }
   useEffect(() => {
@@ -71,23 +99,28 @@ function returnPath(base: string, kind: string, name: string): string {
 
 function Result({
   result,
+  service,
   onDone,
 }: {
-  result: ExportResult;
+  result: ExportResult | YoutubeExportResult;
+  service: "Spotify" | "YouTube";
   onDone: () => void;
 }) {
   const { exported, skipped } = result;
+  const leftOut = "leftOut" in result ? result.leftOut : 0;
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
       <div
         role="status"
         data-testid="export-summary"
         className="flex flex-col gap-2"
       >
-        <p className="flex items-start gap-2 text-base font-medium">
+        <p className="flex min-w-0 items-start gap-2 text-base font-medium">
           <Check className="mt-0.5 size-5 shrink-0 text-primary" />
-          Exported {exported} {exported === 1 ? "song" : "songs"} to “
-          {result.name}”.
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            Exported {exported} {exported === 1 ? "song" : "songs"} to “
+            {result.name}”.
+          </span>
         </p>
         {skipped.length > 0 ? (
           <p
@@ -96,7 +129,15 @@ function Result({
           >
             {`Skipped ${skipped.length} ${
               skipped.length === 1 ? "song" : "songs"
-            } without a Spotify link.`}
+            } without a ${service} link.`}
+          </p>
+        ) : null}
+        {leftOut > 0 ? (
+          <p
+            data-testid="export-left-out"
+            className="text-sm text-muted-foreground"
+          >
+            {`Playlists hold ${YOUTUBE_PLAYLIST_MAX} songs. Left out ${leftOut}.`}
           </p>
         ) : null}
       </div>
@@ -110,7 +151,7 @@ function Result({
             target="_blank"
             rel="noopener noreferrer"
           >
-            Open in Spotify
+            Open in {service}
           </a>
         </Button>
       </div>
@@ -164,6 +205,7 @@ function CopyListButton({ lines }: { lines: string[] }) {
     <Button
       type="button"
       variant="outline"
+      className="w-full min-w-0"
       data-testid="export-copy"
       disabled={lines.length === 0}
       onClick={() => void copy()}
@@ -178,6 +220,24 @@ function CopyListButton({ lines }: { lines: string[] }) {
   );
 }
 
+/** Copy to clipboard on its own row under an "or" divider. */
+function CopyRow({ lines }: { lines: string[] }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-4" data-testid="export-copy-row">
+      <div
+        aria-hidden="true"
+        data-testid="export-copy-divider"
+        className="flex items-center gap-3 text-xs text-muted-foreground uppercase"
+      >
+        <span className="h-px flex-1 bg-border" />
+        or
+        <span className="h-px flex-1 bg-border" />
+      </div>
+      <CopyListButton lines={lines} />
+    </div>
+  );
+}
+
 function useExportRows(bandId: string, target: ExportTarget) {
   const library = useSongPool(
     bandId,
@@ -188,29 +248,152 @@ function useExportRows(bandId: string, target: ExportTarget) {
     bandId,
     target.kind === "setlist" ? target.setlistId : undefined,
   );
-  return target.kind === "library"
-    ? (library.data ?? [])
-    : (setlist.data?.items ?? []);
+  const query = target.kind === "library" ? library : setlist;
+  const rows =
+    target.kind === "library"
+      ? (library.data ?? [])
+      : (setlist.data?.items ?? []);
+  return { rows, loading: query.isPending };
 }
 
-/** Opens the songs with a YouTube or YouTube Music link as a temporary queue, no login needed. */
-function YoutubeQueueButton({ url }: { url: string | null }) {
-  const open = () => {
-    if (!url) return;
-    const tab = window.open(url, "_blank");
-    if (tab) tab.opener = null;
-  };
+const SERVICE_NAME: Record<ExportProvider, string> = {
+  spotify: "Spotify",
+  youtube: "YouTube",
+};
+
+/**
+ * One provider's export action: the export button when connected (it reports
+ * a missing link instead of calling the API), else a connect button. A submit
+ * button leaves the export to the form's submit handler.
+ */
+function ProviderAction({
+  provider,
+  status,
+  hasLinks,
+  disabled,
+  busy,
+  pending,
+  submit = false,
+  onExport,
+  onConnect,
+  children,
+}: {
+  provider: ExportProvider;
+  status: "loading" | "connected" | "disconnected";
+  hasLinks: boolean;
+  /** The export button is unavailable (no name yet, or another request runs). */
+  disabled: boolean;
+  /** Any request is running, which also holds the connect button. */
+  busy: boolean;
+  pending: boolean;
+  submit?: boolean;
+  onExport: () => void;
+  onConnect: () => void;
+  /** Messages shown under the button. */
+  children?: ReactNode;
+}) {
+  const service = SERVICE_NAME[provider];
+  const [attempted, setAttempted] = useState(false);
+  const [seen, setSeen] = useState({ status, hasLinks });
+  if (seen.status !== status || seen.hasLinks !== hasLinks) {
+    setSeen({ status, hasLinks });
+    setAttempted(false);
+  }
   return (
-    <Button
-      type="button"
-      variant="outline"
-      data-testid="export-youtube-open"
-      disabled={!url}
-      onClick={open}
+    <div
+      data-testid={`export-${provider}-action`}
+      className="flex min-w-0 flex-col gap-2"
     >
-      Export to YouTube
-    </Button>
+      {status === "disconnected" ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full min-w-0"
+          data-testid={`export-${provider}-connect-button`}
+          disabled={busy}
+          onClick={onConnect}
+        >
+          {`Connect to ${service} to export`}
+          <ExternalLink />
+        </Button>
+      ) : (
+        <Button
+          type={submit ? "submit" : "button"}
+          className="w-full min-w-0"
+          data-testid={`export-${provider}-button`}
+          disabled={status === "loading" || disabled}
+          onClick={() => {
+            if (!hasLinks) setAttempted(true);
+            else if (!submit) onExport();
+          }}
+        >
+          {pending ? "Exporting..." : `Export to ${service}`}
+        </Button>
+      )}
+      {status === "connected" && attempted && !hasLinks ? (
+        <p
+          role="alert"
+          data-testid={`export-${provider}-no-link`}
+          className="text-sm text-destructive"
+        >
+          {`No songs with a ${service} link`}
+        </p>
+      ) : null}
+      {children}
+    </div>
   );
+}
+
+/** A one-time note after returning from the YouTube connect flow. */
+function YoutubeConnectedNote() {
+  return (
+    <p
+      role="status"
+      data-testid="export-youtube-connected"
+      className="text-sm font-medium"
+    >
+      YouTube connected.
+    </p>
+  );
+}
+
+function errorText(message: string, testId: string) {
+  return (
+    <p role="alert" data-testid={testId} className="text-sm text-destructive">
+      {message}
+    </p>
+  );
+}
+
+function youtubeErrorMessage(error: unknown): string {
+  if (
+    isApiError(error, 503) &&
+    error.code === YOUTUBE_ERROR_CODES.quotaExceeded
+  ) {
+    return "YouTube's daily limit for Greenroom has been reached, so the playlist could not be saved. Try again tomorrow.";
+  }
+  if (isApiError(error, 409)) {
+    if (error.code === YOUTUBE_ERROR_CODES.loginRequired) {
+      return "Your YouTube connection is no longer valid. Connect YouTube again to export playlists.";
+    }
+    if (error.code === YOUTUBE_ERROR_CODES.noChannel) {
+      return "That Google account has no YouTube channel. Create one on YouTube, then try again.";
+    }
+  }
+  if (
+    isApiError(error, 422) &&
+    error.code === SONG_ERROR_CODES.nothingToExport
+  ) {
+    return "No songs with a YouTube link";
+  }
+  return "Could not save to YouTube. Please try again.";
+}
+
+function spotifyErrorMessage(error: unknown): string {
+  return isApiError(error, 422) &&
+    error.code === SONG_ERROR_CODES.nothingToExport
+    ? "No songs with a Spotify link"
+    : "Could not export to Spotify. Please try again.";
 }
 
 function ExportBody({
@@ -218,44 +401,75 @@ function ExportBody({
   target,
   defaultName,
   returnTo,
-  autoStart,
-  connectError,
+  resume,
   onDone,
 }: {
   bandId: string;
   target: ExportTarget;
   defaultName: string;
   returnTo: string;
-  autoStart: boolean;
-  connectError: boolean;
+  resume: ExportResume | null;
   onDone: () => void;
 }) {
+  const autoStart = resume?.provider === "spotify" && resume.state === "start";
+  const youtubeReturn = resume?.provider === "youtube" ? resume.state : null;
+  const qc = useQueryClient();
   const [name, setName] = useState(defaultName);
-  const [needsLogin, setNeedsLogin] = useState<"connect" | "reconnect" | null>(
-    connectError ? "connect" : null,
+  const [needsReconnect, setNeedsReconnect] = useState(false);
+  const [spotifyConnectFailed, setSpotifyConnectFailed] = useState(
+    resume?.provider === "spotify" && resume.state === "error",
   );
-  const rows = useExportRows(bandId, target);
+  const { rows, loading: rowsLoading } = useExportRows(bandId, target);
   const copyLines = rows.map((s) =>
     s.artist ? `${s.title} - ${s.artist}` : s.title,
   );
-  const queue = buildYoutubeQueue(rows);
+  const hasSpotifyLinks = rows.some((s) => hasExportLink("spotify", s));
+  const hasYoutubeLinks = rows.some((s) => hasExportLink("youtube", s));
   const exportMutation = useExportToSpotify(bandId);
+  const youtubeExport = useExportToYoutube(bandId);
+  const spotifyStatus = useSpotifyStatus();
+  const youtubeStatus = useYoutubeStatus();
+  const [youtubeConnectFailed, setYoutubeConnectFailed] = useState(
+    youtubeReturn === "error",
+  );
   const startedRef = useRef(false);
+  const spotifyInFlight = useRef(false);
+  const busy = exportMutation.isPending || youtubeExport.isPending;
+  const statusOf = (query: {
+    isPending: boolean;
+    data?: { connected: boolean };
+  }) =>
+    query.isPending
+      ? "loading"
+      : query.data?.connected
+        ? "connected"
+        : "disconnected";
+  const spotifyState = statusOf(spotifyStatus);
+  const youtubeState = statusOf(youtubeStatus);
+  const nameOk = !!name.trim();
 
-  const run = (value: string) =>
+  const run = (value: string) => {
+    if (spotifyInFlight.current) return;
+    spotifyInFlight.current = true;
     exportMutation.mutate(
       { target, name: value },
       {
+        onSettled: () => {
+          spotifyInFlight.current = false;
+        },
         onError: (e) => {
           if (!isApiError(e, 409)) return;
           if (e.code === SONG_ERROR_CODES.spotifyReconnectRequired) {
-            setNeedsLogin("reconnect");
+            setNeedsReconnect(true);
           } else if (e.code === SONG_ERROR_CODES.spotifyLoginRequired) {
-            setNeedsLogin("connect");
+            void qc.invalidateQueries({ queryKey: spotifyKey });
           }
         },
       },
     );
+  };
+  const connectReturnPath = () =>
+    returnPath(returnTo, target.kind, name.trim());
 
   useEffect(() => {
     if (!autoStart || startedRef.current || !defaultName.trim()) return;
@@ -265,48 +479,35 @@ function ExportBody({
   }, []);
 
   if (exportMutation.data) {
-    return <Result result={exportMutation.data} onDone={onDone} />;
+    return (
+      <Result result={exportMutation.data} service="Spotify" onDone={onDone} />
+    );
+  }
+  if (youtubeExport.data) {
+    return (
+      <Result result={youtubeExport.data} service="YouTube" onDone={onDone} />
+    );
   }
 
-  if (needsLogin) {
+  if (needsReconnect) {
     return (
-      <div className="flex flex-col gap-4" data-testid="export-connect">
+      <div className="flex min-w-0 flex-col gap-4" data-testid="export-connect">
         <p className="text-base font-medium">
-          {needsLogin === "reconnect"
-            ? "Reconnect Spotify to grant playlist access"
-            : "Connect Spotify to export playlists"}
+          Reconnect Spotify to grant playlist access
         </p>
         <p className="text-sm text-muted-foreground">
-          {needsLogin === "reconnect"
-            ? "Your Spotify connection was made before playlist exports existed. Reconnect once to let Greenroom create playlists in your account."
-            : "Greenroom needs your permission to create playlists in your Spotify account. You only need to do this once."}
+          Your Spotify connection was made before playlist exports existed.
+          Reconnect once to let Greenroom create playlists in your account.
         </p>
-        {connectError ? (
-          <p
-            role="alert"
-            data-testid="export-connect-error"
-            className="text-sm text-destructive"
-          >
-            Couldn&apos;t connect Spotify. Try again.
-          </p>
-        ) : null}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <CopyListButton lines={copyLines} />
           <Button variant="outline" onClick={onDone}>
             Cancel
           </Button>
-          <Button
-            onClick={() =>
-              connectSpotifyForExport(
-                returnPath(returnTo, target.kind, name.trim()),
-              )
-            }
-          >
-            {needsLogin === "reconnect"
-              ? "Reconnect Spotify"
-              : "Connect Spotify"}
+          <Button onClick={() => connectSpotifyForExport(connectReturnPath())}>
+            Reconnect Spotify
           </Button>
         </div>
+        <CopyRow lines={copyLines} />
       </div>
     );
   }
@@ -319,75 +520,121 @@ function ExportBody({
     );
   }
 
-  const error = exportMutation.error;
+  const anyExportable =
+    (spotifyState === "connected" && hasSpotifyLinks) ||
+    (youtubeState === "connected" && hasYoutubeLinks);
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-4">
       <form
-        className="flex flex-col gap-3"
+        className="flex min-w-0 flex-col gap-4"
         data-testid="export-spotify"
         onSubmit={(e) => {
           e.preventDefault();
-          if (name.trim()) run(name.trim());
+          if (
+            nameOk &&
+            !busy &&
+            !rowsLoading &&
+            spotifyState === "connected" &&
+            hasSpotifyLinks
+          ) {
+            run(name.trim());
+          }
         }}
       >
-        <FormField label="Playlist name" htmlFor="export-playlist-name">
+        <FormField
+          label="Playlist name"
+          htmlFor="export-playlist-name"
+          className="min-w-0"
+        >
           <Input
             id="export-playlist-name"
+            className="w-full min-w-0"
             autoFocus
             autoComplete="off"
             maxLength={100}
             value={name}
+            disabled={busy}
             onChange={(e) => {
               setName(e.target.value);
               exportMutation.reset();
+              youtubeExport.reset();
             }}
           />
         </FormField>
-        {exportMutation.isError ? (
-          <p
-            role="alert"
-            data-testid="export-error"
-            className="text-sm text-destructive"
-          >
-            {isApiError(error, 422) &&
-            error.code === SONG_ERROR_CODES.nothingToExport
-              ? "None of these songs have a Spotify link, so there is nothing to export."
-              : "Could not export to Spotify. Please try again."}
-          </p>
-        ) : null}
-        <div className="flex flex-col gap-2">
-          <Button
-            type="submit"
-            variant="outline"
-            disabled={!name.trim() || exportMutation.isPending}
-          >
-            {exportMutation.isPending ? "Exporting..." : "Export to Spotify"}
-          </Button>
-          <YoutubeQueueButton url={queue.url} />
-        </div>
-        <p
-          data-testid="export-note"
-          className="text-sm text-muted-foreground"
+        <ProviderAction
+          provider="spotify"
+          status={spotifyState}
+          hasLinks={hasSpotifyLinks}
+          disabled={!nameOk || busy || rowsLoading}
+          busy={busy}
+          pending={exportMutation.isPending}
+          submit
+          onExport={() => run(name.trim())}
+          onConnect={() => {
+            setSpotifyConnectFailed(false);
+            connectSpotifyForExport(connectReturnPath());
+          }}
         >
-          Songs without a Spotify or YouTube link are skipped.
-        </p>
-        {queue.overflow.length > 0 ? (
+          {spotifyState === "disconnected" && spotifyConnectFailed
+            ? errorText(
+                "Couldn't connect Spotify. Try again.",
+                "export-connect-error",
+              )
+            : null}
+          {exportMutation.isError
+            ? errorText(
+                spotifyErrorMessage(exportMutation.error),
+                "export-error",
+              )
+            : null}
+        </ProviderAction>
+        <ProviderAction
+          provider="youtube"
+          status={youtubeState}
+          hasLinks={hasYoutubeLinks}
+          disabled={!nameOk || busy || rowsLoading}
+          busy={busy}
+          pending={youtubeExport.isPending}
+          onExport={() => {
+            exportMutation.reset();
+            youtubeExport.mutate({ target, name: name.trim() });
+          }}
+          onConnect={() => {
+            setYoutubeConnectFailed(false);
+            connectYoutube(connectReturnPath());
+          }}
+        >
+          {youtubeState === "disconnected" && youtubeConnectFailed
+            ? errorText(
+                "Couldn't connect YouTube. Try again.",
+                "export-youtube-connect-error",
+              )
+            : null}
+          {youtubeExport.isError
+            ? errorText(
+                youtubeErrorMessage(youtubeExport.error),
+                "export-youtube-error",
+              )
+            : null}
+          {youtubeState === "connected" && youtubeReturn === "start" ? (
+            <YoutubeConnectedNote />
+          ) : null}
+        </ProviderAction>
+        {anyExportable ? (
           <p
-            data-testid="export-youtube-overflow"
+            data-testid="export-note"
             className="text-sm text-muted-foreground"
           >
-            {`YouTube queues hold ${YOUTUBE_QUEUE_MAX} songs. Left out ${queue.overflow.length}.`}
+            Songs without a Spotify or YouTube link are skipped.
           </p>
         ) : null}
       </form>
-      <div className="border-t pt-5">
-        <CopyListButton lines={copyLines} />
-      </div>
+      <CopyRow lines={copyLines} />
     </div>
   );
 }
 
-/** Name a new private Spotify playlist, export to it, and read the summary. */
+/** Name a new private playlist, export it to Spotify or YouTube, and read the summary. */
 export function ExportDialog({
   bandId,
   open,
@@ -395,25 +642,25 @@ export function ExportDialog({
   target,
   defaultName,
   returnTo,
-  autoStart = false,
-  connectError = false,
+  resume = null,
 }: {
   bandId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   target: ExportTarget;
   defaultName: string;
-  /** Path (with its query) to come back to after the Spotify login. */
+  /** Path (with its query) to come back to after the Spotify or YouTube login. */
   returnTo: string;
-  /** Exports as soon as the dialog opens (after a Spotify return). */
-  autoStart?: boolean;
-  /** Opens on the connect prompt with a failed-connection notice. */
-  connectError?: boolean;
+  /** The login return being resumed: a Spotify export, or a YouTube connect result. */
+  resume?: ExportResume | null;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby={undefined}>
-        <DialogHeader>
+      <DialogContent
+        aria-describedby={undefined}
+        className="grid-cols-[minmax(0,1fr)]"
+      >
+        <DialogHeader className="min-w-0">
           <DialogTitle className="text-lg font-semibold">
             Export songs
           </DialogTitle>
@@ -424,8 +671,7 @@ export function ExportDialog({
             target={target}
             defaultName={defaultName}
             returnTo={returnTo}
-            autoStart={autoStart}
-            connectError={connectError}
+            resume={resume}
             onDone={() => onOpenChange(false)}
           />
         ) : null}

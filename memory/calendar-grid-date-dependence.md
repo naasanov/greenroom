@@ -1,9 +1,7 @@
 ---
 name: calendar-grid-date-dependence
-description: Seeded gig dates are relative to today, so calendar specs must page the month grid instead of assuming two gigs share a grid
-type: project
-applies-to: apps/e2e/tests/events-*, apps/e2e/tests/gate2-layout.spec.ts, apps/e2e/tests/calendar-*
----
-The month grid spans whole Sunday to Saturday weeks and seeded gigs sit at +12 and +20 days from today, so on some dates (Nov 16 to 17, 2026 for example) two gigs share no grid, or a gig sits in two neighbouring grids so an agenda-card tap does not navigate. Specs failed deterministically on those dates (2026-11-16 and 2026-11-17; fixed in #89).
-**Why:** CI went red on unchanged code for days and blocked every unit.
-**How to apply:** in calendar specs use `pageToDay` and `pageAwayFromDay` from `apps/e2e/tests/events-helpers.ts` instead of fixed Next/Previous clicks; reason about the month-end and Sunday boundaries when adding a spec that depends on two gigs being visible together.
+description: Calendar specs run on a frozen clock, so the month grid has the same shape on every host date. `FIXED_NOW` (`apps/e2e/tests/events-helpers.ts`, computed by `anchorFrom` in `apps/e2e/src/fixed-now.ts`) is the only "today": `seedBandFrozen(page, db)` pins the browser with `page.clock.setFixedTime` and seeds the band with `seedScenario(db, "band", FIXED_NOW)`, because seed dates come from the server's clock, which cannot be frozen. `isoDay(n)` is relative to `FIXED_NOW`.
+**Why:** the grid spans whole Sunday to Saturday weeks and seeded gigs sit at +12 and +20 days, so on some real dates (2026-11-16, 2026-11-17, #89) two gigs shared no grid, and near month end the week holding the 1st also held today (#204). CI went red on unchanged code for days.
+**How to apply:** new calendar specs seed with `seedBandFrozen` and never read the real date. The only real-date read is choosing the anchor: noon UTC on the first non-Saturday month end (M) at least 14 days ahead, because the API uses the real clock (lineups lock past gigs, RSVP horizon is real now + 365 days). That gives today in the M and M+1 grids, and the +12 and +20 gigs (days 12 and 20 of M+1) always share M+1's grid, outside M's. Call `expectDaysShown` before relying on two gigs sharing a grid, and never hardcode month names or years.
+
+Seen again: 2026-11-29, #204. The "Month to Week keeps the paged-to month" spec in `events-calendar.spec.ts` paged one month ahead, so on the last days of a month the week holding the 1st of next month also held today and `.fc-day-today` was not 0. It failed on every open PR (desktop 3/3, mobile 4/5). Fixed by paging two months ahead. A PR branched before that fix stays red until it merges main.

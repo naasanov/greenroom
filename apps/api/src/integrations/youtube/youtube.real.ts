@@ -2,7 +2,10 @@ import { Logger } from "@nestjs/common";
 import {
   parseIsoDuration,
   parseYoutubeId,
+  youtubePlaylistUrl,
+  type YoutubeAddItemsResult,
   type YoutubeAdapter,
+  type YoutubeCreatePlaylistResult,
   type YoutubeVideoResult,
 } from "./youtube.adapter.js";
 import { httpRequest, type HttpOptions } from "../http.js";
@@ -10,6 +13,9 @@ import { httpRequest, type HttpOptions } from "../http.js";
 const log = new Logger("YoutubeAdapter");
 const OEMBED_URL = "https://www.youtube.com/oembed";
 const VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos";
+const PLAYLISTS_URL = "https://www.googleapis.com/youtube/v3/playlists";
+const PLAYLIST_ITEMS_URL =
+  "https://www.googleapis.com/youtube/v3/playlistItems";
 const TIMEOUT_MS = 5000;
 // A single retry on 429/5xx, kept short so lookups stay responsive.
 const HTTP: HttpOptions = {
@@ -18,6 +24,48 @@ const HTTP: HttpOptions = {
   fallbackDelayMs: 500,
   maxDelayMs: 2000,
 };
+const WRITE_TIMEOUT_MS = 10000;
+// Playlist writes are non-idempotent POSTs: a retry could duplicate a playlist
+// or an item, so every status gets exactly one attempt.
+const WRITE_HTTP: HttpOptions = { timeoutMs: WRITE_TIMEOUT_MS, maxRetries: 0 };
+const ID_PATTERN = /^[\w-]{1,64}$/;
+const QUOTA_REASONS = new Set(["quotaExceeded", "dailyLimitExceeded"]);
+const VIDEO_REJECTED_REASONS = new Set([
+  "videoNotFound",
+  "forbidden",
+  "playlistItemsNotAccessible",
+  "videoAlreadyInPlaylist",
+]);
+
+interface ApiErrorBody {
+  error?: { errors?: { reason?: unknown }[] };
+}
+
+/** The first error reason of a Data API error response, or null. */
+async function errorReason(res: Response): Promise<string | null> {
+  const body = (await res.json().catch(() => null)) as ApiErrorBody | null;
+  const reason = body?.error?.errors?.[0]?.reason;
+  return typeof reason === "string" ? reason : null;
+}
+
+async function postJson(
+  url: string,
+  token: string,
+  body: unknown,
+): Promise<Response> {
+  return httpRequest(
+    url,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    },
+    WRITE_HTTP,
+  );
+}
 
 interface OEmbed {
   title?: unknown;
@@ -71,6 +119,90 @@ export class RealYoutubeAdapter implements YoutubeAdapter {
       );
       return { status: "not-found" };
     }
+  }
+
+  /** playlists.insert (50 quota units); the playlist is private unless `isPublic`. */
+  async createPlaylist(
+    userToken: string,
+    input: { name: string; description?: string; isPublic?: boolean },
+  ): Promise<YoutubeCreatePlaylistResult> {
+    const res = await postJson(
+      `${PLAYLISTS_URL}?part=snippet,status`,
+      userToken,
+      {
+        snippet: { title: input.name, description: input.description ?? "" },
+        status: { privacyStatus: input.isPublic ? "public" : "private" },
+      },
+    );
+    if (!res.ok) {
+      const reason = await errorReason(res);
+      if (reason && QUOTA_REASONS.has(reason)) {
+        return { status: "quota-exceeded" };
+      }
+      if (reason === "youtubeSignupRequired") return { status: "no-channel" };
+      if (res.status === 401 || res.status === 403) {
+        return { status: "unauthorized" };
+      }
+      throw new Error(`YouTube playlists.insert failed (${res.status})`);
+    }
+    const data = (await res.json().catch(() => null)) as {
+      id?: unknown;
+    } | null;
+    if (typeof data?.id !== "string" || !ID_PATTERN.test(data.id)) {
+      throw new Error("YouTube playlists.insert returned no playlist id");
+    }
+    return {
+      status: "ok",
+      playlist: {
+        id: data.id,
+        url: youtubePlaylistUrl(data.id),
+        name: input.name,
+      },
+    };
+  }
+
+  /** playlistItems.insert per video (50 quota units each), sequential to keep order. */
+  async addPlaylistItems(
+    userToken: string,
+    playlistId: string,
+    videoIds: string[],
+  ): Promise<YoutubeAddItemsResult> {
+    const added: string[] = [];
+    const rejected: string[] = [];
+    for (const videoId of videoIds) {
+      const res = await postJson(
+        `${PLAYLIST_ITEMS_URL}?part=snippet`,
+        userToken,
+        {
+          snippet: {
+            playlistId,
+            resourceId: { kind: "youtube#video", videoId },
+          },
+        },
+      );
+      if (res.ok) {
+        added.push(videoId);
+        continue;
+      }
+      const reason = await errorReason(res);
+      if (reason && QUOTA_REASONS.has(reason)) {
+        log.warn(
+          `playlistItems.insert quota exhausted after ${added.length} of ${videoIds.length} videos`,
+        );
+        return { status: "quota-exceeded" };
+      }
+      if (reason === "playlistNotFound") return { status: "not-found" };
+      if (reason && VIDEO_REJECTED_REASONS.has(reason)) {
+        rejected.push(videoId);
+      } else if (res.status === 401 || res.status === 403) {
+        return { status: "unauthorized" };
+      } else if (res.status === 404 || res.status === 400) {
+        rejected.push(videoId);
+      } else {
+        throw new Error(`YouTube playlistItems.insert failed (${res.status})`);
+      }
+    }
+    return { status: "ok", added, rejected };
   }
 
   /** videos.list part=contentDetails; null without a key, on errors, or for missing videos. */

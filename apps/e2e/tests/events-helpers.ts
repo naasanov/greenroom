@@ -1,10 +1,34 @@
-import { USERS } from "@greenroom/db";
+import {
+  USERS,
+  seedScenario,
+  type BandSeedResult,
+  type Database,
+} from "@greenroom/db";
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "../src/fixtures.js";
+import { anchorFrom } from "../src/fixed-now.js";
 
-/** `YYYY-MM-DD` of today plus `days`, in UTC (matches the seed's UTC gigs). */
+/**
+ * The instant calendar specs treat as "now". Computed from the real date only to stay within
+ * the API's real-clock windows (lineup locks, RSVP horizon); see `anchorFrom` for the layout.
+ */
+export const FIXED_NOW = anchorFrom(new Date());
+
+/** Pins the browser's `Date` to FIXED_NOW; call before navigating. */
+export const freezeClock = (page: Page) => page.clock.setFixedTime(FIXED_NOW);
+
+/** Seeds the "band" scenario with dates relative to FIXED_NOW and pins the browser clock to it. */
+export async function seedBandFrozen(
+  page: Page,
+  db: Database,
+): Promise<BandSeedResult> {
+  await freezeClock(page);
+  return (await seedScenario(db, "band", FIXED_NOW)) as BandSeedResult;
+}
+
+/** `YYYY-MM-DD` of FIXED_NOW plus `days`, in UTC (matches the seed's UTC gigs). */
 export function isoDay(days = 0): string {
-  const d = new Date();
+  const d = new Date(FIXED_NOW);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
@@ -22,6 +46,17 @@ export async function closeSideDrawer(scope: Locator) {
 
 export const calendar = (page: Page) => page.getByTestId("calendar");
 
+/** Asserts the month grid shows every given `YYYY-MM-DD`, so a broken FIXED_NOW layout fails clearly. */
+export async function expectDaysShown(page: Page, ...dates: string[]) {
+  for (const date of dates) {
+    await expect(
+      calendar(page).locator(
+        `[data-grid] td.fc-daygrid-day[data-date="${date}"]`,
+      ),
+    ).toHaveCount(1);
+  }
+}
+
 /** A calendar event chip or block by its title. */
 export const eventIn = (page: Page, title: string): Locator =>
   calendar(page).locator(".fc-event", { hasText: title });
@@ -34,42 +69,6 @@ export async function showGigDate(page: Page, gigId: string, title: string) {
   await drawer.getByRole("button", { name: "Close" }).click();
   await expect(page).toHaveURL(/\/events$/);
   await expect(drawer).toBeHidden();
-}
-
-/**
- * Pages the month grid with Next/Previous until it covers `date` (`YYYY-MM-DD`).
- * A grid spans whole Sunday to Saturday weeks, so two gigs a few days apart can sit
- * in different grids. The buttons are clicked by dispatch so an open drawer cannot cover them.
- */
-export async function pageToDay(page: Page, date: string) {
-  const days = calendar(page).locator("[data-grid] td.fc-daygrid-day");
-  for (let i = 0; i < 12; i++) {
-    const start = (await days.first().getAttribute("data-date")) ?? date;
-    const end = (await days.last().getAttribute("data-date")) ?? date;
-    if (date >= start && date <= end) return;
-    await calendar(page)
-      .locator(`button[aria-label="${date > end ? "Next" : "Previous"}"]`)
-      .dispatchEvent("click");
-    await expect(days.first()).not.toHaveAttribute("data-date", start);
-  }
-  throw new Error(`Calendar never reached ${date}`);
-}
-
-/**
- * Pages the month grid forward with Next until `date` (`YYYY-MM-DD`) is outside it.
- * A grid spans whole Sunday to Saturday weeks, so a date near a month edge also
- * shows in the neighbouring month's grid.
- */
-export async function pageAwayFromDay(page: Page, date: string) {
-  const days = calendar(page).locator("[data-grid] td.fc-daygrid-day");
-  for (let i = 0; i < 12; i++) {
-    const start = (await days.first().getAttribute("data-date")) ?? date;
-    const end = (await days.last().getAttribute("data-date")) ?? date;
-    if (date < start || date > end) return;
-    await calendar(page).getByRole("button", { name: "Next" }).click();
-    await expect(days.first()).not.toHaveAttribute("data-date", start);
-  }
-  throw new Error(`Calendar never left ${date}`);
 }
 
 /**

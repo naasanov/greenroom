@@ -3,6 +3,9 @@ import { API_URL } from "../src/env.js";
 import { expect, test } from "../src/fixtures.js";
 import type { TestApi } from "../src/test-api.js";
 
+// Mirrors FEEDBACK_MESSAGE_MAX in packages/shared (the e2e package does not depend on it).
+const FEEDBACK_MESSAGE_MAX = 61000;
+
 test.skip(({ isMobile }) => isMobile, "API-level spec, desktop only");
 
 async function client(testApi: TestApi, email: string) {
@@ -25,7 +28,7 @@ test("validates the body", async ({ testApi }) => {
   for (const data of [
     {},
     { message: "   " },
-    { message: "x".repeat(4001) },
+    { message: "x".repeat(FEEDBACK_MESSAGE_MAX + 1) },
     { message: "ok", title: "t".repeat(121) },
     { message: "ok", bandId: "nope" },
   ]) {
@@ -33,6 +36,24 @@ test("validates the body", async ({ testApi }) => {
     expect(res.status(), JSON.stringify(data).slice(0, 40)).toBe(400);
   }
   expect(await testApi.githubIssues()).toHaveLength(0);
+});
+
+test("accepts a message at the cap and rejects one past it", async ({
+  testApi,
+}) => {
+  const { api } = await client(testApi, "cap@example.com");
+  const over = await api.post("/feedback", {
+    data: { message: "x".repeat(FEEDBACK_MESSAGE_MAX + 1) },
+  });
+  expect(over.status()).toBe(400);
+  const ok = await api.post("/feedback", {
+    data: { message: "x".repeat(FEEDBACK_MESSAGE_MAX) },
+  });
+  expect(ok.status()).toBe(201);
+  const [issue, ...rest] = await testApi.githubIssues();
+  expect(rest).toHaveLength(0);
+  expect(issue!.body).toContain("x".repeat(FEEDBACK_MESSAGE_MAX));
+  expect(issue!.body.length).toBeLessThan(65536);
 });
 
 test("records a labelled issue with reporter and band, no secrets", async ({

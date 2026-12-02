@@ -3,6 +3,13 @@ import { request as pwRequest } from "@playwright/test";
 import { API_URL } from "../src/env.js";
 import { expect, test } from "../src/fixtures.js";
 
+// Mirrors FEEDBACK_MESSAGE_MAX in packages/shared (the e2e package does not depend on it).
+const FEEDBACK_MESSAGE_MAX = 61000;
+
+// Spaced words wrap cheaply; one unbroken 61k-character word stalls layout.
+const words = (n: number) =>
+  "abcd ".repeat(Math.ceil(n / 5)).slice(0, n - 1) + "e";
+
 test("opens, sends, and confirms; the issue reaches the fake", async ({
   page,
   loginAs,
@@ -31,6 +38,40 @@ test("opens, sends, and confirms; the issue reaches the fake", async ({
   expect(issue!.labels).toEqual(["feedback"]);
   await sheet.getByRole("button", { name: "Done" }).click();
   await expect(sheet).toBeHidden();
+});
+
+test("shows a character counter only near the limit and sends a max message", async ({
+  page,
+  loginAs,
+  testApi,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop only");
+  await testApi.seed("band");
+  await loginAs(USERS.ava.email);
+  await page.goto("/events");
+  await page.getByRole("button", { name: "Send feedback" }).click();
+  const sheet = page.getByTestId("feedback-sheet");
+  const box = sheet.getByLabel("Message");
+  const counter = sheet.getByTestId("feedback-counter");
+  await box.fill("short message");
+  await expect(counter).toHaveCount(0);
+  await box.fill(words(Math.floor(FEEDBACK_MESSAGE_MAX * 0.95)));
+  await expect(counter).toHaveText(
+    `${Math.floor(FEEDBACK_MESSAGE_MAX * 0.95)} / ${FEEDBACK_MESSAGE_MAX}`,
+  );
+  await expect(counter).toHaveClass(/text-muted-foreground/);
+  await box.fill(words(FEEDBACK_MESSAGE_MAX));
+  await expect(counter).toHaveText(
+    `${FEEDBACK_MESSAGE_MAX} / ${FEEDBACK_MESSAGE_MAX}`,
+  );
+  await expect(counter).toHaveClass(/text-destructive/);
+  await sheet.getByLabel("Category").selectOption({ label: "Bug" });
+  await sheet.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByTestId("feedback-sent")).toBeVisible();
+  const [issue] = await testApi.githubIssues();
+  expect(issue!.body).toContain(words(FEEDBACK_MESSAGE_MAX));
+  expect(issue!.body.length).toBeLessThan(65536);
 });
 
 test("Done closes without flashing the form back", async ({

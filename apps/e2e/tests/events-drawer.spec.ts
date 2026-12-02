@@ -13,15 +13,16 @@ import {
   calendar,
   eventIn,
   isoDay,
-  pageToDay,
+  expectDaysShown,
+  seedBandFrozen,
   showGigDate,
   showWeekOf,
 } from "./events-helpers.js";
 
 let seed: BandSeedResult;
 
-test.beforeEach(async ({ testApi, loginAs }) => {
-  seed = await testApi.seed("band");
+test.beforeEach(async ({ page, db, loginAs }) => {
+  seed = await seedBandFrozen(page, db);
   await loginAs(AVA);
 });
 
@@ -98,10 +99,9 @@ test("tapping another event while one is open switches to it", async ({
   const a = seed.gigs.hidden;
   const b = seed.gigs.upcomingClub;
   await showGigDate(page, a.id, a.title);
+  await expectDaysShown(page, a.date, b.date);
   await eventIn(page, a.title).click();
   await expect(dialog(page, a.title)).toBeVisible();
-  // The open drawer (setlist + lineup) can cover the chip on a phone.
-  await pageToDay(page, b.date);
   await eventIn(page, b.title).dispatchEvent("click");
   await expect(dialog(page, b.title)).toBeVisible();
   await expect(dialog(page, a.title)).toHaveCount(0);

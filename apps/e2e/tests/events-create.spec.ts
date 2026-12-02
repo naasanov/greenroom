@@ -2,12 +2,19 @@ import type { BandSeedResult } from "@greenroom/db";
 import { SONGS } from "@greenroom/db";
 import { expect, test } from "../src/fixtures.js";
 import { apiAs } from "./library-helpers.js";
-import { AVA, calendar, eventIn, isoDay, pickSide } from "./events-helpers.js";
+import {
+  AVA,
+  calendar,
+  eventIn,
+  isoDay,
+  pickSide,
+  seedBandFrozen,
+} from "./events-helpers.js";
 
 let seed: BandSeedResult;
 
-test.beforeEach(async ({ testApi, loginAs }) => {
-  seed = await testApi.seed("band");
+test.beforeEach(async ({ page, db, loginAs }) => {
+  seed = await seedBandFrozen(page, db);
   await loginAs(AVA);
 });
 

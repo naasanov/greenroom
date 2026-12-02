@@ -35,13 +35,17 @@ import {
   type SentCalendarInvite,
   type SentMagicLink,
   SuggestionLookupState,
+  type RawRepoData,
 } from "../integrations/index.js";
+import { StagingService } from "../staging/staging.service.js";
 
 // To add a control: inject nothing new, read/mutate the fake on `this.registry`,
 // and return plain JSON. Mirror it in apps/e2e/src/test-api.ts.
 @Public()
 @Controller("__test__")
 export class TestingController {
+  private queryLog: string[] = [];
+
   constructor(
     @Inject(DRIZZLE) private readonly db: Database,
     private readonly registry: FakeIntegrationsRegistry,
@@ -52,13 +56,29 @@ export class TestingController {
     private readonly invites: CalendarInviteService,
     private readonly inviteQueue: CalendarInviteQueue,
     private readonly inbound: CalendarInviteInboundService,
-  ) {}
+    private readonly staging: StagingService,
+  ) {
+    // The postgres.js debug hook sees every statement this process sends.
+    this.db.$client.options.debug = (_conn: number, query: string) => {
+      this.queryLog.push(query);
+      if (this.queryLog.length > 5000) this.queryLog.shift();
+    };
+  }
+
+  /** SQL statements this API process issued since the last clear; `clear=1` empties the log after reading. */
+  @Get("db/queries")
+  queries(@Query("clear") clear?: string): string[] {
+    const log = [...this.queryLog];
+    if (clear === "1") this.queryLog = [];
+    return log;
+  }
 
   @Post("reset")
   @HttpCode(200)
   async reset(): Promise<{ ok: true }> {
     await resetDatabase(this.db);
     this.registry.resetAll();
+    this.staging.clearCache();
     this.driveCache.clear();
     this.lookupState.reset();
     this.inviteQueue.reset();
@@ -185,6 +205,15 @@ export class TestingController {
     return this.registry.github.createdIssues();
   }
 
+  /** Replaces the repo data behind the staging changelog (RawRepoData shape). */
+  @Post("github/changelog")
+  @HttpCode(200)
+  setChangelog(@Body() body: Partial<RawRepoData>): { ok: true } {
+    this.registry.githubRepo.setData(body ?? {});
+    this.staging.clearCache();
+    return { ok: true };
+  }
+
   /** Creates the user if needed plus a session, and returns the raw cookie. */
   @Post("login")
   @HttpCode(200)
@@ -219,6 +248,43 @@ export class TestingController {
     trackIds: string[];
   }[] {
     return this.registry.spotify.createdPlaylists();
+  }
+
+  /** Makes every issued Google refresh token fail with invalid-grant. */
+  @Post("google/revoke-refresh-tokens")
+  @HttpCode(200)
+  revokeGoogleRefreshTokens(): { ok: true } {
+    this.registry.googleOAuth.revokeAllRefreshTokens();
+    return { ok: true };
+  }
+
+  /** Playlists the YouTube fake created through export, in creation order. */
+  @Get("youtube/created-playlists")
+  youtubeCreatedPlaylists(): {
+    id: string;
+    name: string;
+    isPublic: boolean;
+    videoIds: string[];
+  }[] {
+    return this.registry.youtube.createdPlaylists();
+  }
+
+  /** Makes YouTube playlist writes fail as if the daily quota ran out. */
+  @Post("youtube/quota-exceeded")
+  @HttpCode(200)
+  setYoutubeQuotaExceeded(@Body() body: { on?: boolean }): { ok: true } {
+    this.registry.youtube.setQuotaExceeded(body.on !== false);
+    return { ok: true };
+  }
+
+  /** Makes YouTube refuse the given video ids when they are added to a playlist. */
+  @Post("youtube/unavailable-videos")
+  @HttpCode(200)
+  setYoutubeUnavailableVideos(@Body() body: { ids?: string[] }): {
+    ok: true;
+  } {
+    this.registry.youtube.setUnavailableVideos(body.ids ?? []);
+    return { ok: true };
   }
 
   /** Seeds the MusicLink fake: links (platform to URL) for a source URL. */

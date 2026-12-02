@@ -2,6 +2,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from "@nestjs/common";
@@ -28,7 +29,13 @@ import {
   type DriveContext,
   type DriveLookupMemo,
 } from "../media/drive-structure.service.js";
+import {
+  attachFolderFiles,
+  detachFolderFiles,
+  lockDrivePoll,
+} from "../media/folder-song-links.js";
 import type { OkDownload } from "../media/media-util.js";
+import { resolveLiveFiles } from "./song-file-live.js";
 
 const isFolder = (f: { mimeType: string }) => f.mimeType === DRIVE_FOLDER_MIME;
 const byFolderThenName = (a: DriveFile, b: DriveFile): number =>
@@ -41,6 +48,8 @@ const notFound = () => new NotFoundException("File not found");
 /** Drive-style browsing and management of the band's Files root. */
 @Injectable()
 export class FilesService {
+  private readonly log = new Logger(FilesService.name);
+
   constructor(
     @Inject(DRIZZLE) private readonly db: Database,
     private readonly structure: DriveStructureService,
@@ -343,10 +352,18 @@ export class FilesService {
     if (found.length !== unique.length)
       throw new UnprocessableEntityException("Song not found");
     await this.db.transaction(async (tx) => {
+      // Holding the poll lock while listing keeps the backfill and poller from racing.
+      let children: DriveFile[] = [];
+      if (isFolder(file)) {
+        await lockDrivePoll(tx, bandId);
+        if (unique.length)
+          children = await this.drive.listChildren(ctx.token, file.id);
+      }
       const mine = and(
         eq(driveFileSongLinks.bandId, bandId),
         eq(driveFileSongLinks.driveFileId, file.id),
       );
+      if (isFolder(file)) await detachFolderFiles(tx, bandId, file.id, unique);
       await tx
         .delete(driveFileSongLinks)
         .where(
@@ -377,8 +394,11 @@ export class FilesService {
               name: file.name,
               mimeType: isFolder(file) ? null : file.mimeType,
               isFolder: isFolder(file),
+              sourceFolderId: null,
             },
           });
+      if (isFolder(file))
+        await attachFolderFiles(tx, bandId, file.id, unique, children);
     });
     const links = (await this.linksByFile(bandId, [file.id])).get(file.id);
     return { songLinks: links ?? [] };
@@ -395,20 +415,40 @@ export class FilesService {
       .from(songs)
       .where(and(eq(songs.id, songId), eq(songs.bandId, bandId)));
     if (!song) throw new NotFoundException("Song not found");
-    const removed = await this.db
-      .delete(driveFileSongLinks)
-      .where(
-        and(
-          eq(driveFileSongLinks.bandId, bandId),
-          eq(driveFileSongLinks.songId, songId),
-          eq(driveFileSongLinks.driveFileId, fileId),
-        ),
-      )
-      .returning({ id: driveFileSongLinks.id });
+    const removed = await this.db.transaction(async (tx) => {
+      const rows = await tx
+        .delete(driveFileSongLinks)
+        .where(
+          and(
+            eq(driveFileSongLinks.bandId, bandId),
+            eq(driveFileSongLinks.songId, songId),
+            eq(driveFileSongLinks.driveFileId, fileId),
+          ),
+        )
+        .returning({
+          id: driveFileSongLinks.id,
+          isFolder: driveFileSongLinks.isFolder,
+        });
+      // Unlinking a folder also removes the links that folder auto-added.
+      if (rows.some((r) => r.isFolder))
+        await tx
+          .delete(driveFileSongLinks)
+          .where(
+            and(
+              eq(driveFileSongLinks.bandId, bandId),
+              eq(driveFileSongLinks.songId, songId),
+              eq(driveFileSongLinks.sourceFolderId, fileId),
+            ),
+          );
+      return rows;
+    });
     if (removed.length === 0) throw new NotFoundException("Link not found");
   }
 
-  /** Linked files for a song; unavailable ones stay listed with `available: false`. */
+  /**
+   * Linked files for a song; unavailable ones stay listed with `available: false`.
+   * Read-only: stored name and mime snapshots are refreshed by the Drive poller.
+   */
   async songFiles(bandId: string, songId: string): Promise<SongFile[]> {
     const [song] = await this.db
       .select({ id: songs.id })
@@ -433,20 +473,20 @@ export class FilesService {
       .orderBy(asc(driveFileSongLinks.createdAt), asc(driveFileSongLinks.id));
     const ctx = await this.structure.context(bandId);
     const memo: DriveLookupMemo = new Map();
-    const live = new Map<string, DriveFile | null>();
-    if (ctx) {
-      await Promise.all(
-        links.map(async (l) => {
-          const chain = await this.structure.ancestry(
-            ctx.token,
-            l.driveFileId,
-            ctx.rootFolderId,
-            memo,
-          );
-          live.set(l.driveFileId, chain?.[0] ?? null);
-        }),
-      );
-    }
+    const live = ctx
+      ? await resolveLiveFiles(
+          links,
+          {
+            ancestry: (id) =>
+              this.structure.ancestry(ctx.token, id, ctx.rootFolderId, memo),
+            listChildren: (id) => this.drive.listChildren(ctx.token, id),
+          },
+          (folderId, err) =>
+            this.log.warn(
+              `song files listing failed folderId=${folderId}: ${err instanceof Error ? err.message : String(err)}`,
+            ),
+        )
+      : new Map<string, DriveFile | null>();
     const gigByFolder = await this.gigsByFolder(
       bandId,
       links.filter((l) => l.isFolder).map((l) => l.driveFileId),
@@ -454,14 +494,6 @@ export class FilesService {
     const out: SongFile[] = [];
     for (const l of links) {
       const f = live.get(l.driveFileId) ?? null;
-      if (
-        f &&
-        (f.name !== l.name || (!isFolder(f) && f.mimeType !== l.mimeType))
-      )
-        await this.db
-          .update(driveFileSongLinks)
-          .set({ name: f.name, mimeType: isFolder(f) ? null : f.mimeType })
-          .where(eq(driveFileSongLinks.id, l.id));
       out.push({
         id: l.id,
         driveFileId: l.driveFileId,
@@ -473,6 +505,7 @@ export class FilesService {
         modifiedTime: f?.modifiedTime ?? null,
         thumbnailAvailable: !!f && f.thumbnailLink !== null,
         parentId: f?.parentId ?? null,
+        sourceFolderId: l.sourceFolderId,
         gig: gigByFolder.get(l.driveFileId) ?? null,
       });
     }

@@ -4,7 +4,7 @@ Staging: web `https://staging.greenroom.fyi`, api `https://api.staging.greenroom
 Apps: `greenroom-staging-web`, `greenroom-staging-api`, `greenroom-staging-db` (self-run `postgres:17`, private network only).
 Production (`greenroom.fyi`, `api.greenroom.fyi`) is a copy of this setup; see the [Production](#production) section at the end.
 
-All commands run from the repo root. On the Mac `fly` is `~/.fly/bin/fly`; on the remote factory (`FACTORY=1`) `fly` is on PATH but not logged in, so deploys there go through CI on push to `main`. Never print secrets.
+All commands run from the repo root. On the Mac `fly` is `~/.fly/bin/fly`; on the remote factory (`FACTORY=1`) `fly` is on PATH but not logged in, so staging deploys there go through the Staging workflow. Never print secrets.
 
 ```sh
 export PATH="$HOME/.fly/bin:$PATH"   # Mac only
@@ -102,7 +102,17 @@ Machines auto-stop when idle, so the first request after idle takes a few second
 
 ## Later deploys
 
-`pnpm deploy:staging` (api then web) from a laptop, or merge to `main`: `deploy-staging.yml` runs after CI succeeds.
+`.github/workflows/staging.yml` rebuilds staging as `main` plus every staged PR and deploys it without waiting for CI. A PR is staged when it is open, targets `main`, comes from this repo and closes (`Closes #<n>`) an issue labelled `factory:in-staging`. Runs start on a push to `main`, a push to a staged PR, the label being added or removed, a staged PR being closed, reopened or retargeted, or a manual `workflow_dispatch`. One deploy runs at a time and only the newest waiting run is kept, so a burst of pushes produces one follow-up deploy.
+
+- Driver: `scripts/staging/deploy.mjs` (all scripts and tomls come from main; the merged tree is built with git only and sent to Fly's remote builder). Dry run on the box: `node scripts/staging/deploy.mjs --dry-run --state <state.json>`.
+- Migrations: `scripts/staging/journal.mjs` merges the journals and bumps every not yet applied entry's `when` above the newest row in `drizzle.__drizzle_migrations`, read on the api machine by `scripts/staging/migration-state.mjs` over `fly ssh`. Never edit a migration that was staged; add a new one (an edited one fails that PR).
+- Only changed apps deploy: `scripts/staging/input-hash.mjs` hashes the `turbo prune` output plus Dockerfile, main's toml, `.dockerignore`, `turbo.json` and `tsconfig.base.json`, stored as the image label `h-<hash>`.
+- After deploying: api `/health`, web root (through its redirect) 200, and every merged migration applied; otherwise the changed apps are rolled back to their previous images.
+- Outcome: commit status `staging` on each staged PR head and on main (`live on staging`, `skipped: conflicts with ...`, `failed: ...`). A `failed:` head stays out of staging until its next push.
+- A PR that leaves staging after its migration was applied gets `factory:needs-human` on its issue and one comment: fix the staging database by hand.
+- `STAGING = "1"` (env in both staging tomls, build arg for web) turns on the staging changelog button and toast. Never set it in prod.
+
+`pnpm deploy:staging` from a laptop deploys the local tree only and drops the staged PRs until the next workflow run; prefer a `workflow_dispatch` of the Staging workflow.
 
 ## Backups
 
