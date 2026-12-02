@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import type { MediaItem } from "@greenroom/shared";
 import { isHeicFile } from "@/components/files/file-utils";
 import { Button } from "@/components/ui/button";
+import { useSingleFlight } from "@/lib/use-single-flight";
 import { downloadUrl, shareItems, useShareSheet } from "./media-download";
 import { MediaThumb, isVideo } from "./media-tile";
 
@@ -116,6 +117,7 @@ export function MediaViewer({
   const [editing, setEditing] = useState(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const canShare = useShareSheet("files");
+  const share = useSingleFlight(shareItems);
 
   const last = items.length - 1;
   const go = (delta: number) => {
@@ -218,8 +220,9 @@ export function MediaViewer({
             variant="ghost"
             size="icon"
             aria-label="Share"
+            disabled={share.pending}
             data-testid="viewer-share"
-            onClick={() => void shareItems([item])}
+            onClick={() => void share.run([item])}
             className="text-white hover:bg-white/15 hover:text-white"
           >
             <Share2 />
