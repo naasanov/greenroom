@@ -1,16 +1,21 @@
 "use client";
 
+import { useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
+  CopySetlist,
   GigHistoryEntry,
   SetlistDetail,
+  SetlistLink,
   SongSort,
   SongSummary,
 } from "@greenroom/shared";
 import {
+  setlistKeys,
   useCopySetlist,
   useSetlist,
   useSetlistEditor,
+  type EditTarget,
   type SetlistEditor,
   type SetlistSong,
 } from "@/lib/queries/setlists";
@@ -44,8 +49,23 @@ export interface SetlistBuilder {
   /** Library picker order, shared with the Music Library tab. */
   sort: SongSort;
   setSort: (sort: SongSort) => void;
-  /** Runs an edit through `beforeChange`; `apply` gets the target setlist id override. */
-  guarded: (apply: (target?: string) => void) => Promise<void>;
+  /**
+   * Runs an edit: asks first when the setlist is linked, then goes through
+   * `beforeChange`. `apply` gets where to send it. `link` marks a re-link.
+   */
+  guarded: (
+    apply: (to: EditTarget) => unknown,
+    opts?: { link?: boolean; copy?: boolean },
+  ) => Promise<void>;
+  /** The link an edit is about to break, while the question is open. */
+  unlinkFrom: SetlistLink | null;
+  answerUnlink: (unlink: boolean) => void;
+  /** Grows with every cancelled edit, so views drop their local preview of it. */
+  revision: number;
+  /** True while edits must wait (copy or link saving, link state unknown). */
+  busy: boolean;
+  /** This setlist may follow a gig's (practices only). */
+  linkable: boolean;
   libraryOpen: boolean;
   setLibraryOpen: (open: boolean) => void;
   historyOpen: boolean;
@@ -65,7 +85,7 @@ export interface SetlistBuilder {
   copyEntry: GigHistoryEntry | null;
   requestCopy: (entry: GigHistoryEntry) => void;
   cancelCopy: () => void;
-  copy: (entry: GigHistoryEntry, mode: "replace" | "append") => void;
+  copy: (entry: GigHistoryEntry, mode: CopySetlist["mode"]) => void;
   copyFailed: boolean;
   mode: LibraryMode;
   /** True when the event drawer must make room for the add-song sheet. */
@@ -86,6 +106,7 @@ export function useSetlistBuilder({
   excludeGigId,
   beforeChange,
   allowEmpty = false,
+  linkable = false,
 }: {
   bandId: string;
   setlistId: string | undefined;
@@ -94,6 +115,7 @@ export function useSetlistBuilder({
   beforeChange?: BeforeChange;
   /** Treat a missing setlist id as "no setlist yet"; `beforeChange` supplies one on the first edit. */
   allowEmpty?: boolean;
+  linkable?: boolean;
 }): SetlistBuilder {
   const detail = useSetlist(bandId, setlistId);
   const editor = useSetlistEditor(bandId, setlistId);
@@ -119,17 +141,73 @@ export function useSetlistBuilder({
   const fits = besideEffective ? fitsBesideAgenda : fitsAlone;
   const mode: LibraryMode = !wide ? "stack" : fits ? "side" : "overlay";
 
+  const qc = useQueryClient();
   const beforeChangeRef = useRef(beforeChange);
+  const setlistIdRef = useRef(setlistId);
   useEffect(() => {
     beforeChangeRef.current = beforeChange;
+    setlistIdRef.current = setlistId;
   });
-  const guarded = useCallback(async (apply: (target?: string) => void) => {
-    const guard = beforeChangeRef.current;
-    if (!guard) return apply();
-    const result = await guard();
-    if (result === false) return;
-    apply(typeof result === "string" ? result : undefined);
+  const [unlinkFrom, setUnlinkFrom] = useState<SetlistLink | null>(null);
+  const asking = useRef<((unlink: boolean) => void) | null>(null);
+  // True from the unlink question until its edit is applied.
+  const unlinking = useRef(false);
+  const copyFlight = useRef(false);
+  const [copying, setCopying] = useState(false);
+  const copyPending =
+    useIsMutating({ mutationKey: setlistKeys.copy(bandId) }) > 0;
+  const [revision, setRevision] = useState(0);
+
+  const answerUnlink = useCallback((unlink: boolean) => {
+    const resolve = asking.current;
+    asking.current = null;
+    setUnlinkFrom(null);
+    resolve?.(unlink);
   }, []);
+
+  const guarded = useCallback<SetlistBuilder["guarded"]>(
+    async (apply, opts) => {
+      const cancel = () => setRevision((n) => n + 1);
+      if (unlinking.current || (copyFlight.current && !opts?.copy)) {
+        return cancel();
+      }
+      // Read from the cache, which an unlinking edit updates at once.
+      const id = setlistIdRef.current;
+      const link =
+        id && !opts?.link
+          ? qc.getQueryData<SetlistDetail>(setlistKeys.detail(bandId, id))
+              ?.linkedTo
+          : null;
+      if (link) {
+        unlinking.current = true;
+        const confirmed = await new Promise<boolean>((resolve) => {
+          asking.current = resolve;
+          setUnlinkFrom(link);
+        });
+        if (!confirmed) {
+          unlinking.current = false;
+          return cancel();
+        }
+      }
+      let done: unknown;
+      try {
+        const unlink = link ? true : undefined;
+        const guard = beforeChangeRef.current;
+        // Without a guard the edit applies in the same tick as the tap or drop.
+        if (!guard) done = apply({ unlink });
+        else {
+          const result = await guard();
+          if (result === false) return cancel();
+          const target = typeof result === "string" ? result : undefined;
+          done = apply({ target, unlink });
+        }
+      } finally {
+        if (link) unlinking.current = false;
+      }
+      await done;
+    },
+    [qc, bandId],
+  );
 
   const setLibraryOpen = useCallback((open: boolean) => {
     setLibraryOpenState(open);
@@ -154,27 +232,39 @@ export function useSetlistBuilder({
     setTimeout(() => setSheet((s) => (s && !s.open ? null : s)), SHEET_EXIT_MS);
   }, []);
 
+  const { mutateAsync: copyAsync } = copyMutation;
   const copy = useCallback(
-    (entry: GigHistoryEntry, mode: "replace" | "append") => {
+    (entry: GigHistoryEntry, mode: CopySetlist["mode"]) => {
       setCopyEntry(null);
-      void guarded((target) =>
-        copyMutation.mutate({
-          sourceSetlistId: entry.setlistId,
-          mode,
-          target,
-        }),
-      );
+      if (copyFlight.current) return;
+      copyFlight.current = true;
+      setCopying(true);
+      void guarded(
+        ({ target, unlink }) =>
+          copyAsync({
+            sourceSetlistId: entry.setlistId,
+            mode,
+            target,
+            unlink,
+          }).catch(() => {}), // surfaced through `copyFailed`
+        { copy: true, link: mode === "link" },
+      ).finally(() => {
+        copyFlight.current = false;
+        setCopying(false);
+      });
     },
-    [guarded, copyMutation],
+    [guarded, copyAsync],
   );
 
   const requestCopy = useCallback(
     (entry: GigHistoryEntry) => {
       setHistoryOpenState(false);
-      if ((detail.data?.songCount ?? 0) === 0) copy(entry, "replace");
-      else setCopyEntry(entry);
+      // A linkable setlist always asks, since copy and link differ even when empty.
+      if (!linkable && (detail.data?.songCount ?? 0) === 0) {
+        copy(entry, "replace");
+      } else setCopyEntry(entry);
     },
-    [detail.data?.songCount, copy],
+    [linkable, detail.data?.songCount, copy],
   );
 
   return {
@@ -188,6 +278,12 @@ export function useSetlistBuilder({
     sort,
     setSort,
     guarded,
+    unlinkFrom,
+    answerUnlink,
+    revision,
+    // An unloaded practice setlist may be linked, so it takes no edits yet.
+    busy: copying || copyPending || (linkable && !!setlistId && !detail.data),
+    linkable,
     libraryOpen,
     setLibraryOpen,
     historyOpen,

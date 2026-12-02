@@ -7,6 +7,8 @@ export const SETLIST_ERROR_CODES = {
   duplicateSongInSetlist: "DUPLICATE_SONG_IN_SETLIST",
   noPreviousLineup: "NO_PREVIOUS_LINEUP",
   invalidMembership: "INVALID_MEMBERSHIP",
+  setlistLinked: "SETLIST_LINKED",
+  invalidSetlistLink: "INVALID_SETLIST_LINK",
 } as const;
 
 // ---- setlists ----
@@ -24,6 +26,14 @@ export interface SetlistItem {
   youtubeMusicUrl: string | null;
 }
 
+/** The gig setlist that a linked setlist follows. */
+export interface SetlistLink {
+  setlistId: string;
+  gigId: string;
+  gigTitle: string;
+  date: string;
+}
+
 export interface SetlistDetail {
   id: string;
   bandId: string;
@@ -33,30 +43,48 @@ export interface SetlistDetail {
   totalDurationSeconds: number;
   /** Songs whose duration is unknown (not part of the total). */
   unknownDurationCount: number;
+  /** Set while the items are those of a gig's setlist. */
+  linkedTo: SetlistLink | null;
 }
 
 export interface GigSetlist extends SetlistDetail {
   gigId: string;
 }
 
+/** Editing a linked setlist needs this; it keeps an own copy and applies the edit. */
+const unlink = z.boolean().optional();
+
 /** The full ordered list of song ids; each song appears at most once. */
 export const replaceSetlistItemsSchema = z.object({
   songIds: z.array(z.string().uuid()).max(500),
+  unlink,
 });
 export type ReplaceSetlistItems = z.infer<typeof replaceSetlistItemsSchema>;
 
-export const appendSetlistSongSchema = z.object({ songId: z.string().uuid() });
+export const appendSetlistSongSchema = z.object({
+  songId: z.string().uuid(),
+  unlink,
+});
 export type AppendSetlistSong = z.infer<typeof appendSetlistSongSchema>;
 
-export const COPY_MODES = ["replace", "append"] as const;
+export const removeSetlistSongQuerySchema = z.object({
+  unlink: z.enum(["true", "false"]).optional(),
+});
+export type RemoveSetlistSongQuery = z.infer<
+  typeof removeSetlistSongQuerySchema
+>;
+
+/** `link` follows the source gig's setlist; the other modes copy it once. */
+export const COPY_MODES = ["replace", "append", "link"] as const;
 export const copySetlistSchema = z.object({
   sourceSetlistId: z.string().uuid(),
   mode: z.enum(COPY_MODES).default("replace"),
+  unlink,
 });
 export type CopySetlist = z.infer<typeof copySetlistSchema>;
 
 /** Same body and duplicate rules as creating a song. */
-export const addSongToSetlistSchema = createSongSchema;
+export const addSongToSetlistSchema = createSongSchema.extend({ unlink });
 export type AddSongToSetlist = z.infer<typeof addSongToSetlistSchema>;
 
 export interface SongAddedToSetlist {

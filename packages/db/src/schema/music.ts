@@ -6,6 +6,7 @@ import {
   text,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { bands } from "./bands.js";
 import { gigs } from "./gigs.js";
@@ -61,10 +62,18 @@ export const setlists = pgTable(
     bandId: uuid("band_id")
       .notNull()
       .references(() => bands.id, { onDelete: "cascade" }),
+    // Set while this setlist shows another's songs; it then has no items of its own.
+    linkedToSetlistId: uuid("linked_to_setlist_id").references(
+      (): AnyPgColumn => setlists.id,
+      { onDelete: "set null" },
+    ),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("setlists_band_id_idx").on(t.bandId)],
+  (t) => [
+    index("setlists_band_id_idx").on(t.bandId),
+    index("setlists_linked_to_setlist_id_idx").on(t.linkedToSetlistId),
+  ],
 );
 
 export const setlistItems = pgTable(

@@ -563,6 +563,259 @@ test("practice setlists: clear with scope this and this_and_following", async ({
   ).toBe(404);
 });
 
+// ---------------------------------------------------------------- links
+
+/** A gig whose setlist holds `ids`, plus a practice setlist ready to link. */
+async function linkFixture(api: Api, bandId: string, ids: string[]) {
+  const gig = await mkGig(api, bandId, { title: "Source Gig" });
+  const source = (await gigSetlist(api, bandId, gig.id)).id as string;
+  await api.put(`${slPath(bandId, source)}/items`, { data: { songIds: ids } });
+  const p = await practice(api, bandId);
+  const made = await (
+    await api.post(`${p.occ(0)}/setlist`, {
+      data: { scope: "this_and_following" },
+    })
+  ).json();
+  const target = made.newSetlistId as string;
+  const read = async (id: string): Promise<Json> =>
+    (await api.get(slPath(bandId, id))).json();
+  const link = (from = source, to = target) =>
+    api.post(`${slPath(bandId, to)}/copy`, {
+      data: { sourceSetlistId: from, mode: "link" },
+    });
+  return { gig, source, target, p, read, link };
+}
+
+test("linked setlist: follows its gig, in reads and song usage", async ({
+  testApi,
+}) => {
+  const { api, bandId } = await newBand(testApi);
+  const a = await song(api, bandId, "A", 100);
+  const b = await song(api, bandId, "B", 50);
+  const own = await song(api, bandId, "Own");
+  const f = await linkFixture(api, bandId, [a]);
+  await api.put(`${slPath(bandId, f.target)}/items`, {
+    data: { songIds: [own] },
+  });
+
+  const res = await f.link();
+  expect(res.status(), await res.text()).toBe(200);
+  const linkedTo = {
+    setlistId: f.source,
+    gigId: f.gig.id,
+    gigTitle: "Source Gig",
+    date: "2026-12-01",
+  };
+  expect(await res.json()).toMatchObject({ songCount: 1, linkedTo });
+  expect((await f.read(f.source)).linkedTo).toBeNull();
+
+  await api.post(`${slPath(bandId, f.source)}/items`, { data: { songId: b } });
+  const followed = await f.read(f.target);
+  expect(titles(followed)).toEqual(["A", "B"]);
+  expect(followed).toMatchObject({ totalDurationSeconds: 150, linkedTo });
+
+  // Library usage counts the linked setlist, and its practice.
+  const list = await (await api.get(`/bands/${bandId}/songs`)).json();
+  expect(list.find((s: Json) => s.id === a).setlistCount).toBe(2);
+  expect(list.find((s: Json) => s.id === own).setlistCount).toBe(0);
+  const detail = await (await api.get(`/bands/${bandId}/songs/${a}`)).json();
+  expect(detail.setlistCount).toBe(2);
+  expect(detail.usedIn).toContainEqual(
+    expect.objectContaining({ kind: "practice", setlistId: f.target }),
+  );
+
+  // Copying a linked setlist (and forking from it) takes a snapshot.
+  const fork = await (
+    await api.post(`${f.p.occ(2)}/setlist`, {
+      data: { scope: "this", copyCurrent: true },
+    })
+  ).json();
+  const snapshot = await f.read(fork.newSetlistId);
+  expect(titles(snapshot)).toEqual(["A", "B"]);
+  expect(snapshot.linkedTo).toBeNull();
+});
+
+test("linked setlist: edits are 409 SETLIST_LINKED without the unlink flag", async ({
+  testApi,
+}) => {
+  const { api, bandId } = await newBand(testApi);
+  const a = await song(api, bandId, "A");
+  const b = await song(api, bandId, "B");
+  const f = await linkFixture(api, bandId, [a]);
+  await f.link();
+  const base = slPath(bandId, f.target);
+
+  const refused = [
+    await api.put(`${base}/items`, { data: { songIds: [b] } }),
+    await api.post(`${base}/items`, { data: { songId: b } }),
+    await api.delete(`${base}/items/${a}`),
+    await api.delete(`${base}/items/${a}`, { params: { unlink: "false" } }),
+    await api.post(`${base}/songs`, { data: { title: "Never Made" } }),
+    await api.post(`${base}/copy`, { data: { sourceSetlistId: f.source } }),
+    await api.post(`${base}/copy`, {
+      data: { sourceSetlistId: f.source, mode: "append" },
+    }),
+  ];
+  for (const res of refused) {
+    expect(res.status(), await res.text()).toBe(409);
+    expect((await res.json()).code).toBe("SETLIST_LINKED");
+  }
+  const after = await f.read(f.target);
+  expect(titles(after)).toEqual(["A"]);
+  expect(after.linkedTo.setlistId).toBe(f.source);
+  const lib = await (await api.get(`/bands/${bandId}/songs`)).json();
+  expect(lib.map((s: Json) => s.title)).not.toContain("Never Made");
+});
+
+test("linked setlist: every edit can unlink, leaving the gig's setlist alone", async ({
+  testApi,
+}) => {
+  const { api, bandId } = await newBand(testApi);
+  const a = await song(api, bandId, "A");
+  const b = await song(api, bandId, "B");
+  const c = await song(api, bandId, "C");
+  const f = await linkFixture(api, bandId, [a, b]);
+  const base = slPath(bandId, f.target);
+
+  const edits: [() => ReturnType<Api["post"]>, string[]][] = [
+    [
+      () => api.delete(`${base}/items/${a}`, { params: { unlink: "true" } }),
+      ["B"],
+    ],
+    [
+      () =>
+        api.put(`${base}/items`, { data: { songIds: [b, a], unlink: true } }),
+      ["B", "A"],
+    ],
+    [
+      () => api.post(`${base}/items`, { data: { songId: c, unlink: true } }),
+      ["A", "B", "C"],
+    ],
+    [
+      () => api.post(`${base}/songs`, { data: { title: "D", unlink: true } }),
+      ["A", "B", "D"],
+    ],
+    [
+      () =>
+        api.post(`${base}/copy`, {
+          data: { sourceSetlistId: f.source, mode: "append", unlink: true },
+        }),
+      ["A", "B"],
+    ],
+  ];
+  for (const [edit, expected] of edits) {
+    expect((await f.link()).status()).toBe(200);
+    const res = await edit();
+    expect(res.ok(), await res.text()).toBe(true);
+    const after = await f.read(f.target);
+    expect(titles(after)).toEqual(expected);
+    expect(after.linkedTo).toBeNull();
+    expect(titles(await f.read(f.source))).toEqual(["A", "B"]);
+  }
+
+  // The unlinked copy no longer follows the gig.
+  await api.post(`${slPath(bandId, f.source)}/items`, { data: { songId: c } });
+  expect(titles(await f.read(f.target))).toEqual(["A", "B"]);
+});
+
+test("linked setlist: removing or emptying the source keeps a snapshot", async ({
+  testApi,
+}) => {
+  const { api, bandId } = await newBand(testApi);
+  const a = await song(api, bandId, "A");
+  const b = await song(api, bandId, "B");
+  const f = await linkFixture(api, bandId, [a, b]);
+  const src = slPath(bandId, f.source);
+  const emptyGig = await mkGig(api, bandId, { title: "Empty" });
+  const empty = (await gigSetlist(api, bandId, emptyGig.id)).id as string;
+
+  const expectSnapshot = async (expected: string[]) => {
+    const after = await f.read(f.target);
+    expect(titles(after)).toEqual(expected);
+    expect(after.linkedTo).toBeNull();
+  };
+  const relink = async () => {
+    await api.put(`${src}/items`, { data: { songIds: [a, b] } });
+    expect((await f.link()).status()).toBe(200);
+  };
+
+  await relink();
+  await api.put(`${src}/items`, { data: { songIds: [] } });
+  await expectSnapshot(["A", "B"]);
+
+  await relink();
+  await api.delete(`${src}/items/${a}`);
+  expect((await f.read(f.target)).linkedTo).not.toBeNull();
+  await api.delete(`${src}/items/${b}`);
+  await expectSnapshot(["B"]);
+
+  await relink();
+  await api.post(`${src}/copy`, { data: { sourceSetlistId: empty } });
+  await expectSnapshot(["A", "B"]);
+
+  // Deleting a song only clears the link when it empties the source.
+  const last = await song(api, bandId, "Last");
+  await api.put(`${src}/items`, { data: { songIds: [a, last] } });
+  expect((await f.link()).status()).toBe(200);
+  await api.delete(`/bands/${bandId}/songs/${a}`);
+  expect((await f.read(f.target)).linkedTo).not.toBeNull();
+  await api.delete(`/bands/${bandId}/songs/${last}`);
+  const gone = await f.read(f.target);
+  expect(gone).toMatchObject({ items: [], linkedTo: null });
+
+  await api.put(`${src}/items`, { data: { songIds: [b] } });
+  expect((await f.link()).status()).toBe(200);
+  expect((await api.delete(`/bands/${bandId}/gigs/${f.gig.id}`)).ok()).toBe(
+    true,
+  );
+  await expectSnapshot(["B"]);
+  const deleted = await f.link();
+  expect(deleted.status()).toBe(400);
+  expect((await deleted.json()).code).toBe("INVALID_SETLIST_LINK");
+});
+
+test("linked setlist: only gig setlists with songs can be linked to", async ({
+  testApi,
+}) => {
+  const { api, bandId } = await newBand(testApi);
+  const a = await song(api, bandId, "A");
+  const f = await linkFixture(api, bandId, [a]);
+  const otherGig = await mkGig(api, bandId, { title: "Other" });
+  const other = (await gigSetlist(api, bandId, otherGig.id)).id as string;
+  const second = (
+    await (
+      await api.post(`${f.p.occ(1)}/setlist`, { data: { scope: "this" } })
+    ).json()
+  ).newSetlistId as string;
+
+  const invalid = async (from: string, to: string) => {
+    const res = await f.link(from, to);
+    expect(res.status(), await res.text()).toBe(400);
+  };
+  await invalid(f.target, f.target); // itself
+  await invalid(other, f.target); // no songs
+  await api.put(`${slPath(bandId, other)}/items`, { data: { songIds: [a] } });
+  await invalid(f.source, other); // a gig's setlist cannot follow another
+  await api.put(`${slPath(bandId, second)}/items`, { data: { songIds: [a] } });
+  await invalid(second, f.target); // a practice setlist is not a source
+  expect((await f.link()).status()).toBe(200);
+  await invalid(f.target, second); // nor is a linked one
+  expect((await f.read(f.source)).linkedTo).toBeNull();
+
+  // Another band's setlist is not found.
+  const y = await client(testApi, "y@example.com");
+  const yBand = await (
+    await y.api.post("/bands", { data: { name: "Other" } })
+  ).json();
+  const ySong = await song(y.api, yBand.id, "Theirs");
+  const yGig = await mkGig(y.api, yBand.id);
+  const ySl = (await gigSetlist(y.api, yBand.id, yGig.id)).id as string;
+  await y.api.put(`${slPath(yBand.id, ySl)}/items`, {
+    data: { songIds: [ySong] },
+  });
+  expect((await f.link(ySl)).status()).toBe(404);
+});
+
 // ---------------------------------------------------------------- lineup
 
 test("lineup: new gigs default to the full active band", async ({

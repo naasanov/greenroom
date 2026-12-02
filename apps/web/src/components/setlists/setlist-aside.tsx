@@ -47,7 +47,7 @@ import {
 import { cn } from "@/lib/utils";
 import { PickerRow } from "./pick-dnd";
 import { SETLIST_TARGET } from "./setlist-section";
-import { SongLine, SongOverlay, toSetlistSong } from "./song-row";
+import { SongLine, SongOverlay, gigDayLabel, toSetlistSong } from "./song-row";
 import type { SetlistBuilder } from "./use-setlist-builder";
 
 function SearchBox({
@@ -212,8 +212,9 @@ function LibraryView({
                     aria-pressed={checked}
                     aria-label={s.title}
                     data-checked={checked}
+                    disabled={builder.busy}
                     onClick={() =>
-                      void guarded((target) => editor.toggle(song, target))
+                      void guarded((to) => editor.toggle(song, to))
                     }
                     className={cn(
                       "flex h-14 w-full touch-manipulation items-center gap-2.5 rounded-2xl border bg-card px-2.5 shadow-soft transition-colors outline-none hover:bg-accent/50 focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -269,14 +270,6 @@ function LibraryView({
   );
 }
 
-const dayLabel = (date: string) =>
-  new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${date.slice(0, 10)}T12:00:00Z`));
-
 function HistoryRow({
   entry: e,
   builder,
@@ -292,6 +285,7 @@ function HistoryRow({
         <button
           type="button"
           data-testid="history-entry"
+          disabled={builder.busy}
           onClick={() => builder.requestCopy(e)}
           className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-2xl px-3 py-2.5 text-left transition-colors outline-none hover:bg-accent/50 focus-visible:ring-3 focus-visible:ring-ring/50"
         >
@@ -299,7 +293,7 @@ function HistoryRow({
           <span className="text-xs text-muted-foreground">
             {[
               e.venueName,
-              dayLabel(e.date),
+              gigDayLabel(e.date),
               `${e.songCount} ${e.songCount === 1 ? "song" : "songs"}`,
             ]
               .filter(Boolean)
@@ -509,40 +503,103 @@ function AddSongSheet({
   );
 }
 
+/** Keeps the last non-null value so dialog text does not blank while it fades. */
+function useLastShown<T>(value: T | null): T | null {
+  const [shown, setShown] = useState(value);
+  if (value && value !== shown) setShown(value);
+  return value ?? shown;
+}
+
+// Long gig names wrap inside the dialog instead of widening it.
+const DIALOG_CLASS =
+  "grid-cols-[minmax(0,1fr)] data-[size=default]:sm:max-w-md";
+const DIALOG_TEXT_CLASS = "text-sm break-words";
+
+/**
+ * What to do with a picked gig's setlist: replace or append when there are
+ * songs to keep, and on a linkable setlist, link as the following alternative.
+ */
 function CopyChoiceDialog({ builder }: { builder: SetlistBuilder }) {
   const entry = builder.copyEntry;
-  // Keeps the last entry so the text does not blank while the dialog fades.
-  const [shown, setShown] = useState(entry);
-  if (entry && entry !== shown) setShown(entry);
+  const shown = useLastShown(entry);
+  const hasSongs = (builder.setlist?.songCount ?? 0) > 0;
+  const count = shown
+    ? `${shown.songCount} ${shown.songCount === 1 ? "song" : "songs"}`
+    : "";
   return (
     <AlertDialog
       open={!!entry}
       onOpenChange={(o) => !o && builder.cancelCopy()}
     >
-      <AlertDialogContent>
-        <AlertDialogHeader>
+      <AlertDialogContent className={DIALOG_CLASS}>
+        <AlertDialogHeader className="min-w-0">
           <AlertDialogTitle className="text-lg font-semibold">
             Copy this setlist?
           </AlertDialogTitle>
-          <AlertDialogDescription className="text-sm">
+          <AlertDialogDescription className={DIALOG_TEXT_CLASS}>
+            {!shown
+              ? null
+              : !builder.linkable
+                ? `This setlist already has songs. Replace them with the ${shown.songCount} from ${shown.title}, or add those to the end.`
+                : hasSongs
+                  ? `This setlist already has songs. Replace them with the ${shown.songCount} from ${shown.title}, or add those to the end. Link also replaces them, then keeps following that gig's setlist.`
+                  : `Copy the ${count} from ${shown.title} once, or link to keep following that gig's setlist as it changes.`}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter className="min-w-0 gap-2 sm:flex-wrap sm:gap-2">
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          {hasSongs || !builder.linkable ? (
+            <AlertDialogAction
+              variant="outline"
+              onClick={() => shown && builder.copy(shown, "append")}
+            >
+              Add to end
+            </AlertDialogAction>
+          ) : null}
+          {builder.linkable ? (
+            <AlertDialogAction
+              variant="outline"
+              onClick={() => shown && builder.copy(shown, "link")}
+            >
+              Link
+            </AlertDialogAction>
+          ) : null}
+          <AlertDialogAction
+            variant={hasSongs || !builder.linkable ? "danger" : "default"}
+            onClick={() => shown && builder.copy(shown, "replace")}
+          >
+            {hasSongs || !builder.linkable ? "Replace" : "Copy"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/** Asked before the first edit of a linked setlist. */
+function UnlinkDialog({ builder }: { builder: SetlistBuilder }) {
+  const link = builder.unlinkFrom;
+  const shown = useLastShown(link);
+  return (
+    <AlertDialog
+      open={!!link}
+      onOpenChange={(o) => !o && builder.answerUnlink(false)}
+    >
+      <AlertDialogContent className={DIALOG_CLASS}>
+        <AlertDialogHeader className="min-w-0">
+          <AlertDialogTitle className="text-lg font-semibold">
+            Unlink this setlist?
+          </AlertDialogTitle>
+          <AlertDialogDescription className={DIALOG_TEXT_CLASS}>
             {shown
-              ? `This setlist already has songs. Replace them with the ${shown.songCount} from ${shown.title}, or add those to the end.`
+              ? `Editing unlinks it from ${shown.gigTitle} and keeps an independent copy. The gig's setlist does not change.`
               : null}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter className="gap-2 sm:gap-2">
+        <AlertDialogFooter className="min-w-0 gap-2 sm:gap-2">
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            variant="outline"
-            onClick={() => shown && builder.copy(shown, "append")}
-          >
-            Add to end
-          </AlertDialogAction>
-          <AlertDialogAction
-            variant="danger"
-            onClick={() => shown && builder.copy(shown, "replace")}
-          >
-            Replace
+          <AlertDialogAction onClick={() => builder.answerUnlink(true)}>
+            Unlink and edit
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -606,7 +663,7 @@ function LibraryHistoryDrawer({ builder }: { builder: SetlistBuilder }) {
 /**
  * Everything that sits beside or over the event drawer: pass as the
  * `BottomDrawer` `aside`. Includes the library and copy drawers, the add-song
- * sheet, and the replace-or-append question.
+ * sheet, the copy-or-link question and the unlink question.
  */
 export function SetlistAside({ builder }: { builder: SetlistBuilder }) {
   if (!builder.ready) return null;
@@ -619,10 +676,11 @@ export function SetlistAside({ builder }: { builder: SetlistBuilder }) {
         songs={builder.songs}
         closeSheet={builder.closeSheet}
         onPick={(song) =>
-          void builder.guarded((target) => builder.editor.append(song, target))
+          void builder.guarded((to) => builder.editor.append(song, to))
         }
       />
       <CopyChoiceDialog builder={builder} />
+      <UnlinkDialog builder={builder} />
     </>
   );
 }

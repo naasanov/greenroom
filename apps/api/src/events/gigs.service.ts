@@ -5,7 +5,13 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { and, eq, isNull } from "drizzle-orm";
-import { gigLineup, gigs, memberships, type Database } from "@greenroom/db";
+import {
+  gigLineup,
+  gigSetlists,
+  gigs,
+  memberships,
+  type Database,
+} from "@greenroom/db";
 import {
   loadInDate,
   type CreateGig,
@@ -14,6 +20,7 @@ import {
 } from "@greenroom/shared";
 import { CalendarInviteQueue } from "../calendar-invites/calendar-invite.queue.js";
 import { DRIZZLE } from "../db/db.constants.js";
+import { detachFollowers, lockSetlist } from "../setlists/items.js";
 import { addDays, isValidTimeZone, localTime, zonedInstant } from "./time.js";
 
 type GigRow = typeof gigs.$inferSelect;
@@ -206,13 +213,26 @@ export class GigsService {
     return toGig(row!);
   }
 
-  /** Soft delete. Drive media for the gig is deliberately left alone. */
+  /**
+   * Soft delete. Setlists linked to the gig's keep a copy of its songs. Drive
+   * media for the gig is deliberately left alone.
+   */
   async remove(bandId: string, gigId: string): Promise<void> {
     await this.find(bandId, gigId);
-    await this.db
-      .update(gigs)
-      .set({ deletedAt: new Date() })
-      .where(eq(gigs.id, gigId));
+    await this.db.transaction(async (tx) => {
+      const [owned] = await tx
+        .select({ setlistId: gigSetlists.setlistId })
+        .from(gigSetlists)
+        .where(eq(gigSetlists.gigId, gigId));
+      if (owned) {
+        await lockSetlist(tx, owned.setlistId);
+        await detachFollowers(tx, owned.setlistId);
+      }
+      await tx
+        .update(gigs)
+        .set({ deletedAt: new Date() })
+        .where(eq(gigs.id, gigId));
+    });
     await this.invites.gig(bandId, gigId);
   }
 }
