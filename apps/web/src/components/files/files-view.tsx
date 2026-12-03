@@ -122,16 +122,19 @@ export function FilesView({
     driveReady === true || statusFailed,
   );
   // A 409 beside a ready status means one answer is out of date: both are asked once more.
+  // Only a successful listing re-arms this, so a lasting 409 cannot loop.
   const conflicting = driveReady === true && isApiError(listing.error, 409);
   const reconciled = useRef(false);
+  const listed = listing.isSuccess;
   const { refetch: refetchStatus } = integrations;
   const { refetch: refetchListing } = listing;
   useEffect(() => {
+    if (listed) reconciled.current = false;
     if (!conflicting || reconciled.current) return;
     reconciled.current = true;
     void refetchStatus();
     void refetchListing();
-  }, [conflicting, refetchStatus, refetchListing]);
+  }, [listed, conflicting, refetchStatus, refetchListing]);
   const [view, setView] = useViewChoice();
   const upload = useFilesUpload(bandId);
   const [dropTarget, setDropTarget] = useState<string | null>(null);

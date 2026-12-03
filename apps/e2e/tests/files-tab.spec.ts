@@ -693,10 +693,14 @@ test("a 409 that persists beside a ready status offers Retry, not the Drive prom
 }) => {
   test.skip(!!isMobile, "WebKit does not reliably apply page.route");
   let refuse = true;
-  await page.route("**/files/folder/root", (route) =>
-    refuse ? notLinked(route) : route.continue(),
-  );
+  let calls = 0;
+  await page.route("**/files/folder/root", (route) => {
+    calls++;
+    return refuse ? notLinked(route) : route.continue();
+  });
   await page.goto("/files");
+  // The automatic second ask is spent before the listing is allowed through.
+  await expect.poll(() => calls).toBe(2);
   await expect(page.getByText("Could not load files")).toBeVisible();
   await expect(page.getByTestId("drive-link-prompt")).toHaveCount(0);
   refuse = false;
@@ -711,6 +715,8 @@ test("without a Drive status the 409 prompt holds, then clears once Drive is lin
   loginAs,
 }) => {
   test.skip(!!isMobile, "WebKit does not reliably apply page.route");
+  // Two rounds of status retry backoff plus seeding outlast the default timeout.
+  test.setTimeout(60_000);
   await testApi.reset();
   await testApi.seed("band");
   await loginAs(USERS.ava.email);
