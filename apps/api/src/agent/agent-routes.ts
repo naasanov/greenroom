@@ -9,13 +9,9 @@ export interface AgentRoute {
   scope: AgentRouteScope;
 }
 
-// The allowlist is the only way a route is reachable with an agent credential; anything absent is refused.
-// Excluded by name, each one deliberately: the Drive picker config (returns a raw Google access token),
-// linking an existing Drive folder or file (link-folder, drive/folder, drive/gigs-folder, drive/folders),
-// invite and upload-link tokens and public upload routes, calendar feed tokens and the public calendar,
-// account and me/* routes (except the current-band shell entry), Google/Spotify/YouTube connect, disconnect
-// and export, song import and URL resolving, band update, leave, member removal and role changes, band deletion,
-// photo writes, feedback, chords, places, file rename/trash/zip, media trash, test routes and webhooks.
+// The only routes an agent credential can reach; anything absent is refused (403).
+// Excluded by name, deliberately: Drive picker config, linking existing Drive items, invites and
+// link tokens, account and me/* routes, connect/disconnect/export, band deletion; full list in README.md.
 const band = (method: string, path: string): AgentRoute => ({
   method,
   path: `/bands/:bandId${path}`,

@@ -25,7 +25,8 @@ export const hasBearer = (header: string | undefined): boolean =>
   /^Bearer\s+\S+$/i.test(header ?? "");
 
 const sign = (token: string, expMs: number, nonce: string): string =>
-  createHmac("sha256", token)
+  // Keyed by a hash of the token, so a leaked cookie does not test token guesses directly.
+  createHmac("sha256", sha256(`agent-session-key|${token}`))
     .update(`agent-session|v1|${expMs}|${nonce}`)
     .digest("base64url");
 

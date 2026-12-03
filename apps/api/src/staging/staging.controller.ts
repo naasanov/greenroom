@@ -1,6 +1,7 @@
-import { Controller, Get, NotFoundException } from "@nestjs/common";
+import { Controller, Get, NotFoundException, Req } from "@nestjs/common";
 import type { StagingBuild, StagingChangelog, User } from "@greenroom/shared";
 import { CurrentUser } from "../auth/decorators.js";
+import type { AgentRequest } from "../agent/agent.types.js";
 import { readBuild } from "./staging.build.js";
 import { isStaging } from "./staging.flag.js";
 import { StagingService } from "./staging.service.js";
@@ -15,10 +16,17 @@ export class StagingController {
   constructor(private readonly staging: StagingService) {}
 
   @Get("changelog")
-  async changelog(@CurrentUser() user: User): Promise<StagingChangelog> {
+  async changelog(
+    @CurrentUser() user: User,
+    @Req() req: AgentRequest,
+  ): Promise<StagingChangelog> {
     requireStaging();
     const data = await this.staging.changelog();
-    return { ...data, ticketFeedback: isTicketFeedbackOwner(user.id) };
+    return {
+      ...data,
+      // The agent acts as the owner but can never send feedback.
+      ticketFeedback: !req.agent && isTicketFeedbackOwner(user.id),
+    };
   }
 
   @Get("build")
