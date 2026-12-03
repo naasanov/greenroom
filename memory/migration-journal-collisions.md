@@ -9,6 +9,8 @@ Parallel factory branches each generate the next migration number from the same 
 
 Resolve a preview merge by rebuilding the journal entries from `origin/main` plus each branch's entries in `when` order, keeping each branch's SQL file as is (snapshots are only used by `drizzle-kit generate`).
 
+CI enforces the snapshots (#224, `scripts/check-migration-snapshots.mjs`): each journal entry has one snapshot whose `prevId` is the previous snapshot's `id`, no extra snapshot exists, and `generate` finds nothing to write. A renumbered migration needs its snapshot renamed, its `prevId` updated and its contents including every earlier column.
+
 **Why:** hit in the staging preview of 2026-11-24.
 
 **How to apply:** when a unit adds a migration while other open PRs also do, say in the report which one must renumber on its merge to main (the second one to merge regenerates its journal entry and snapshot after rebasing), and never reuse a staging-applied migration's tag.
