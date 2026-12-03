@@ -8,7 +8,7 @@ import {
   type RawRepoData,
 } from "./github-repo.mapping.js";
 import type { GithubRepoReader } from "./github-repo.reader.js";
-import type { StagingChangelogData } from "@greenroom/shared";
+import type { StagingChangelog } from "@greenroom/shared";
 
 const DEFAULT_REPO = "naasanov/greenroom";
 const TIMEOUT_MS = 10_000;
@@ -106,7 +106,9 @@ export class RealGithubRepoReader implements GithubRepoReader {
   private token = "";
   private repo = DEFAULT_REPO;
 
-  async fetchStagingChangelog(): Promise<StagingChangelogData> {
+  async fetchStagingChangelog(): Promise<
+    Omit<StagingChangelog, "ticketFeedback">
+  > {
     const token = process.env.GITHUB_FEEDBACK_TOKEN;
     if (!token) throw new GithubNotConfiguredError();
     this.token = token;
