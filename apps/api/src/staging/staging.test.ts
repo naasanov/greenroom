@@ -259,3 +259,41 @@ describe("TtlCache", () => {
     await assert.rejects(() => s.cache.get(), /boom/);
   });
 });
+
+describe("changelog openPath", () => {
+  const issue = (
+    body: string | null | undefined,
+    openPath?: string | null,
+  ) => ({
+    number: 10,
+    title: "t",
+    url: "u",
+    labels: ["factory:in-staging"],
+    body,
+    openPath,
+  });
+  const open = (i: ReturnType<typeof issue>) =>
+    buildChangelog(raw({ prs: [pr(1, { issues: [i] })] })).groups[0].issues[0]
+      .openPath;
+  const section = (t: string) =>
+    `<!-- greenroom-staging-link v1 -->\n${t}\n<!-- /greenroom-staging-link -->`;
+
+  it("reads a safe link from the issue body", () => {
+    assert.equal(
+      open(issue(section("[Open](/songs/1?file=2)"))),
+      "/songs/1?file=2",
+    );
+  });
+
+  it("drops unsafe links and missing sections", () => {
+    assert.equal(open(issue(section("[x](https://evil.example)"))), null);
+    assert.equal(open(issue(section("[x](//evil.example)"))), null);
+    assert.equal(open(issue("no section")), null);
+    assert.equal(open(issue(null)), null);
+    assert.equal(open(issue(undefined)), null);
+  });
+
+  it("uses a preset openPath when there is no body", () => {
+    assert.equal(open(issue(undefined, "/songs/9")), "/songs/9");
+  });
+});

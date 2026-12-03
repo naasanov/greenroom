@@ -8,7 +8,7 @@ import {
   type RawRepoData,
 } from "./github-repo.mapping.js";
 import type { GithubRepoReader } from "./github-repo.reader.js";
-import type { StagingChangelog } from "@greenroom/shared";
+import type { StagingChangelogData } from "@greenroom/shared";
 
 const DEFAULT_REPO = "naasanov/greenroom";
 const TIMEOUT_MS = 10_000;
@@ -22,7 +22,7 @@ query($owner: String!, $name: String!) {
         number title url headRefOid isCrossRepository
         headRepository { nameWithOwner }
         closingIssuesReferences(first: 20) {
-          nodes { number title url labels(first: 20) { nodes { name } } }
+          nodes { number title url body labels(first: 20) { nodes { name } } }
         }
         lastCommit: commits(last: 1) {
           nodes { commit { oid status { context(name: "staging") { state } } } }
@@ -66,6 +66,7 @@ interface GqlPr {
       number: number;
       title: string;
       url: string;
+      body: string | null;
       labels: { nodes: { name: string }[] };
     }[];
   };
@@ -105,7 +106,7 @@ export class RealGithubRepoReader implements GithubRepoReader {
   private token = "";
   private repo = DEFAULT_REPO;
 
-  async fetchStagingChangelog(): Promise<StagingChangelog> {
+  async fetchStagingChangelog(): Promise<StagingChangelogData> {
     const token = process.env.GITHUB_FEEDBACK_TOKEN;
     if (!token) throw new GithubNotConfiguredError();
     this.token = token;
@@ -174,6 +175,7 @@ export class RealGithubRepoReader implements GithubRepoReader {
           number: i.number,
           title: i.title,
           url: i.url,
+          body: i.body,
           labels: i.labels.nodes.map((l) => l.name),
         })),
         commits: p.commits.nodes.map((n) => toRaw(n.commit)),

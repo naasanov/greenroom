@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { FakeGithubAdapter } from "../integrations/github/github.fake.js";
+import { FeedbackService } from "./feedback.service.js";
 import {
   buildFeedbackBody,
   FEEDBACK_DETAIL_MAX,
@@ -37,5 +39,54 @@ describe("feedback body size", () => {
       feedbackSchema.safeParse({ ...base, message: `${max}x` }).success,
       false,
     );
+  });
+});
+
+describe("ticket feedback", () => {
+  const owner = { id: "u-owner", email: "o@example.com", displayName: "O" };
+  const other = { id: "u-other", email: "x@example.com", displayName: "X" };
+  const setup = () => {
+    process.env.STAGING = "1";
+    process.env.STAGING_FEEDBACK_OWNER_IDS = "u-owner";
+    const github = new FakeGithubAdapter();
+    github.seedIssue({ number: 5, labels: ["factory:in-staging"] });
+    github.seedIssue({ number: 6, labels: [] });
+    github.seedIssue({
+      number: 7,
+      labels: ["factory:in-staging"],
+      isPullRequest: true,
+    });
+    const service = new FeedbackService(null as never, github);
+    return { github, service };
+  };
+  const input = (ticket: number) =>
+    feedbackSchema.parse({ message: "<b>hi</b>", ticket });
+  const send = (s: FeedbackService, u: typeof owner, ticket: number) =>
+    s.submit(u as never, input(ticket));
+  const status = (e: unknown) => (e as { getStatus(): number }).getStatus();
+
+  it("comments on a staged issue for the owner", async () => {
+    const { github, service } = setup();
+    assert.deepEqual(await send(service, owner, 5), { ok: true });
+    const [c] = github.recordedComments();
+    assert.equal(c.issue, 5);
+    assert.ok(c.body.startsWith("<!-- greenroom-staging-feedback v1 -->\n"));
+    assert.ok(c.body.includes("> &lt;b&gt;hi&lt;/b&gt;"));
+    assert.equal(github.createdIssues().length, 0);
+  });
+
+  it("refuses non-owners, unlabelled issues, PRs and unknown tickets", async () => {
+    const { github, service } = setup();
+    await assert.rejects(send(service, other, 5), (e) => status(e) === 403);
+    for (const n of [6, 7, 99]) {
+      await assert.rejects(send(service, owner, n), (e) => status(e) === 409);
+    }
+    assert.equal(github.recordedComments().length, 0);
+  });
+
+  it("refuses everyone outside staging", async () => {
+    const { service } = setup();
+    process.env.STAGING = "0";
+    await assert.rejects(send(service, owner, 5), (e) => status(e) === 403);
   });
 });

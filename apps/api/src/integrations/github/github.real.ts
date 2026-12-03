@@ -1,8 +1,10 @@
 import {
   GithubNotConfiguredError,
   type CreateIssueInput,
+  type CreatedComment,
   type CreatedIssue,
   type GithubAdapter,
+  type GithubIssue,
 } from "./github.adapter.js";
 
 const DEFAULT_REPO = "naasanov/greenroom";
@@ -10,19 +12,84 @@ const TIMEOUT_MS = 10_000;
 
 /** Opens issues through the GitHub REST API with a fine-grained token. */
 export class RealGithubAdapter implements GithubAdapter {
-  async createIssue(input: CreateIssueInput): Promise<CreatedIssue> {
+  private config(): { token: string; repo: string } {
     const token = process.env.GITHUB_FEEDBACK_TOKEN;
     if (!token) throw new GithubNotConfiguredError();
-    const repo = process.env.GITHUB_FEEDBACK_REPO || DEFAULT_REPO;
+    return { token, repo: process.env.GITHUB_FEEDBACK_REPO || DEFAULT_REPO };
+  }
+
+  private headers(token: string, json: boolean): Record<string, string> {
+    return {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(json ? { "Content-Type": "application/json" } : {}),
+      "User-Agent": "greenroom-feedback",
+    };
+  }
+
+  async getIssue(number: number): Promise<GithubIssue | null> {
+    const { token, repo } = this.config();
+    const res = await fetch(
+      `https://api.github.com/repos/${repo}/issues/${number}`,
+      {
+        headers: this.headers(token, false),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      },
+    );
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(
+        `GitHub issue read failed with ${res.status} repo=${repo}: ${detail.slice(0, 300)}`,
+      );
+    }
+    const data = (await res.json()) as {
+      number: number;
+      state: string;
+      labels?: (string | { name?: string })[];
+      pull_request?: unknown;
+    };
+    return {
+      number: data.number,
+      state: data.state,
+      isPullRequest: data.pull_request != null,
+      labels: (data.labels ?? []).flatMap((l) => {
+        const name = typeof l === "string" ? l : l.name;
+        return name ? [name] : [];
+      }),
+    };
+  }
+
+  async createIssueComment(
+    number: number,
+    body: string,
+  ): Promise<CreatedComment> {
+    const { token, repo } = this.config();
+    const res = await fetch(
+      `https://api.github.com/repos/${repo}/issues/${number}/comments`,
+      {
+        method: "POST",
+        headers: this.headers(token, true),
+        body: JSON.stringify({ body }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      },
+    );
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(
+        `GitHub comment creation failed with ${res.status} repo=${repo}: ${detail.slice(0, 300)}`,
+      );
+    }
+    const data = (await res.json()) as { id: number; html_url: string };
+    return { id: data.id, url: data.html_url };
+  }
+
+  async createIssue(input: CreateIssueInput): Promise<CreatedIssue> {
+    const { token, repo } = this.config();
     const res = await fetch(`https://api.github.com/repos/${repo}/issues`, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "Content-Type": "application/json",
-        "User-Agent": "greenroom-feedback",
-      },
+      headers: this.headers(token, true),
       body: JSON.stringify({
         title: input.title,
         body: input.body,
