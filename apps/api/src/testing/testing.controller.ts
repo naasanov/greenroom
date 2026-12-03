@@ -8,6 +8,7 @@ import {
   Post,
   Query,
 } from "@nestjs/common";
+import { HttpAdapterHost } from "@nestjs/core";
 import { eq, sql } from "drizzle-orm";
 import type { User } from "@greenroom/shared";
 import {
@@ -19,6 +20,12 @@ import {
   type Database,
   type SeedResult,
 } from "@greenroom/db";
+import { AGENT_ROUTES, type AgentRoute } from "../agent/agent-routes.js";
+import {
+  listExpressRoutes,
+  type ListedRoute,
+} from "../agent/agent-introspect.js";
+import { setAgentTestOverride } from "../agent/agent.config.js";
 import { Public } from "../auth/decorators.js";
 import { AuthService } from "../auth/auth.service.js";
 import { SessionService } from "../auth/session.service.js";
@@ -57,6 +64,7 @@ export class TestingController {
     private readonly inviteQueue: CalendarInviteQueue,
     private readonly inbound: CalendarInviteInboundService,
     private readonly staging: StagingService,
+    private readonly adapterHost: HttpAdapterHost,
   ) {
     // The postgres.js debug hook sees every statement this process sends.
     this.db.$client.options.debug = (_conn: number, query: string) => {
@@ -229,6 +237,32 @@ export class TestingController {
     );
     const value = await this.sessions.create(user.id);
     return { user, cookie: { name: sessionCookieName(), value } };
+  }
+
+  /** Points the staging agent at a band and user for this process; null clears the override. */
+  @Post("agent/config")
+  @HttpCode(200)
+  setAgentConfig(@Body() body: { bandId?: unknown; userId?: unknown } | null): {
+    ok: true;
+  } {
+    if (!body || (body.bandId === null && body.userId === null)) {
+      setAgentTestOverride(null);
+      return { ok: true };
+    }
+    if (typeof body.bandId !== "string" || typeof body.userId !== "string") {
+      throw new BadRequestException("bandId and userId are required");
+    }
+    setAgentTestOverride({ bandId: body.bandId, userId: body.userId });
+    return { ok: true };
+  }
+
+  /** Every route on the live Express router next to the agent allowlist. */
+  @Get("agent/routes")
+  agentRoutes(): { routes: ListedRoute[]; allowed: readonly AgentRoute[] } {
+    const app = this.adapterHost.httpAdapter.getInstance() as Parameters<
+      typeof listExpressRoutes
+    >[0];
+    return { routes: listExpressRoutes(app), allowed: AGENT_ROUTES };
   }
 
   /** Makes every issued Spotify refresh token fail with invalid-grant. */

@@ -20,4 +20,6 @@ list(@CurrentUser() user: User) {}        // user = { id, email, displayName, av
 - Env: `WEB_URL`, `WEB_ORIGIN` (CORS, comma-separated), `API_PUBLIC_URL` (Google redirect URI).
 - E2E: `testApi.loginAs(email)` logs a browser context in; see `apps/e2e/README.md`.
 
+Staging-only agent token and one-hour agent sessions (allowlisted routes, agent test band): see `src/agent/README.md`.
+
 Band access guards (`@BandMember()`, `@BandAdmin()`, `@CurrentMembership()`): see `src/bands/README.md`.
