@@ -2,7 +2,7 @@
 // Fails when drizzle snapshots break their chain or drift from the schema.
 // Usage: node scripts/check-migration-snapshots.mjs  (needs installed deps, no database)
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -10,23 +10,41 @@ const MIGRATIONS_PATH = "packages/db/migrations";
 const GENERATE = "pnpm --filter @greenroom/db generate";
 const GENERATE_TIMEOUT_MS = 120_000;
 
+const snapshotFileName = (tag) => `${tag.split("_")[0]}_snapshot.json`;
+
 /**
  * Walks the journal in idx order; `readSnapshot` returns a tag's parsed snapshot or null.
+ * drizzle-kit diffs against the last file by name, so each of `metaFiles` needs an entry.
  * Returns a list of human-readable problems; an empty list means the chain is intact.
  */
-export function checkSnapshotChain(entries, readSnapshot) {
+export function checkSnapshotChain(entries, readSnapshot, metaFiles = []) {
   const problems = [];
   let previous = null;
   for (const { tag } of [...entries].sort((a, b) => a.idx - b.idx)) {
-    const snapshot = readSnapshot(tag);
-    if (!snapshot) {
-      problems.push(`migration ${tag} has no snapshot in migrations/meta`);
-    } else if (previous && snapshot.prevId !== previous.snapshot.id) {
+    let snapshot = null;
+    try {
+      snapshot = readSnapshot(tag);
+      if (!snapshot) {
+        problems.push(`migration ${tag} has no snapshot in migrations/meta`);
+      }
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      problems.push(
+        `migration ${tag} has invalid JSON in migrations/meta/${snapshotFileName(tag)}: ${error.message}`,
+      );
+    }
+    if (snapshot && previous && snapshot.prevId !== previous.snapshot.id) {
       problems.push(
         `migration ${tag} has snapshot prevId ${snapshot.prevId}, expected ${previous.snapshot.id} (the id of ${previous.tag})`,
       );
     }
     previous = snapshot ? { tag, snapshot } : null;
+  }
+  const journaled = new Set(entries.map(({ tag }) => snapshotFileName(tag)));
+  for (const file of metaFiles) {
+    if (file.endsWith("_snapshot.json") && !journaled.has(file)) {
+      problems.push(`migrations/meta/${file} has no journal entry`);
+    }
   }
   return problems;
 }
@@ -53,6 +71,8 @@ export function checkGenerateResult({ status, output, changes }) {
 }
 
 export const FIX_HINT = `How to fix:
+  - Missing, invalid, unlinked or unjournaled snapshot: repair migrations/meta
+    (resolve conflict markers, restore the missing file or entry, delete a stray snapshot).
   - Schema changed without a migration: run \`${GENERATE}\` in a terminal
     (it asks about renames) and commit the new .sql file, snapshot and journal entry.
   - An existing migration already makes the change (a merge left the latest snapshot stale):
@@ -60,7 +80,7 @@ export const FIX_HINT = `How to fix:
   Never rename, regenerate or edit a migration that is already applied to staging or prod.`;
 
 function readSnapshotFile(metaDir, tag) {
-  const path = resolve(metaDir, `${tag.split("_")[0]}_snapshot.json`);
+  const path = resolve(metaDir, snapshotFileName(tag));
   return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
 }
 
@@ -90,8 +110,10 @@ function main() {
     readFileSync(resolve(metaDir, "_journal.json"), "utf8"),
   );
   // A broken chain is reported alone: generate is only meaningful on an intact one.
-  let problems = checkSnapshotChain(journal.entries, (tag) =>
-    readSnapshotFile(metaDir, tag),
+  let problems = checkSnapshotChain(
+    journal.entries,
+    (tag) => readSnapshotFile(metaDir, tag),
+    readdirSync(metaDir),
   );
   if (problems.length === 0) {
     problems = checkGenerateResult(runGenerate(cwd));

@@ -34,6 +34,31 @@ test("a missing snapshot fails naming the migration", () => {
   ]);
 });
 
+test("a snapshot without a journal entry fails naming the file", () => {
+  const metaFiles = [
+    "_journal.json",
+    "0000_snapshot.json",
+    "0001_snapshot.json",
+    "0002_snapshot.json",
+    "0003_snapshot.json",
+  ];
+  const problems = checkSnapshotChain(entries, (tag) => good[tag], metaFiles);
+  assert.deepEqual(problems, [
+    "migrations/meta/0003_snapshot.json has no journal entry",
+  ]);
+});
+
+test("a snapshot that is not JSON fails naming the migration and file", () => {
+  const problems = checkSnapshotChain(entries, (tag) =>
+    tag === "0001_a" ? JSON.parse("<<<<<<< HEAD") : good[tag],
+  );
+  assert.equal(problems.length, 1);
+  assert.match(
+    problems[0],
+    /0001_a has invalid JSON in migrations\/meta\/0001_snapshot\.json/,
+  );
+});
+
 const clean = {
   status: 0,
   output: "No schema changes, nothing to migrate",
