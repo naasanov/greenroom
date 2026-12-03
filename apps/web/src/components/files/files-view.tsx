@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FileEntry } from "@greenroom/shared";
 import { FILES_ERROR_CODES } from "@greenroom/shared";
 import { ConfirmDialog } from "@/components/app/confirm-dialogs";
@@ -112,13 +112,26 @@ export function FilesView({
   const integrations = useGoogleIntegrations(bandId);
   const drive = integrations.data?.drive;
   const driveReady = drive ? drive.linked && !!drive.folderId : undefined;
+  // Holds through refetches of a failed status, so the listing stays enabled and the prompt mounted.
+  const statusFailed = !drive && integrations.errorUpdatedAt > 0;
   const driveFolderUrl = useDriveStatus(bandId, driveReady === true).data
     ?.folderUrl;
   const listing = useFilesFolder(
     bandId,
     folderId,
-    driveReady === true || integrations.isError,
+    driveReady === true || statusFailed,
   );
+  // A 409 beside a ready status means one answer is out of date: both are asked once more.
+  const conflicting = driveReady === true && isApiError(listing.error, 409);
+  const reconciled = useRef(false);
+  const { refetch: refetchStatus } = integrations;
+  const { refetch: refetchListing } = listing;
+  useEffect(() => {
+    if (!conflicting || reconciled.current) return;
+    reconciled.current = true;
+    void refetchStatus();
+    void refetchListing();
+  }, [conflicting, refetchStatus, refetchListing]);
   const [view, setView] = useViewChoice();
   const upload = useFilesUpload(bandId);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
@@ -290,11 +303,16 @@ export function FilesView({
     setNameDialog({ kind: "create" });
   }
 
-  const unlinked = driveReady === false || isApiError(listing.error, 409);
+  // The integrations status decides; a listing 409 counts only while that status is unavailable.
+  const unlinked =
+    driveReady === false || (statusFailed && isApiError(listing.error, 409));
 
   let body;
   if (unlinked) {
     body = <DriveLinkPrompt bandId={bandId} />;
+  } else if (!drive && !statusFailed && !data) {
+    // A cached listing error waits for the status before it is shown.
+    body = <FilesSkeleton />;
   } else if (isApiError(listing.error, 404)) {
     body = (
       <EmptyState
@@ -315,7 +333,13 @@ export function FilesView({
         title="Could not load files"
         description="Check your connection and try again."
         action={
-          <Button variant="outline" onClick={() => void listing.refetch()}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              void refetchStatus();
+              void refetchListing();
+            }}
+          >
             Retry
           </Button>
         }
