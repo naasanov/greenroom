@@ -16,4 +16,4 @@ The staging workflow (`.github/workflows/staging.yml`, driver `scripts/staging/d
 
 **Why:** the 2026-11-29 epic (#202, PR #211) review found each of these broken once before merge.
 
-**How to apply:** paste this into any brief touching these files, and add a unit test with each new branch of the driver's policy (pure helpers in `deploy.mjs` are exported for that). Related: [[migration-journal-collisions]], [[fly-infra-gotchas]].
+**How to apply:** paste this into any brief touching these files, and add a unit test with each new branch of the driver's policy (pure helpers are in `policy.mjs`; `attempt()` and `main()` run against the fake ports in `fakes.mjs`). Related: [[migration-journal-collisions]], [[fly-infra-gotchas]].

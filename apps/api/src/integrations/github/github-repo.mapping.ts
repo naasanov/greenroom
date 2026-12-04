@@ -1,7 +1,8 @@
+import { STAGING_LABEL } from "@greenroom/shared";
 import { createHash } from "node:crypto";
 import type { StagingChangelog } from "@greenroom/shared";
 
-export const IN_STAGING_LABEL = "factory:in-staging";
+export const IN_STAGING_LABEL = STAGING_LABEL;
 export const ON_MAIN_CAP = 30;
 
 export interface RawCommit {
