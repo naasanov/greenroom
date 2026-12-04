@@ -491,6 +491,8 @@ export function MediaGallery({
   // Entries listed in the tray itself; placed uploads render in gallery sections.
   const trayEntries = entries.filter((e) => !galleryKeys.has(e.key));
   const traySelected = trayEntries.filter((e) => selected.has(e.key)).length;
+  const trayAllSelected =
+    trayEntries.length > 0 && traySelected === trayEntries.length;
   const trayScope =
     traySelected > 0 || (selectedIds.length === 0 && trayEntries.length > 0);
   const scopeIds = trayScope
@@ -1157,9 +1159,14 @@ export function MediaGallery({
           selected={selected}
           editingKey={editingKey}
           songTitle={(id) => (id ? (songTitles.get(id) ?? null) : null)}
+          allSelected={trayAllSelected}
           onSelectAll={() => {
             setSelecting(true);
-            setSelected(new Set(trayEntries.map((e) => e.key)));
+            setSelected(
+              trayAllSelected
+                ? new Set()
+                : new Set(trayEntries.map((e) => e.key)),
+            );
           }}
           onToggle={toggleTray}
           onStartRename={setEditingKey}
