@@ -639,6 +639,25 @@ test("tray Select all covers only the tray, and the tray hides once everything i
   release();
 });
 
+test("tray Select all toggles to Deselect all and clears the selection", async ({
+  page,
+}) => {
+  await openGallery(page, m.gigId);
+  const release = await holdChunks(page);
+  await page
+    .getByTestId("media-file-input")
+    .setInputFiles([file("a.png"), file("b.png", 2)]);
+  await expect(page.getByTestId("upload-tray")).toBeVisible();
+  const trayButton = page.getByTestId("upload-select-all");
+  await trayButton.click();
+  await expect(page.getByTestId("selection-count")).toHaveText("2");
+  await expect(trayButton).toHaveText("Deselect all");
+  await trayButton.click();
+  await expect(page.getByTestId("selection-count")).toHaveText("0");
+  await expect(trayButton).toHaveText("Select all");
+  release();
+});
+
 test("an upload in flight shows a global indicator off the media page that links back", async ({
   page,
 }) => {

@@ -16,6 +16,7 @@ export function UploadTray({
   selected,
   editingKey,
   songTitle,
+  allSelected,
   onSelectAll,
   onToggle,
   onStartRename,
@@ -35,6 +36,9 @@ export function UploadTray({
   selected: Set<string>;
   editingKey: string | null;
   songTitle: (id: string | null) => string | null;
+  /** True when every tray entry is selected; the button then reads Deselect all. */
+  allSelected: boolean;
+  /** Selects every tray entry, or clears the selection when allSelected. */
   onSelectAll: () => void;
   onToggle: (key: string) => void;
   onStartRename: (key: string) => void;
@@ -98,7 +102,7 @@ export function UploadTray({
               onClick={onSelectAll}
               className="rounded-full"
             >
-              <CheckCheck /> Select all
+              <CheckCheck /> {allSelected ? "Deselect all" : "Select all"}
             </Button>
             <Button
               variant="outline"
