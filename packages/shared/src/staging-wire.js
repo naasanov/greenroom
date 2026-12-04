@@ -5,11 +5,9 @@
 /** Issue label that puts the PR closing it in the staged set. */
 export const STAGING_LABEL = "factory:in-staging";
 
-/**
- * Parses "<number>:<sha>,..." pairs, skipping malformed entries.
+/** Parses "<number>:<sha>,..." pairs, skipping malformed entries.
  * @param {string | undefined} raw
- * @returns {{ number: number, sha: string }[]}
- */
+ * @returns {{ number: number, sha: string }[]} */
 export function parseStagedPrs(raw) {
   const out = [];
   for (const part of (raw ?? "").split(",")) {
@@ -19,12 +17,9 @@ export function parseStagedPrs(raw) {
   return out;
 }
 
-/**
- * PR numbers of the same list, as the deploy driver reads it. Looser than parseStagedPrs:
- * any entry that starts with an integer counts, with or without a valid sha.
+/** PR numbers of that list for the driver: any entry starting with an integer counts.
  * @param {string | undefined} raw
- * @returns {number[]}
- */
+ * @returns {number[]} */
 export function stagedPrNumbers(raw) {
   return (raw ?? "")
     .split(",")

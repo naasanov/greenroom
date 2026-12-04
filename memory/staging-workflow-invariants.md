@@ -2,7 +2,7 @@
 name: staging-workflow-invariants
 description: Rules the staging rebuild workflow and its scripts must keep (public repo, migration state, statuses, live set); review found each one broken once
 type: feedback
-applies-to: scripts/staging/**, .github/workflows/staging.yml, apps/api/src/staging/**, apps/api/src/integrations/github/github-repo.*, apps/web/src/components/staging/**
+applies-to: scripts/staging/**, packages/shared/src/staging-wire.js, .github/workflows/staging.yml, apps/api/src/staging/**, apps/api/src/integrations/github/github-repo.*, apps/web/src/components/staging/**
 ---
 
 The staging workflow (`.github/workflows/staging.yml`, driver `scripts/staging/deploy.mjs`) runs with Fly and GitHub write tokens on a public repo. Invariants:

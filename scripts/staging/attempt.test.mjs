@@ -224,8 +224,8 @@ test("rejected PRs get a failure and the tree is rebuilt without them", async ()
   assert.equal(x.of("git", "resetTree").length, 2);
 });
 
-// Current behavior: a result rejecting a PR that is not in the build dies on that lookup,
-// so "could not build a merged tree" is never the error.
+// Current behavior: outside a dry run, the status post for a rejected PR that is not in
+// the build throws a TypeError before the loop can finish.
 test("a journal that keeps rejecting aborts before any deploy", async () => {
   const x = await run({
     tree: {
@@ -233,6 +233,23 @@ test("a journal that keeps rejecting aborts before any deploy", async () => {
     },
   });
   await assert.rejects(() => x.go(1, [pr(1)]), TypeError);
+  assert.deepEqual(deployed(x), []);
+});
+
+// A dry run posts no status, so the loop runs out of tries.
+test("in a dry run a journal that keeps rejecting reports no merged tree", async () => {
+  const x = await run({
+    opts: { dryRun: true },
+    tree: {
+      normalize: () => ({ rejections: [{ number: 1, reason: "bad" }] }),
+    },
+  });
+  await assert.rejects(
+    () => x.go(1, [pr(1)]),
+    /^Error: could not build a merged tree$/,
+  );
+  assert.equal(x.tree.calls.length, 2);
+  assert.deepEqual(x.github.posts, []);
   assert.deepEqual(deployed(x), []);
 });
 
