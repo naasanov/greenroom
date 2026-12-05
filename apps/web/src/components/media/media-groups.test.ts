@@ -48,3 +48,19 @@ test("each view lists every item once, in ordered non-empty groups", () => {
     ["Added Jan 3, 2026", ["pdf"]],
   ]);
 });
+
+test("deleted songs count as unlinked, but not before the list is in", () => {
+  const counts = (title?: (id: string) => string | undefined) =>
+    groupMedia(items, "song", title).map((g) => [g.name, g.items.length]);
+  assert.deepEqual(
+    counts((id) => (id === "a" ? "Alpha" : undefined)),
+    [
+      ["Alpha", 1],
+      ["No linked song", 4],
+    ],
+  );
+  assert.deepEqual(counts(), [
+    ["Linked songs", 3],
+    ["No linked song", 2],
+  ]);
+});

@@ -3,6 +3,9 @@ import type { MediaItem } from "@greenroom/shared";
 
 export type GroupedBy = "type" | "song" | "date";
 
+/** Resolves a live song's title; undefined while the song list is not in. */
+type SongTitle = ((songId: string) => string | undefined) | undefined;
+
 const TYPES = [
   ["video/", "Video"],
   ["image/", "Images"],
@@ -11,21 +14,22 @@ const TYPES = [
 ] as const;
 
 /** The item's group, with `order` placing the group among the others. */
-function bucket(
-  item: MediaItem,
-  by: GroupedBy,
-  songTitle: (songId: string) => string | undefined,
-) {
+function bucket(item: MediaItem, by: GroupedBy, songTitle: SongTitle) {
   if (by === "type") {
     const at = TYPES.findIndex(([p]) => (item.mimeType ?? "").startsWith(p));
     const name = TYPES[at]![1];
     return { key: `type:${name}`, name, order: String(at) };
   }
   if (by === "song") {
-    if (!item.songId) {
+    // Without the song list, linked items share one neutral group.
+    if (item.songId && !songTitle) {
+      return { key: "song:pending", name: "Linked songs", order: "0" };
+    }
+    // A deleted song does not resolve, so its items count as unlinked.
+    const name = item.songId ? songTitle?.(item.songId) : undefined;
+    if (name === undefined) {
       return { key: "song:none", name: "No linked song", order: "1" };
     }
-    const name = songTitle(item.songId) ?? "Unknown song";
     return { key: `song:${item.songId}`, name, order: `0${name}` };
   }
   // The viewer's local day of createdAt: when the file was added to Drive.
@@ -39,7 +43,7 @@ function bucket(
 export function groupMedia(
   items: MediaItem[],
   by: GroupedBy,
-  songTitle: (songId: string) => string | undefined,
+  songTitle: SongTitle,
 ) {
   type Group = ReturnType<typeof bucket> & { items: MediaItem[] };
   const groups = new Map<string, Group>();

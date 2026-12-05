@@ -467,7 +467,9 @@ export function MediaGallery({
   // Null in the Folders view.
   const groups = useMemo(() => {
     if (!data || view === "folders") return null;
-    const title = (id: string) => songs.data?.find((x) => x.id === id)?.title;
+    const list = songs.data;
+    const title =
+      list && ((id: string) => list.find((x) => x.id === id)?.title);
     const flat = { folder: null, uploads: [] };
     const found = groupMedia(orderedItems(data), view, title);
     return found.map((g) => ({ ...g, ...flat }));
@@ -1047,6 +1049,16 @@ export function MediaGallery({
               onValueChange={setDensity}
               options={DENSITY_OPTIONS}
             />
+            {selecting && selectedIds.length === 0 ? (
+              <Button
+                variant="outline"
+                size="sm"
+                data-testid="header-select-all"
+                onClick={() => setSelected(new Set(all.map((i) => i.id)))}
+              >
+                <CheckCheck /> Select all
+              </Button>
+            ) : null}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -1054,7 +1066,7 @@ export function MediaGallery({
                   size="sm"
                   data-testid="media-view-switch"
                   aria-label={`Group by: ${VIEWS[view]}`}
-                  className="order-last ml-auto min-w-0 shrink"
+                  className="ml-auto min-w-0 shrink"
                 >
                   <span className="truncate">{VIEWS[view]}</span>
                   <ChevronDown />
@@ -1076,16 +1088,6 @@ export function MediaGallery({
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>
-            {selecting && selectedIds.length === 0 ? (
-              <Button
-                variant="outline"
-                size="sm"
-                data-testid="header-select-all"
-                onClick={() => setSelected(new Set(all.map((i) => i.id)))}
-              >
-                <CheckCheck /> Select all
-              </Button>
-            ) : null}
           </div>
         ) : null}
       </div>
