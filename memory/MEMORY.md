@@ -55,10 +55,11 @@ Before adding an entry, check for an existing one that covers it and update that
 - [Dialog grid min-width](dialog-grid-min-width.md) — long names widen the DialogContent grid track; use grid-cols-[minmax(0,1fr)] plus min-w-0 on direct children, not on the container
 - [Folder link provenance](folder-link-provenance.md) — source_folder_id null means a hand link; hand upserts null it, backfill and poller keep the IS NOT NULL guard, chunk at 500, take the drive-poll lock
 - [Migration journal collisions](migration-journal-collisions.md) — parallel branches claim the same migration number; rebuild _journal.json in ascending when order, never rename an applied migration
-- [Factory DATABASE_URL is staging](factory-database-url-is-staging.md) — export local DATABASE_URL and TEST_DATABASE_URL in the same shell before any db, migrate, api test or e2e command
+- [Factory DATABASE_URL is staging](factory-database-url-is-staging.md) — resolved 2026-12-03: box env is localhost; staging only via STAGING_DATABASE_URL; keep the export line as belt and braces
 - [Legacy column fallback and deletes](legacy-column-fallback-delete.md) — deleting a source reference must clear the fallback column or the derived value returns
 - [Identical-behavior refactors](identical-behavior-refactors.md) — name the old edge cases in the brief, pin them with tests, use opt-in flags not a normalized default
 - [Escalate unexplained test failures](escalate-unexplained-test-failures.md) — Sonnet cannot explain a failing or flaky spec: hand it to an Opus agent, do not quarantine
 - [Submit button double fire](submit-button-double-fire.md) — one trigger path per form action, in-flight guard, assert created-resource count before destructuring
 - [Staging workflow invariants](staging-workflow-invariants.md) — never run merged-tree code, fail-closed prod guard, re-read migration state per attempt, no dangling pending statuses, compare live keys only when settled
 - [WebKit has no download event](webkit-no-download-event.md) — Playwright WebKit emits no download event for attachment clicks; skip those asserts on mobile
+- [Staged PR conflicts](staged-pr-conflicts.md) — staging skips a PR conflicting with another staged PR; edit shared files additively, `git merge-tree` against every open PR before pushing
