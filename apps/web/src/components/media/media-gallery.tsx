@@ -61,6 +61,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -91,6 +93,7 @@ import {
   useShareSheet,
   zipUrl,
 } from "./media-download";
+import { groupMedia, type GroupedBy } from "./media-groups";
 import { MediaTile, type Density } from "./media-tile";
 import { MediaViewer } from "./media-viewer";
 import { PICKER_HINT, PickerNotice, usePickerWait } from "./picker-wait";
@@ -127,6 +130,14 @@ const DENSITY_OPTIONS: SegmentedOption<Density>[] = [
   },
   { value: "names", label: "Names only", icon: <List />, iconOnly: true },
 ];
+
+const VIEWS = {
+  folders: "Folders",
+  type: "File type",
+  song: "Song",
+  date: "Date added",
+};
+type MediaView = "folders" | GroupedBy;
 
 const GRID: Record<Density, string> = {
   large:
@@ -254,7 +265,9 @@ function SectionHeader({
         />
         <h2 className="truncate text-base font-semibold">{section.name}</h2>
         <span className="text-sm text-muted-foreground tabular-nums">
-          {section.items.length}
+          {section.key === "uploading"
+            ? section.uploads.length
+            : section.items.length}
         </span>
         {placing ? (
           <span className="ml-auto rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground">
@@ -359,6 +372,8 @@ export function MediaGallery({
   const setlist = useSetlist(bandId, gigSetlist.data?.id);
   const songs = useSongPool(bandId, "title");
   const [density, setDensity] = useDensity();
+  const [view, setView] = useState<MediaView>("folders");
+  const byFolder = view === "folders";
 
   const move = useMoveMediaItems(bandId, gigId);
   const renameItem = useRenameMediaItem(bandId, gigId);
@@ -449,8 +464,22 @@ export function MediaGallery({
     () => new Set(galleryUploads.map((e) => e.key)),
     [galleryUploads],
   );
+  // Null in the Folders view.
+  const groups = useMemo(() => {
+    if (!data || view === "folders") return null;
+    const title = (id: string) => songs.data?.find((x) => x.id === id)?.title;
+    const flat = { folder: null, uploads: [] };
+    const found = groupMedia(orderedItems(data), view, title);
+    return found.map((g) => ({ ...g, ...flat }));
+  }, [data, view, songs.data]);
   const sections: Section[] = useMemo(() => {
     if (!data) return [];
+    // Grouped views have no folders; placed uploads get a section of their own.
+    if (groups) {
+      if (galleryUploads.length === 0) return groups;
+      const flat = { folder: null, items: [], uploads: galleryUploads };
+      return [{ key: "uploading", name: "Uploading", ...flat }, ...groups];
+    }
     const out: Section[] = [];
     const uploadsIn = (id: string | null) =>
       galleryUploads.filter((e) => e.folderId === id);
@@ -479,7 +508,7 @@ export function MediaGallery({
       });
     }
     return out;
-  }, [data, folders, galleryUploads, entries.length, selecting]);
+  }, [data, folders, galleryUploads, entries.length, selecting, groups]);
 
   // Finished uploads whose item has landed in the gallery are done with the queue.
   useEffect(() => {
@@ -488,7 +517,10 @@ export function MediaGallery({
     );
     if (landed.length > 0) store.dismiss(landed.map((e) => e.key));
   }, [entries, landedIds, store]);
-  const all = useMemo(() => (data ? orderedItems(data) : []), [data]);
+  const all = useMemo(() => {
+    if (view !== "folders") return sections.flatMap((s) => s.items);
+    return data ? orderedItems(data) : [];
+  }, [data, view, sections]);
   const byId = useMemo(() => new Map(all.map((i) => [i.id, i])), [all]);
   const selectedIds = all.filter((i) => selected.has(i.id)).map((i) => i.id);
   const selectedItems = selectedIds.flatMap((id) => byId.get(id) ?? []);
@@ -506,7 +538,7 @@ export function MediaGallery({
     : all.map((i) => i.id);
   const scopeSelected = trayScope ? traySelected : selectedIds.length;
   const allSelected = scopeIds.length > 0 && scopeSelected === scopeIds.length;
-  const placing = selecting && selectedCount > 0;
+  const placing = byFolder && selecting && selectedCount > 0;
   const trayOnly = trayKeys.length > 0 && selectedIds.length === 0;
   const galleryOnly = selectedIds.length > 0 && trayKeys.length === 0;
   const trayEntry = (key: string) => entries.find((e) => e.key === key);
@@ -917,6 +949,7 @@ export function MediaGallery({
                       onStartRename={() => setEditingId(item.id)}
                       onRename={(name) => commitRename(item, name)}
                       dragCount={selected.has(item.id) ? selectedIds.length : 1}
+                      noDrag={!byFolder}
                     />
                   ))}
                   {section.uploads.map((e) => (
@@ -1014,6 +1047,35 @@ export function MediaGallery({
               onValueChange={setDensity}
               options={DENSITY_OPTIONS}
             />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-testid="media-view-switch"
+                  aria-label={`Group by: ${VIEWS[view]}`}
+                  className="order-last ml-auto min-w-0 shrink"
+                >
+                  <span className="truncate">{VIEWS[view]}</span>
+                  <ChevronDown />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-40">
+                <DropdownMenuRadioGroup
+                  value={view}
+                  onValueChange={(v) => {
+                    setView(v as MediaView);
+                    root.current?.scrollTo({ top: 0 });
+                  }}
+                >
+                  {Object.entries(VIEWS).map(([value, label]) => (
+                    <DropdownMenuRadioItem key={value} value={value}>
+                      {label}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
             {selecting && selectedIds.length === 0 ? (
               <Button
                 variant="outline"
@@ -1046,6 +1108,12 @@ export function MediaGallery({
             >
               <X />
             </Button>
+          </p>
+        ) : null}
+        {ready && view === "date" ? (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Grouped by the day each file was added to Drive, not the day it was
+            shot.
           </p>
         ) : null}
         <DndContext
@@ -1099,7 +1167,7 @@ export function MediaGallery({
                   icon: <FolderPlus />,
                   onSelect: () => setFolderDialog({ kind: "new" }),
                 },
-              ]}
+              ].filter((a) => byFolder || a.key !== "new-folder")}
             />
           ) : null}
           <div
@@ -1111,7 +1179,7 @@ export function MediaGallery({
                 <Button
                   variant="secondary"
                   size="icon"
-                  aria-label="Jump to previous folder"
+                  aria-label={`Jump to previous ${byFolder ? "folder" : "group"}`}
                   data-testid="jump-up"
                   disabled={!canJump.up}
                   onClick={() => jump(-1)}
@@ -1122,7 +1190,7 @@ export function MediaGallery({
                 <Button
                   variant="secondary"
                   size="icon"
-                  aria-label="Jump to next folder"
+                  aria-label={`Jump to next ${byFolder ? "folder" : "group"}`}
                   data-testid="jump-down"
                   disabled={!canJump.down}
                   onClick={() => jump(1)}
@@ -1184,6 +1252,7 @@ export function MediaGallery({
           onRename={commitTrayRename}
           onRetry={(key) => store.retry(key)}
           onCancel={(key) => setConfirmCancel([key])}
+          noFolder={!byFolder}
           onPickFolder={() => {
             setSelecting(true);
             setSelected(new Set(trayEntries.map((e) => e.key)));
@@ -1220,7 +1289,7 @@ export function MediaGallery({
 
       <SelectionBar
         count={selecting ? selectedCount : 0}
-        actions={actions}
+        actions={actions.filter((a) => byFolder || a.key !== "move")}
         onClear={clearSelection}
         noun="selected"
         labels={false}
