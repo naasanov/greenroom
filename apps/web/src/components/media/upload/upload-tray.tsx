@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/app/confirm-dialogs";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { PICKER_HINT } from "../picker-wait";
 import type { UploadEntry } from "./upload-store";
 import { BatchBar, isActive } from "./upload-progress";
 import { UploadTile } from "./upload-tile";
@@ -16,6 +17,7 @@ export function UploadTray({
   selected,
   editingKey,
   songTitle,
+  allSelected,
   onSelectAll,
   onToggle,
   onStartRename,
@@ -23,6 +25,7 @@ export function UploadTray({
   onRetry,
   onCancel,
   onPickFolder,
+  noFolder,
   onPickSong,
   onCancelAll,
   onDismissDone,
@@ -35,6 +38,9 @@ export function UploadTray({
   selected: Set<string>;
   editingKey: string | null;
   songTitle: (id: string | null) => string | null;
+  /** True when every tray entry is selected; the button then reads Deselect all. */
+  allSelected: boolean;
+  /** Selects every tray entry, or clears the selection when allSelected. */
   onSelectAll: () => void;
   onToggle: (key: string) => void;
   onStartRename: (key: string) => void;
@@ -43,6 +49,8 @@ export function UploadTray({
   onCancel: (key: string) => void;
   /** Opens the folder / song picker for every tray entry. */
   onPickFolder: () => void;
+  /** Hides the folder button. */
+  noFolder?: boolean;
   onPickSong: () => void;
   onCancelAll: () => void;
   onDismissDone: () => void;
@@ -98,13 +106,14 @@ export function UploadTray({
               onClick={onSelectAll}
               className="rounded-full"
             >
-              <CheckCheck /> Select all
+              <CheckCheck /> {allSelected ? "Deselect all" : "Select all"}
             </Button>
             <Button
               variant="outline"
               size="sm"
               data-testid="upload-folder"
               onClick={onPickFolder}
+              hidden={noFolder}
               className="rounded-full"
             >
               <FolderInput /> Folder
@@ -154,6 +163,14 @@ export function UploadTray({
           ) : null}
         </div>
       </div>
+      {hasReadd ? (
+        <p
+          data-testid="upload-readd-hint"
+          className="px-3 text-xs text-muted-foreground"
+        >
+          {PICKER_HINT}
+        </p>
+      ) : null}
       {active.length > 0 ? (
         <p
           data-testid="upload-keep-open"

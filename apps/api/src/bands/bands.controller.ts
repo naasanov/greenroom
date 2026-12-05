@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Put,
+  Req,
 } from "@nestjs/common";
 import {
   createBandSchema,
@@ -37,6 +38,8 @@ import {
   type UpdateMemberRole,
   type User,
 } from "@greenroom/shared";
+import { agentBandId } from "../agent/agent.config.js";
+import type { AgentRequest } from "../agent/agent.types.js";
 import { CurrentUser, Public } from "../auth/decorators.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import {
@@ -60,8 +63,15 @@ export class BandsController {
   }
 
   @Get()
-  list(@CurrentUser() user: User): Promise<BandSummary[]> {
-    return this.bands.listForUser(user.id);
+  list(
+    @CurrentUser() user: User,
+    @Req() req: AgentRequest,
+  ): Promise<BandSummary[]> {
+    // An agent principal only ever sees the Agent test band.
+    return this.bands.listForUser(
+      user.id,
+      req.agent ? (agentBandId() ?? "") : undefined,
+    );
   }
 
   @BandMemberGuard()

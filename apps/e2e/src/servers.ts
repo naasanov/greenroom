@@ -24,6 +24,9 @@ async function prepareDatabase(): Promise<void> {
   }
 }
 
+/** Fixed agent token for the e2e API (also set on its env below); never used outside e2e. */
+export const E2E_AGENT_TOKEN = "e2e-only-staging-agent-token-0123456789abcdef";
+
 function start(
   args: string[],
   cwd: string,
@@ -76,6 +79,9 @@ export async function startWorkerServers(): Promise<() => Promise<void>> {
     INTEGRATIONS_MODE: "fake",
     CHORDS_BANDS: "*",
     NODE_ENV: "test",
+    // Staging flag on so the agent-access specs run; the agent token below is e2e only.
+    STAGING: "1",
+    STAGING_AGENT_TOKEN: E2E_AGENT_TOKEN,
     WEB_URL,
     WEB_ORIGIN: WEB_URL,
     API_PUBLIC_URL: API_URL,

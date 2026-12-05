@@ -2,7 +2,12 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import type { ExportResult, Gig, SongSort } from "@greenroom/shared";
+import {
+  youtubeVideoId,
+  type ExportResult,
+  type Gig,
+  type SongSort,
+} from "@greenroom/shared";
 import { api, getApiUrl } from "@/lib/api";
 
 export type ExportTarget =
@@ -67,72 +72,23 @@ export function exportDateLabel(
   return m && month ? `${month} ${Number(m[3])} ${m[1]}` : null;
 }
 
-/** YouTube caps a watch_videos queue at 50 ids. */
-export const YOUTUBE_QUEUE_MAX = 50;
+export type ExportProvider = "spotify" | "youtube";
 
-/** The video id in a YouTube watch, short, embed or youtu.be link. */
-export function youtubeVideoId(url: string | null | undefined): string | null {
-  if (!url) return null;
-  let u: URL;
-  try {
-    u = new URL(url.trim());
-  } catch {
-    return null;
-  }
-  const host = u.hostname.replace(/^(www|m|music)\./, "");
-  let id: string | null = null;
-  if (host === "youtu.be") id = u.pathname.split("/")[1] ?? null;
-  else if (host === "youtube.com") {
-    const [, kind, rest] = u.pathname.split("/");
-    id =
-      kind === "watch"
-        ? u.searchParams.get("v")
-        : kind === "shorts" || kind === "embed" || kind === "live"
-          ? (rest ?? null)
-          : null;
-  }
-  return id && /^[\w-]{5,32}$/.test(id) ? id : null;
+/** The song fields that decide whether a song can go to Spotify or YouTube. */
+export interface ExportLinkFields {
+  spotifyTrackId: string | null;
+  youtubeUrl: string | null;
+  youtubeMusicUrl: string | null;
 }
 
-export interface YoutubeQueue {
-  /** Link that opens the included songs as a temporary queue, null if none. */
-  url: string | null;
-  included: number;
-  /** Titles without a usable YouTube link. */
-  noLink: string[];
-  /** Titles dropped because the queue is full. */
-  overflow: string[];
-}
-
-/** Builds a no-login YouTube queue link from songs' YouTube or YouTube Music links. */
-export function buildYoutubeQueue(
-  songs: {
-    title: string;
-    youtubeUrl: string | null;
-    youtubeMusicUrl: string | null;
-  }[],
-): YoutubeQueue {
-  const ids: string[] = [];
-  const seen = new Set<string>();
-  const noLink: string[] = [];
-  const overflow: string[] = [];
-  for (const song of songs) {
-    const id =
-      youtubeVideoId(song.youtubeUrl) ?? youtubeVideoId(song.youtubeMusicUrl);
-    if (!id) noLink.push(song.title);
-    else if (seen.has(id)) continue;
-    else if (ids.length >= YOUTUBE_QUEUE_MAX) overflow.push(song.title);
-    else {
-      seen.add(id);
-      ids.push(id);
-    }
-  }
-  return {
-    url: ids.length
-      ? `https://www.youtube.com/watch_videos?video_ids=${ids.join(",")}`
-      : null,
-    included: ids.length,
-    noLink,
-    overflow,
-  };
+/** Whether the song has a link the provider's export can use. */
+export function hasExportLink(
+  provider: ExportProvider,
+  song: ExportLinkFields,
+): boolean {
+  return provider === "spotify"
+    ? !!song.spotifyTrackId
+    : !!(
+        youtubeVideoId(song.youtubeUrl) ?? youtubeVideoId(song.youtubeMusicUrl)
+      );
 }

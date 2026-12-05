@@ -178,7 +178,7 @@ export const uploadSessions = pgTable(
 );
 
 // Many-to-many link from any Drive file or folder id to a library song, per band.
-// name, mime_type and is_folder are snapshots refreshed when the link set is written.
+// name and mime_type are snapshots refreshed by the Drive poller and in-app rename; is_folder is set when the link is written.
 // source_folder_id is set on files attached by a linked folder (a manual link leaves it null).
 export const driveFileSongLinks = pgTable(
   "drive_file_song_links",

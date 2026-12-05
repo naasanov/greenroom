@@ -75,6 +75,12 @@ export class SessionService {
     return toUser(this.db, row.user);
   }
 
+  /** The user DTO for an id, or null when the user does not exist. */
+  async userById(id: string): Promise<User | null> {
+    const [row] = await this.db.select().from(users).where(eq(users.id, id));
+    return row ? toUser(this.db, row) : null;
+  }
+
   async destroy(token: string): Promise<void> {
     await this.db
       .delete(sessions)

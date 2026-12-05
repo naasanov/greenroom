@@ -1,4 +1,6 @@
 import {
+  ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Inject,
@@ -10,6 +12,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { bands, memberships, type Database } from "@greenroom/db";
 import {
   buildFeedbackBody,
+  buildStagingFeedbackComment,
   FEEDBACK_CATEGORIES,
   FEEDBACK_ERROR_CODES,
   type FeedbackInput,
@@ -22,6 +25,9 @@ import {
   GithubNotConfiguredError,
   type GithubAdapter,
 } from "../integrations/github/github.adapter.js";
+import { IN_STAGING_LABEL } from "../integrations/github/github-repo.mapping.js";
+import { readBuild } from "../staging/staging.build.js";
+import { isTicketFeedbackOwner } from "../staging/staging.ticket-owner.js";
 
 const WINDOW_MS = 60 * 60 * 1000;
 const MAX_PER_WINDOW = 5;
@@ -92,7 +98,59 @@ export class FeedbackService {
     return row?.name ?? null;
   }
 
+  private async submitTicket(
+    user: User,
+    input: FeedbackInput & { ticket: number },
+  ): Promise<FeedbackResult> {
+    if (!isTicketFeedbackOwner(user.id)) {
+      throw new ForbiddenException({
+        code: FEEDBACK_ERROR_CODES.ticketNotAllowed,
+        message: "Ticket feedback is not available",
+      });
+    }
+    if (!isRateExempt(user.email)) this.checkRate(user.id);
+    try {
+      const issue = await this.github.getIssue(input.ticket);
+      if (
+        !issue ||
+        issue.isPullRequest ||
+        !issue.labels.includes(IN_STAGING_LABEL)
+      ) {
+        throw new ConflictException({
+          code: FEEDBACK_ERROR_CODES.ticketNotStaged,
+          message: "That ticket is not in staging",
+        });
+      }
+      await this.github.createIssueComment(
+        input.ticket,
+        buildStagingFeedbackComment({
+          note: input.message,
+          pageUrl: input.pageUrl,
+          buildSha: input.buildSha ?? readBuild().sha,
+        }),
+      );
+    } catch (e) {
+      if (e instanceof HttpException) throw e;
+      this.rethrowGithub(e, "Ticket comment failed");
+    }
+    return { ok: true };
+  }
+
+  private rethrowGithub(e: unknown, fallback: string): never {
+    if (e instanceof GithubNotConfiguredError) {
+      throw new ServiceUnavailableException({
+        code: FEEDBACK_ERROR_CODES.notConfigured,
+        message: "Feedback is not configured",
+      });
+    }
+    this.log.error(e instanceof Error ? e.message : fallback);
+    throw new HttpException("Could not send feedback", HttpStatus.BAD_GATEWAY);
+  }
+
   async submit(user: User, input: FeedbackInput): Promise<FeedbackResult> {
+    if (input.ticket !== undefined) {
+      return this.submitTicket(user, { ...input, ticket: input.ticket });
+    }
     if (!isRateExempt(user.email)) this.checkRate(user.id);
     const band = await this.bandName(user.id, input.bandId);
     const category = FEEDBACK_CATEGORIES.find(
@@ -115,17 +173,7 @@ export class FeedbackService {
         labels: ["feedback"],
       });
     } catch (e) {
-      if (e instanceof GithubNotConfiguredError) {
-        throw new ServiceUnavailableException({
-          code: FEEDBACK_ERROR_CODES.notConfigured,
-          message: "Feedback is not configured",
-        });
-      }
-      this.log.error(e instanceof Error ? e.message : "Issue creation failed");
-      throw new HttpException(
-        "Could not send feedback",
-        HttpStatus.BAD_GATEWAY,
-      );
+      this.rethrowGithub(e, "Issue creation failed");
     }
     return { ok: true };
   }

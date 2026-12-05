@@ -12,12 +12,12 @@ import {
   cardDate,
   openAgenda,
 } from "./agenda-helpers.js";
-import { AVA, isoDay } from "./events-helpers.js";
+import { AVA, isoDay, seedBandFrozen } from "./events-helpers.js";
 
 let seed: BandSeedResult;
 
-test.beforeEach(async ({ testApi, loginAs }) => {
-  seed = await testApi.seed("band");
+test.beforeEach(async ({ page, db, loginAs }) => {
+  seed = await seedBandFrozen(page, db);
   await loginAs(AVA);
 });
 

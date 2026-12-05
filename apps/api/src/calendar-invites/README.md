@@ -18,6 +18,10 @@ Only upcoming events are considered: gig date today or later (in the gig zone); 
 
 Active members that are not roster-only, at `users.calendar_email` else `users.email`, deduplicated case-insensitively. Each recipient gets their own email with one `ATTENDEE` (`PARTSTAT=NEEDS-ACTION`, `RSVP=TRUE`; override and one-off occurrences use the member's current RSVP). Invites are opt-in via `users.calendar_invites_enabled` (default false): a member who has not enabled them is skipped entirely (no sends, no cancels). Enabling enqueues a `band` job, which sends only events whose content differs from what they last received, plus events they never got, within the catch-up cap.
 
+## Agent test band
+
+On staging, `process()` skips every job for the Agent test band (`isAgentTestBand`) and `send` refuses it too, so seeded gigs and practices email nobody and write no `calendar_invites` rows; the subscription feed still works.
+
 ## Catch-up cap
 
 The `band` job (member opts in, joins, or an address changes) builds plans for every upcoming gig and series, ranks the live ones by start (a series by its next upcoming occurrence) and lets new invites go out only for the first `CATCH_UP_LIMIT` (5). A new invite is one with no `calendar_invites` row for the recipient or a cancelled row. Updates and CANCELs to invites a recipient already holds are never capped. Events past the cap are not sent by the catch-up and stay available through the subscription feed; per-event `gig` and `series` jobs are uncapped, so later creates and edits arrive normally.

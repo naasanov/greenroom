@@ -8,6 +8,7 @@ import {
   Post,
   Query,
 } from "@nestjs/common";
+import { HttpAdapterHost } from "@nestjs/core";
 import { eq, sql } from "drizzle-orm";
 import type { User } from "@greenroom/shared";
 import {
@@ -19,6 +20,12 @@ import {
   type Database,
   type SeedResult,
 } from "@greenroom/db";
+import { AGENT_ROUTES, type AgentRoute } from "../agent/agent-routes.js";
+import {
+  listExpressRoutes,
+  type ListedRoute,
+} from "../agent/agent-introspect.js";
+import { setAgentTestOverride } from "../agent/agent.config.js";
 import { Public } from "../auth/decorators.js";
 import { AuthService } from "../auth/auth.service.js";
 import { SessionService } from "../auth/session.service.js";
@@ -44,6 +51,8 @@ import { StagingService } from "../staging/staging.service.js";
 @Public()
 @Controller("__test__")
 export class TestingController {
+  private queryLog: string[] = [];
+
   constructor(
     @Inject(DRIZZLE) private readonly db: Database,
     private readonly registry: FakeIntegrationsRegistry,
@@ -55,7 +64,22 @@ export class TestingController {
     private readonly inviteQueue: CalendarInviteQueue,
     private readonly inbound: CalendarInviteInboundService,
     private readonly staging: StagingService,
-  ) {}
+    private readonly adapterHost: HttpAdapterHost,
+  ) {
+    // The postgres.js debug hook sees every statement this process sends.
+    this.db.$client.options.debug = (_conn: number, query: string) => {
+      this.queryLog.push(query);
+      if (this.queryLog.length > 5000) this.queryLog.shift();
+    };
+  }
+
+  /** SQL statements this API process issued since the last clear; `clear=1` empties the log after reading. */
+  @Get("db/queries")
+  queries(@Query("clear") clear?: string): string[] {
+    const log = [...this.queryLog];
+    if (clear === "1") this.queryLog = [];
+    return log;
+  }
 
   @Post("reset")
   @HttpCode(200)
@@ -215,6 +239,32 @@ export class TestingController {
     return { user, cookie: { name: sessionCookieName(), value } };
   }
 
+  /** Points the staging agent at a band and user for this process; null clears the override. */
+  @Post("agent/config")
+  @HttpCode(200)
+  setAgentConfig(@Body() body: { bandId?: unknown; userId?: unknown } | null): {
+    ok: true;
+  } {
+    if (!body || (body.bandId === null && body.userId === null)) {
+      setAgentTestOverride(null);
+      return { ok: true };
+    }
+    if (typeof body.bandId !== "string" || typeof body.userId !== "string") {
+      throw new BadRequestException("bandId and userId are required");
+    }
+    setAgentTestOverride({ bandId: body.bandId, userId: body.userId });
+    return { ok: true };
+  }
+
+  /** Every route on the live Express router next to the agent allowlist. */
+  @Get("agent/routes")
+  agentRoutes(): { routes: ListedRoute[]; allowed: readonly AgentRoute[] } {
+    const app = this.adapterHost.httpAdapter.getInstance() as Parameters<
+      typeof listExpressRoutes
+    >[0];
+    return { routes: listExpressRoutes(app), allowed: AGENT_ROUTES };
+  }
+
   /** Makes every issued Spotify refresh token fail with invalid-grant. */
   @Post("spotify/revoke-refresh-tokens")
   @HttpCode(200)
@@ -232,6 +282,43 @@ export class TestingController {
     trackIds: string[];
   }[] {
     return this.registry.spotify.createdPlaylists();
+  }
+
+  /** Makes every issued Google refresh token fail with invalid-grant. */
+  @Post("google/revoke-refresh-tokens")
+  @HttpCode(200)
+  revokeGoogleRefreshTokens(): { ok: true } {
+    this.registry.googleOAuth.revokeAllRefreshTokens();
+    return { ok: true };
+  }
+
+  /** Playlists the YouTube fake created through export, in creation order. */
+  @Get("youtube/created-playlists")
+  youtubeCreatedPlaylists(): {
+    id: string;
+    name: string;
+    isPublic: boolean;
+    videoIds: string[];
+  }[] {
+    return this.registry.youtube.createdPlaylists();
+  }
+
+  /** Makes YouTube playlist writes fail as if the daily quota ran out. */
+  @Post("youtube/quota-exceeded")
+  @HttpCode(200)
+  setYoutubeQuotaExceeded(@Body() body: { on?: boolean }): { ok: true } {
+    this.registry.youtube.setQuotaExceeded(body.on !== false);
+    return { ok: true };
+  }
+
+  /** Makes YouTube refuse the given video ids when they are added to a playlist. */
+  @Post("youtube/unavailable-videos")
+  @HttpCode(200)
+  setYoutubeUnavailableVideos(@Body() body: { ids?: string[] }): {
+    ok: true;
+  } {
+    this.registry.youtube.setUnavailableVideos(body.ids ?? []);
+    return { ok: true };
   }
 
   /** Seeds the MusicLink fake: links (platform to URL) for a source URL. */

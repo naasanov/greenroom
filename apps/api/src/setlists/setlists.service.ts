@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { and, desc, inArray, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import {
   gigSetlists,
   gigs,
@@ -18,6 +18,7 @@ import {
   type AddSongToSetlist,
   type CopySetlist,
   type ExportResult,
+  type YoutubeExportResult,
   type GigHistoryEntry,
   type GigHistoryQuery,
   type GigSetlist,
@@ -26,6 +27,7 @@ import {
 } from "@greenroom/shared";
 import { DRIZZLE } from "../db/db.constants.js";
 import { ExportService } from "../songs/export.service.js";
+import { YoutubeExportService } from "../songs/youtube-export.service.js";
 import { SongsService } from "../songs/songs.service.js";
 import {
   appendSongs,
@@ -45,6 +47,7 @@ export class SetlistsService {
     @Inject(DRIZZLE) private readonly db: Database,
     private readonly songsService: SongsService,
     private readonly exporter: ExportService,
+    private readonly youtubeExporter: YoutubeExportService,
   ) {}
 
   /** Exports the setlist's songs, in setlist order, to a new Spotify playlist. */
@@ -55,21 +58,33 @@ export class SetlistsService {
     name: string,
   ): Promise<ExportResult> {
     const detail = await this.get(bandId, setlistId);
-    const ids = detail.items.map((i) => i.songId);
-    const rows = ids.length
-      ? await this.db
-          .select({ id: songs.id, spotifyTrackId: songs.spotifyTrackId })
-          .from(songs)
-          .where(inArray(songs.id, ids))
-      : [];
-    const track = new Map(rows.map((r) => [r.id, r.spotifyTrackId]));
     return this.exporter.exportSongs(
       userId,
       name,
       detail.items.map((i) => ({
         id: i.songId,
         title: i.title,
-        spotifyTrackId: track.get(i.songId) ?? null,
+        spotifyTrackId: i.spotifyTrackId,
+      })),
+    );
+  }
+
+  /** Saves the setlist's songs, in setlist order, as a playlist in the user's YouTube account. */
+  async exportToYoutube(
+    userId: string,
+    bandId: string,
+    setlistId: string,
+    name: string,
+  ): Promise<YoutubeExportResult> {
+    const detail = await this.get(bandId, setlistId);
+    return this.youtubeExporter.exportSongs(
+      userId,
+      name,
+      detail.items.map((i) => ({
+        id: i.songId,
+        title: i.title,
+        youtubeUrl: i.youtubeUrl,
+        youtubeMusicUrl: i.youtubeMusicUrl,
       })),
     );
   }

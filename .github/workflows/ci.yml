@@ -31,7 +31,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - name: Migration journal and staging script unit tests
-        run: node --test scripts/check-migration-journal.test.mjs scripts/staging/*.test.mjs
+        run: node --test scripts/check-migration-journal.test.mjs scripts/check-migration-snapshots.test.mjs scripts/staging/*.test.mjs
       - name: Check migration journal against base branch
         if: github.event_name == 'pull_request'
         env:
@@ -40,6 +40,9 @@ jobs:
           git fetch --no-tags --depth=1 origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
           node scripts/check-migration-journal.mjs --base "origin/${BASE_REF}"
       - run: pnpm install --frozen-lockfile
+      - name: Check migration snapshots match the schema
+        timeout-minutes: 5
+        run: node scripts/check-migration-snapshots.mjs
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm build

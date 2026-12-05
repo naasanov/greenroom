@@ -121,11 +121,22 @@ test("an anonymous visitor uploads to the gig's Unsorted", async ({
   await expect(pub.getByRole("link")).toHaveCount(0);
   await pub.getByTestId("uploader-name").fill("Sam from the crowd");
   const input = pub.getByTestId("public-upload-input");
+  const drop = pub.getByTestId("public-upload-drop");
+  const notice = pub.getByTestId("picker-notice");
+  await expect(drop).toContainText("Large batches can take a minute");
+  pub.on("filechooser", () => {});
+  await drop.click();
+  await expect(notice).toBeVisible();
+  await input.dispatchEvent("cancel");
+  await expect(notice).toHaveCount(0);
+  await drop.click();
+  await expect(notice).toBeVisible();
   await input.setInputFiles({
     name: "first.png",
     mimeType: "image/png",
     buffer: PNG,
   });
+  await expect(notice).toHaveCount(0);
   await expect(pub.getByTestId("upload-row").first()).toHaveAttribute(
     "data-status",
     "done",

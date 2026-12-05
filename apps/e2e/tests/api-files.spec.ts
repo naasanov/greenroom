@@ -8,12 +8,13 @@ import {
   songs,
 } from "@greenroom/db";
 import type { APIRequestContext } from "@playwright/test";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { expect, test } from "../src/fixtures.js";
 import {
   BAND,
   DRIVE,
   FakeDrive,
+  anon,
   clientFor,
   linkDrive,
   setupDrive,
@@ -469,6 +470,8 @@ test("song links: set, list, unavailable after trash, cascade on song delete", a
   expect(
     renamed.find((f: { driveFileId: string }) => f.driveFileId === doc.id).name,
   ).toBe("tab v2.pdf");
+  // The poller stores the new name before the file goes away.
+  await fake.poll();
 
   await ben.post(trashUrl, { data: { ids: [doc.id] } });
   const afterTrash = await (
@@ -949,4 +952,274 @@ test("ancestry cache: warm listings skip Drive lookups and our mutations invalid
   ).json();
   expect((await listing(ava, a.id)).items.map((i) => i.name)).toEqual(["N"]);
   expect((await listing(ava, made.id)).breadcrumbs.at(-1)?.name).toBe("N");
+});
+
+interface SongFileRow {
+  name: string;
+  driveFileId: string;
+  available: boolean;
+  parentId: string | null;
+  mimeType: string | null;
+}
+
+const songFilesUrl = (song: string) => `/bands/${BAND}/songs/${song}/files`;
+
+test("song files read marks availability from live Drive state, with and without folder listings", async ({
+  testApi,
+}) => {
+  await testApi.seed("band");
+  const ava = await clientFor(testApi, USERS.ava.email);
+  const fake = await FakeDrive.create();
+  const root = (await setupDrive(ava)).folderId as string;
+  const skyline = SONGS.skyline.id;
+  const add = (name: string, parentId: string) =>
+    fake.external({
+      action: "add",
+      name,
+      parentId,
+      mimeType: "application/pdf",
+    });
+  const folderOf = (name: string, parentId?: string) =>
+    fake.external({ action: "folder", name, parentId: parentId ?? root });
+  const link = (id: string) =>
+    ava.put(itemUrl(id) + "/songs", { data: { songIds: [skyline] } });
+
+  const charts = await folderOf("Charts");
+  const other = await folderOf("Other");
+  const dead = await folderOf("Dead");
+  const ren = await add("ren.pdf", charts.id);
+  const trashed = await add("trash.pdf", charts.id);
+  const out = await add("out.pdf", charts.id);
+  const moved = await add("moved.pdf", charts.id);
+  const gone = await add("gone.pdf", charts.id);
+  await add("keep.pdf", charts.id);
+  await add("dead1.pdf", dead.id);
+  const manual = await add("manual.pdf", other.id);
+  const manualGone = await add("manual-gone.pdf", other.id);
+  for (const f of [charts, dead, manual, manualGone]) await link(f.id);
+
+  const elsewhere = await fake.external({
+    action: "folder",
+    name: "Elsewhere",
+  });
+  await fake.external({ action: "rename", fileId: ren.id, name: "ren v2.pdf" });
+  await fake.external({ action: "trash", fileId: trashed.id });
+  await fake.external({
+    action: "move",
+    fileId: out.id,
+    parentId: elsewhere.id,
+  });
+  await fake.external({ action: "move", fileId: moved.id, parentId: other.id });
+  await fake.external({ action: "delete", fileId: gone.id });
+  await fake.external({ action: "delete", fileId: manualGone.id });
+  await fake.external({ action: "trash", fileId: dead.id });
+
+  const res = await ava.get(songFilesUrl(skyline));
+  expect(res.status()).toBe(200);
+  const rows = (await res.json()) as SongFileRow[];
+  const byName = (n: string) => rows.find((r) => r.name === n);
+  const view = (n: string) => {
+    const r = byName(n);
+    return r && { available: r.available, parentId: r.parentId };
+  };
+  expect(rows).toHaveLength(11);
+  expect(Object.keys(rows[0]!).sort()).toEqual(
+    [
+      "available",
+      "driveFileId",
+      "gig",
+      "id",
+      "isFolder",
+      "mimeType",
+      "modifiedTime",
+      "name",
+      "parentId",
+      "sizeBytes",
+      "sourceFolderId",
+      "thumbnailAvailable",
+    ].sort(),
+  );
+  // Renamed in Drive: the live name is returned.
+  expect(view("ren v2.pdf")).toEqual({ available: true, parentId: charts.id });
+  expect(view("keep.pdf")).toEqual({ available: true, parentId: charts.id });
+  // Trashed, deleted, moved out of the root, or under a trashed folder: unavailable, stored name kept.
+  expect(view("trash.pdf")).toEqual({ available: false, parentId: null });
+  expect(view("gone.pdf")).toEqual({ available: false, parentId: null });
+  expect(view("out.pdf")).toEqual({ available: false, parentId: null });
+  expect(view("manual-gone.pdf")).toEqual({ available: false, parentId: null });
+  expect(view("dead1.pdf")).toEqual({ available: false, parentId: null });
+  expect(view("Dead")).toEqual({ available: false, parentId: null });
+  // Moved to another folder inside the root: still available under its new parent.
+  expect(view("moved.pdf")).toEqual({ available: true, parentId: other.id });
+  expect(view("manual.pdf")).toEqual({ available: true, parentId: other.id });
+  expect(byName("Charts")).toMatchObject({ isFolder: true, mimeType: null });
+  expect(byName("keep.pdf")).toMatchObject({ mimeType: "application/pdf" });
+});
+
+test("song files read issues no UPDATEs and a constant number of queries and Drive calls", async ({
+  testApi,
+  db,
+}) => {
+  await testApi.seed("band");
+  const ava = await clientFor(testApi, USERS.ava.email);
+  const fake = await FakeDrive.create();
+  const sqlLog = await anon();
+  const root = (await setupDrive(ava)).folderId as string;
+  const skyline = SONGS.skyline.id;
+  const charts = await fake.external({
+    action: "folder",
+    name: "Charts",
+    parentId: root,
+  });
+  const add = (i: number) =>
+    fake.external({
+      action: "add",
+      name: `chart ${i}.pdf`,
+      parentId: charts.id,
+      mimeType: "application/pdf",
+    });
+  const files: Awaited<ReturnType<typeof add>>[] = [];
+  for (let i = 0; i < 3; i++) files.push(await add(i));
+  await ava.put(`${itemUrl(charts.id)}/songs`, {
+    data: { songIds: [skyline] },
+  });
+
+  // Each measured read starts from a cold ancestry cache (an external edit clears it).
+  const measure = async (renameTo: string) => {
+    await fake.external({
+      action: "rename",
+      fileId: files[0]!.id,
+      name: renameTo,
+    });
+    // The minutely poller cron shares the API's DB; retry any read that overlapped a pass.
+    for (let attempt = 0; ; attempt++) {
+      await fake.calls(true);
+      await sqlLog.get("/__test__/db/queries", { params: { clear: "1" } });
+      const res = await ava.get(songFilesUrl(skyline));
+      expect(res.status()).toBe(200);
+      const statements = (await (
+        await sqlLog.get("/__test__/db/queries")
+      ).json()) as string[];
+      if (
+        statements.some((q) => /drive_sync_cursors|advisory/i.test(q)) &&
+        attempt < 5
+      )
+        continue;
+      return {
+        links: ((await res.json()) as unknown[]).length,
+        queries: statements.length,
+        updates: statements.filter((q) =>
+          /^\s*update\s+"drive_file_song_links"/i.test(q),
+        ).length,
+        driveCalls: (await fake.calls()).length,
+      };
+    }
+  };
+  const versions = async () =>
+    (
+      await db.execute(
+        sql`select id, name, xmin::text as xmin from drive_file_song_links order by id`,
+      )
+    ).map((r) => `${r.id}:${r.name}:${r.xmin}`);
+
+  const small = await measure("chart 0 v2.pdf");
+  for (let i = 3; i < 50; i++) files.push(await add(i));
+  await fake.poll();
+  const before = await versions();
+  expect(before).toHaveLength(51);
+  const large = await measure("chart 0 v3.pdf");
+
+  expect(small.links).toBe(4);
+  expect(large.links).toBe(51);
+  expect(small.updates).toBe(0);
+  expect(large.updates).toBe(0);
+  expect(large.queries).toBe(small.queries);
+  expect(large.driveCalls).toBe(small.driveCalls);
+  // The read leaves every link row untouched, even though Drive renamed a file.
+  expect(await versions()).toEqual(before);
+  const res = await (await ava.get(songFilesUrl(skyline))).json();
+  expect(res.map((r: SongFileRow) => r.name)).toContain("chart 0 v3.pdf");
+});
+
+test("the poller converges link names and mime types, trashed files included", async ({
+  testApi,
+  db,
+}) => {
+  await testApi.seed("band");
+  const ava = await clientFor(testApi, USERS.ava.email);
+  const fake = await FakeDrive.create();
+  const root = (await setupDrive(ava)).folderId as string;
+  const skyline = SONGS.skyline.id;
+  const folder = await fake.external({
+    action: "folder",
+    name: "Stems",
+    parentId: root,
+  });
+  const file = await fake.external({
+    action: "add",
+    name: "mix.pdf",
+    parentId: root,
+    mimeType: "application/pdf",
+  });
+  const trashed = await fake.external({
+    action: "add",
+    name: "old.pdf",
+    parentId: root,
+    mimeType: "application/pdf",
+  });
+  for (const f of [file, folder, trashed])
+    await ava.put(`${itemUrl(f.id)}/songs`, { data: { songIds: [skyline] } });
+  await fake.poll();
+  const row = async (id: string) =>
+    (
+      await db
+        .select()
+        .from(driveFileSongLinks)
+        .where(
+          and(
+            eq(driveFileSongLinks.songId, skyline),
+            eq(driveFileSongLinks.driveFileId, id),
+          ),
+        )
+    )[0]!;
+
+  // Stale snapshots (name and mime) catch up on the next Drive change for the file.
+  await db
+    .update(driveFileSongLinks)
+    .set({ mimeType: "text/plain" })
+    .where(eq(driveFileSongLinks.driveFileId, file.id));
+  await fake.external({
+    action: "rename",
+    fileId: file.id,
+    name: "mix v2.pdf",
+  });
+  await fake.external({
+    action: "rename",
+    fileId: folder.id,
+    name: "Stems v2",
+  });
+  await fake.external({
+    action: "rename",
+    fileId: trashed.id,
+    name: "old v2.pdf",
+  });
+  await fake.external({ action: "trash", fileId: trashed.id });
+  await fake.poll();
+  expect(await row(file.id)).toMatchObject({
+    name: "mix v2.pdf",
+    mimeType: "application/pdf",
+  });
+  expect(await row(folder.id)).toMatchObject({
+    name: "Stems v2",
+    mimeType: null,
+  });
+  // A file renamed then trashed in one poll window keeps the name it had when trashed.
+  expect(await row(trashed.id)).toMatchObject({ name: "old v2.pdf" });
+  const listed = (await (
+    await ava.get(songFilesUrl(skyline))
+  ).json()) as SongFileRow[];
+  expect(listed.find((r) => r.driveFileId === trashed.id)).toMatchObject({
+    name: "old v2.pdf",
+    available: false,
+  });
 });

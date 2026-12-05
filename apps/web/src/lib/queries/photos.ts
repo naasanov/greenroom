@@ -7,7 +7,7 @@ import {
   memberPhotoSchema,
   bandPhotoSchema,
 } from "@greenroom/shared";
-import { ApiError, api, getApiUrl } from "@/lib/api";
+import { ApiError, api, getApiUrl, readApiError } from "@/lib/api";
 import { keys } from "@/lib/queries";
 
 export const NOT_LINKED_NOTE =
@@ -49,16 +49,7 @@ async function upload<T>(
     credentials: "include",
     body: form,
   });
-  if (!res.ok) {
-    let code: string | undefined;
-    try {
-      const data = (await res.json()) as { code?: unknown };
-      if (typeof data.code === "string") code = data.code;
-    } catch {
-      // Non-JSON error body.
-    }
-    throw new ApiError(res.status, res.statusText || "Upload failed", code);
-  }
+  if (!res.ok) throw await readApiError(res, "Upload failed");
   return parse(await res.json());
 }
 
