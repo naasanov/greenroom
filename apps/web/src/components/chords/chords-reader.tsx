@@ -205,6 +205,7 @@ export function ChordsReader({
     <header
       className={cn(
         "shrink-0 border-b px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2",
+        !page && onClose && "sticky top-0 z-10",
         bar,
       )}
     >
