@@ -62,3 +62,4 @@ Before adding an entry, check for an existing one that covers it and update that
 - [Submit button double fire](submit-button-double-fire.md) — one trigger path per form action, in-flight guard, assert created-resource count before destructuring
 - [Staging workflow invariants](staging-workflow-invariants.md) — never run merged-tree code, fail-closed prod guard, re-read migration state per attempt, no dangling pending statuses, compare live keys only when settled
 - [WebKit has no download event](webkit-no-download-event.md) — Playwright WebKit emits no download event for attachment clicks; skip those asserts on mobile
+- [Soft-deleted song references](soft-deleted-song-refs.md) — songId can point at a deleted song; treat unresolved ids as unlinked once the list has loaded
