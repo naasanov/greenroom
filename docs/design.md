@@ -293,6 +293,12 @@ A web app for a small local band that plays a handful of gigs. The goal is to re
 - Delete lives in edit mode, with a warning if the song is used in setlists ("this is in 3 setlists").
 - **Media of this song (decided 2026-10-27):** videos and photos linked to the song from gig media (see "Link media to a song" under Media gallery & upload flow).
 
+## Practice audio player markers (decided 2026-11-29)
+- Markers on a recording are public (the whole band sees them) by default. The member who added a marker can flip it to "Only visible to me"; a private marker does not exist for anyone else.
+- Only a marker's creator can change its visibility. Any member can still rename, move or delete a public marker, whoever made it.
+- Keyboard while the player is open: Left/Right skip 5 s, Shift+Left/Right skip 1 s, Ctrl/Cmd+Left/Right jump between markers (CD-player style: early in a marker's section, Left goes to the marker before it).
+- Speed, transpose and the loop range persist per recording, per browser.
+
 ## Playlists & Spotify auth
 - Import playlist: paste a playlist link. Songs already in the library are skipped (no duplicates).
 - Export: whole library or a setlist can be exported as a Spotify playlist.
