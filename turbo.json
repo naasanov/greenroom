@@ -1,9 +1,11 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "cacheMaxSize": "2GB",
+  "cacheMaxAge": "7d",
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**", "!.next/dev/**", "!.next/diagnostics/**"]
     },
     "dev": {
       "dependsOn": ["^build"],
