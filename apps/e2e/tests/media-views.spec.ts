@@ -24,6 +24,11 @@ async function show(page: Page, view: string) {
   await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
+// An exiting drawer is still mounted and hands focus back when it unmounts,
+// so the next press waits for it to leave.
+const drawerGone = (page: Page, name: string) =>
+  expect(page.getByRole("dialog", { name })).toHaveCount(0);
+
 const names = (page: Page, testId: string, attr: string) =>
   page
     .getByTestId(testId)
@@ -33,10 +38,11 @@ test("grouped views flatten folders and keep item actions", async ({
   page,
 }) => {
   const sections = () => names(page, "media-section", "data-section");
-  expect(await sections()).toEqual(["Unsorted", "Stage"]);
+  await expect.poll(sections).toEqual(["Unsorted", "Stage"]);
 
   await show(page, "File type");
-  expect(await sections()).toEqual(["Video", "Images"]);
+  await expect.poll(sections).toEqual(["Video", "Images"]);
+  await expect(page.getByTestId("media-tile")).toHaveCount(3);
   const onScreen = await names(page, "media-tile", "data-name");
   expect([...onScreen].sort()).toEqual(["clip.mp4", "s1.png", "u1.png"]);
   await g.tile(page, onScreen[0]!).getByTestId("media-open").click();
@@ -45,6 +51,7 @@ test("grouped views flatten folders and keep item actions", async ({
     if (i < 2) await page.keyboard.press("ArrowRight");
   }
   await page.getByRole("button", { name: "Close viewer" }).click();
+  await expect(page.getByTestId("media-viewer")).toHaveCount(0);
 
   await show(page, "Song");
   await page.getByTestId("select-fab").click();
@@ -59,11 +66,15 @@ test("grouped views flatten folders and keep item actions", async ({
   await g.barButton(page, "Link to song").click();
   const rows = page.getByTestId("song-pick-row");
   await rows.filter({ hasText: SONGS.lowTide.title }).click();
+  await drawerGone(page, "Link to song");
   await expect.poll(sections).toEqual([SONGS.lowTide.title, "No linked song"]);
 
   await show(page, "Date added");
   await expect(page.getByText("not the day it was shot")).toBeVisible();
-  expect((await sections())[0]).toMatch(/^Added /);
+  await expect(page.getByTestId("media-section").first()).toHaveAttribute(
+    "data-section",
+    /^Added /,
+  );
   await page.getByRole("button", { name: "Add media" }).click();
   await expect(page.getByTestId("fab-action-upload")).toBeVisible();
   await expect(page.getByTestId("fab-action-new-folder")).toHaveCount(0);
@@ -91,6 +102,7 @@ test("uploads in progress stay visible in grouped views", async ({
   await show(page, "Folders");
   await page.getByTestId("upload-folder").click();
   await page.getByRole("button", { name: "Move to Stage" }).click();
+  await drawerGone(page, "Move to folder");
   await show(page, "Song");
   await expect(
     g.section(page, "Uploading").getByTestId("upload-tile"),
