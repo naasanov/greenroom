@@ -324,7 +324,6 @@ export function ChordsReader({
         ) : (
           <Pause className="size-5" />
         )}
-        {auto.state === "leadin" && <span className="text-xs">3s</span>}
       </Btn>
       <select
         aria-label="Auto-scroll speed"
