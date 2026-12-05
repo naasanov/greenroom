@@ -28,6 +28,11 @@ import {
   ticketBuildSha,
   type TicketRequest,
 } from "./feedback-ticket";
+import {
+  deliverFeedback,
+  isRestartFailure,
+  submissionFor,
+} from "./feedback-send";
 
 // Deep-link segments map to the nav tab they live under.
 const DEEP_LINK_TABS: Record<string, string> = {
@@ -44,6 +49,9 @@ function areaForPath(pathname: string): string {
 }
 
 function errorText(e: unknown): string {
+  if (isRestartFailure(e)) {
+    return "We could not reach the server, it may still be restarting. Your note is kept here. Sending it again unchanged will not post it twice.";
+  }
   if (isApiError(e, 429)) {
     return "You have sent a lot of feedback recently. Please try again later.";
   }
@@ -92,6 +100,7 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState(draft);
   const [sending, setSending] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentOnTicket, setSentOnTicket] = useState(false);
@@ -172,7 +181,15 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
         : {}),
     };
     try {
-      await api("/feedback", { method: "POST", body });
+      await deliverFeedback(
+        submissionFor(onTicket, text),
+        (submissionId, retry) =>
+          api("/feedback", {
+            method: "POST",
+            body: { ...body, submissionId, retry },
+          }),
+        { onRetry: () => setRetrying(true) },
+      );
       draft = "";
       setMessage("");
       setCategory("");
@@ -182,6 +199,7 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
       setError(errorText(e));
     } finally {
       setSending(false);
+      setRetrying(false);
     }
   }
 
@@ -311,6 +329,15 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
                       )}
                     >
                       {message.length} / {FEEDBACK_MESSAGE_MAX}
+                    </p>
+                  ) : null}
+                  {retrying ? (
+                    <p
+                      role="status"
+                      data-testid="feedback-retrying"
+                      className="text-sm text-muted-foreground"
+                    >
+                      Cannot reach the server, it may be restarting. Retrying...
                     </p>
                   ) : null}
                   {error ? (

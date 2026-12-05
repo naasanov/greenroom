@@ -23,6 +23,7 @@ describe("feedback body size", () => {
       area: longest(FEEDBACK_DETAIL_MAX.area),
       pageUrl: longest(FEEDBACK_DETAIL_MAX.pageUrl),
       userAgent: longest(FEEDBACK_DETAIL_MAX.userAgent),
+      submissionId: "6f1c2c9e-3b0a-4f53-9d0f-1a2b3c4d5e6f",
     });
     assert.ok(body.length < GITHUB_ISSUE_BODY_MAX, `length ${body.length}`);
   });
@@ -88,5 +89,55 @@ describe("ticket feedback", () => {
     const { service } = setup();
     process.env.STAGING = "0";
     await assert.rejects(send(service, owner, 5), (e) => status(e) === 403);
+  });
+
+  const submissionId = "6f1c2c9e-3b0a-4f53-9d0f-1a2b3c4d5e6f";
+  const attempt = (retry: boolean, ticket?: number) =>
+    feedbackSchema.parse({ message: "hi", ticket, submissionId, retry });
+
+  it("posts one comment for concurrent and repeated attempts", async () => {
+    const { github, service } = setup();
+    await Promise.all([
+      service.submit(owner as never, attempt(false, 5)),
+      service.submit(owner as never, attempt(true, 5)),
+    ]);
+    await service.submit(owner as never, attempt(true, 5));
+    assert.equal(github.recordedComments().length, 1);
+  });
+
+  it("finds a posted comment on retry after a restart", async () => {
+    const { github, service } = setup();
+    await service.submit(owner as never, attempt(false, 5));
+    // The ticket leaving staging does not fail a note that was posted.
+    github.seedIssue({ number: 5, labels: [] });
+    const restarted = new FeedbackService(null as never, github);
+    assert.deepEqual(await restarted.submit(owner as never, attempt(true, 5)), {
+      ok: true,
+    });
+    assert.equal(github.recordedComments().length, 1);
+  });
+
+  it("posts on retry when nothing was posted, and after a failure", async () => {
+    const { github, service } = setup();
+    const post = github.createIssueComment.bind(github);
+    github.createIssueComment = async () => {
+      throw new Error("down");
+    };
+    await assert.rejects(
+      service.submit(owner as never, attempt(false, 5)),
+      (e) => status(e) === 502,
+    );
+    github.createIssueComment = post;
+    await service.submit(owner as never, attempt(true, 5));
+    assert.equal(github.recordedComments().length, 1);
+  });
+
+  it("opens one issue across a restart", async () => {
+    const { github } = setup();
+    const db = null as never;
+    const user = { ...owner, id: "u-general" };
+    await new FeedbackService(db, github).submit(user as never, attempt(false));
+    await new FeedbackService(db, github).submit(user as never, attempt(true));
+    assert.equal(github.createdIssues().length, 1);
   });
 });

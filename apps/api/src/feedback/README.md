@@ -10,6 +10,12 @@
 - Env: `GITHUB_FEEDBACK_TOKEN` (fine-grained PAT, Issues write), `GITHUB_FEEDBACK_REPO` (default `naasanov/greenroom`).
 - Fake mode records issues in memory; specs read them from `GET /__test__/github/issues`.
 
+## Retries
+
+- The widget sends `submissionId` (a UUID kept for the same note and ticket until delivered) and `retry`. It retries network errors and 502/503 answers without a JSON body for about a minute, and keeps the note if they all fail.
+- The api shares one result per user and `submissionId` in memory. The id is also written as a hidden `<!-- greenroom-feedback-id:... -->` line in the issue or comment; with `retry`, the api looks for it on GitHub first and returns `201` without posting if found. This covers a response lost to a restart.
+- Remaining gap: a restart that kills the api mid-write, with GitHub not yet listing the result at the next attempt, can still post twice.
+
 ## Ticket feedback (staging)
 
 - `feedbackSchema` also takes optional `ticket` (issue number) and `buildSha` (7 to 40 hex chars). Without `ticket` nothing above changes.

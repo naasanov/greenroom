@@ -13,6 +13,7 @@ The staging workflow (`.github/workflows/staging.yml`, driver `scripts/staging/d
 - Orphan migrations belong only to PRs that left the staged set; skipped, excluded or dropped PRs are still staged.
 - Every head marked `pending` ends the run with success, failure or error (terminal failure, abort, finalizer). A live main keeps its success on a failed re-run.
 - The changelog's live set changes at push time (new heads have no status), so anything comparing live keys must wait for `deploying` to be false.
+- The changelog lists every staged PR whatever its status (the owner gives feedback during deploys). Never filter the list by status; anything meaning "live" filters `groups` on `status === "live"`.
 
 **Why:** the 2026-11-29 epic (#202, PR #211) review found each of these broken once before merge.
 

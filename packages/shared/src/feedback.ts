@@ -48,7 +48,12 @@ export interface FeedbackBodyParts {
   area?: string;
   pageUrl?: string;
   userAgent?: string;
+  submissionId?: string;
 }
+
+/** Hidden line that identifies one submission, so a retry can find it. */
+export const feedbackIdMarker = (submissionId: string) =>
+  `<!-- greenroom-feedback-id:${submissionId} -->`;
 
 /** GitHub issue body: the message followed by the details block. */
 export function buildFeedbackBody(p: FeedbackBodyParts): string {
@@ -62,6 +67,7 @@ export function buildFeedbackBody(p: FeedbackBodyParts): string {
     ...(p.area ? [`Area: ${p.area}`] : []),
     `Page: ${p.pageUrl ?? "unknown"}`,
     `User agent: ${p.userAgent ?? "unknown"}`,
+    ...(p.submissionId ? [feedbackIdMarker(p.submissionId)] : []),
   ].join("\n");
 }
 
@@ -115,6 +121,10 @@ export const feedbackSchema = z.object({
   ticket: z.number().int().positive().optional(),
   /** Build SHA the page was served from; recorded in the ticket comment. */
   buildSha: z.string().regex(BUILD_SHA_RE).optional(),
+  /** Same value on every attempt to send one note; the api posts it once. */
+  submissionId: z.string().uuid().optional(),
+  /** An earlier attempt with this submissionId may already have been posted. */
+  retry: z.boolean().optional(),
 });
 export type FeedbackInput = z.infer<typeof feedbackSchema>;
 export type FeedbackRequest = z.input<typeof feedbackSchema>;
@@ -148,9 +158,15 @@ export interface StagingFeedbackCommentParts {
   note: string;
   pageUrl?: string;
   buildSha?: string | null;
+  submissionId?: string;
 }
 
-function assembleComment(note: string, page: string, build: string): string {
+function assembleComment(
+  note: string,
+  page: string,
+  build: string,
+  submissionId?: string,
+): string {
   const quoted = escapeNote(note.replace(/\r\n?/g, "\n"))
     .split("\n")
     .map((l) => (l ? `> ${l}` : ">"));
@@ -162,6 +178,7 @@ function assembleComment(note: string, page: string, build: string): string {
     `- Build: \`${build}\``,
     "",
     ...quoted,
+    ...(submissionId ? ["", feedbackIdMarker(submissionId)] : []),
   ].join("\n");
 }
 
@@ -176,24 +193,19 @@ export function buildStagingFeedbackComment(
   const page = commentPage(p.pageUrl);
   const build =
     p.buildSha && BUILD_SHA_RE.test(p.buildSha) ? p.buildSha : "unknown";
-  const full = assembleComment(p.note, page, build);
+  const assemble = (note: string) =>
+    assembleComment(note, page, build, p.submissionId);
+  const full = assemble(p.note);
   if (full.length <= GITHUB_ISSUE_BODY_MAX) return full;
   let lo = 0;
   let hi = p.note.length;
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
     const fits =
-      assembleComment(
-        `${p.note.slice(0, mid)}\n${COMMENT_TRUNCATED}`,
-        page,
-        build,
-      ).length <= GITHUB_ISSUE_BODY_MAX;
+      assemble(`${p.note.slice(0, mid)}\n${COMMENT_TRUNCATED}`).length <=
+      GITHUB_ISSUE_BODY_MAX;
     if (fits) lo = mid;
     else hi = mid - 1;
   }
-  return assembleComment(
-    `${p.note.slice(0, lo)}\n${COMMENT_TRUNCATED}`,
-    page,
-    build,
-  );
+  return assemble(`${p.note.slice(0, lo)}\n${COMMENT_TRUNCATED}`);
 }
