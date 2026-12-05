@@ -141,6 +141,7 @@ export function SongChordsSection({
             sheet={sheet}
             variant="embedded"
             onClose={close}
+            onFullscreen={() => router.push(`/songs/${song.id}/chords`)}
           />
         ) : sheetQuery.isError ? (
           <div

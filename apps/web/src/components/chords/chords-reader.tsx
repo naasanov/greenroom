@@ -1,17 +1,6 @@
 "use client";
 
-import {
-  AlignLeft,
-  ArrowLeft,
-  Minus,
-  Moon,
-  Pause,
-  Play,
-  Plus,
-  Sun,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
+import { ArrowLeft, Maximize2, Pause, Play, Settings2 } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -38,11 +27,23 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useWakeLock } from "@/components/media/upload/use-wake-lock";
 import { useSetBandTranspose } from "@/lib/queries/chords";
 import { ChordSheetView } from "./chord-sheet-view";
 import { useAutoScroll } from "./use-auto-scroll";
-import { foldSemitones, useReaderPrefs } from "./use-reader-prefs";
+import { ReaderDrawer, ReaderStepper } from "./reader-drawer";
+import {
+  FONT_MAX,
+  FONT_MIN,
+  foldSemitones,
+  useReaderPrefs,
+} from "./use-reader-prefs";
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const MAX_CAPO = 11;
@@ -56,6 +57,8 @@ export interface ChordsReaderProps {
   sheet: SongChordSheet;
   variant: "page" | "embedded";
   onClose?: () => void;
+  /** Shows a fullscreen button in the header when set. */
+  onFullscreen?: () => void;
 }
 
 function nearestScroller(el: HTMLElement | null): HTMLElement | null {
@@ -119,8 +122,9 @@ export function ChordsReader({
   sheet,
   variant,
   onClose,
+  onFullscreen,
 }: ChordsReaderProps) {
-  const prefs = useReaderPrefs(songId);
+  const prefs = useReaderPrefs(songId, sheet.capo ?? 0);
   const { theme, fontSize, lyricsOnly } = prefs;
   const setBandKey = useSetBandTranspose(bandId, songId);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -205,6 +209,7 @@ export function ChordsReader({
     <header
       className={cn(
         "shrink-0 border-b px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2",
+        !page && onClose && "sticky top-0 z-10",
         bar,
       )}
     >
@@ -233,6 +238,16 @@ export function ChordsReader({
               .join(" · ")}
           </p>
         </div>
+        {onFullscreen && (
+          <Btn
+            theme={theme}
+            aria-label="Open full screen"
+            data-testid="chords-fullscreen"
+            onClick={onFullscreen}
+          >
+            <Maximize2 className="size-5" />
+          </Btn>
+        )}
       </div>
       {sections.length > 0 && (
         <nav
@@ -284,133 +299,237 @@ export function ChordsReader({
     </div>
   );
 
-  const controls = (
-    <div
-      className={cn(
-        "flex shrink-0 items-center gap-1.5 overflow-x-auto border-t px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]",
-        !page && "sticky bottom-0 z-10",
-        bar,
-      )}
-      role="toolbar"
-      aria-label="Reader controls"
+  const [panel, setPanel] = useState<"speed" | "key" | "capo" | "zoom" | null>(
+    null,
+  );
+  const toggle = (p: "speed" | "key" | "capo" | "zoom") =>
+    setPanel((cur) => (cur === p ? null : p));
+  const closePanel = () => setPanel(null);
+
+  const defaultCapo = sheet.capo ?? 0;
+  const speedIdx = SPEEDS.indexOf(speedMultiplier);
+  const curSpeedIdx = speedIdx >= 0 ? speedIdx : SPEEDS.indexOf(1);
+  const zoomText = `${Math.round((fontSize / 20) * 100)}%`;
+  const resetBtn = cn(
+    "min-h-11 w-full rounded-lg text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-sky-400",
+    dark
+      ? "bg-white/10 hover:bg-white/20"
+      : "bg-zinc-900/10 hover:bg-zinc-900/20",
+  );
+
+  const trigger = (
+    p: "speed" | "key" | "capo" | "zoom",
+    label: string,
+    testId: string,
+    value: ReactNode,
+  ) => (
+    <Btn
+      theme={theme}
+      aria-expanded={panel === p}
+      data-testid={testId}
+      active={panel === p}
+      onClick={() => toggle(p)}
     >
-      <Btn
+      <span>{label}</span>
+      <span className="tabular-nums">{value}</span>
+    </Btn>
+  );
+
+  const drawer =
+    panel === "speed" ? (
+      <ReaderDrawer
+        title="Auto-scroll speed"
         theme={theme}
-        aria-label={
-          auto.state === "idle" ? "Start auto-scroll" : "Pause auto-scroll"
-        }
-        data-testid="chords-autoscroll"
-        data-state={auto.state}
-        active={auto.state !== "idle"}
-        onClick={auto.toggle}
+        testId="chords-panel-speed"
+        onClose={closePanel}
       >
-        {auto.state === "idle" ? (
-          <Play className="size-5" />
-        ) : (
-          <Pause className="size-5" />
+        <ReaderStepper
+          theme={theme}
+          readout={`${speedMultiplier}x`}
+          decLabel="Slower"
+          incLabel="Faster"
+          decTestId="chords-speed-down"
+          incTestId="chords-speed-up"
+          readoutTestId="chords-speed-readout"
+          decDisabled={curSpeedIdx <= 0}
+          incDisabled={curSpeedIdx >= SPEEDS.length - 1}
+          onDec={() => prefs.setSpeed(SPEEDS[curSpeedIdx - 1])}
+          onInc={() => prefs.setSpeed(SPEEDS[curSpeedIdx + 1])}
+          resetLabel="Reset speed"
+          resetTestId="chords-speed-reset"
+          onReset={() => prefs.setSpeed(1)}
+          resetDisabled={speedMultiplier === 1}
+        />
+      </ReaderDrawer>
+    ) : panel === "key" ? (
+      <ReaderDrawer
+        title="Key"
+        theme={theme}
+        testId="chords-panel-key"
+        onClose={closePanel}
+      >
+        <ReaderStepper
+          theme={theme}
+          readout={soundingKey ?? fmt(prefs.transpose)}
+          sub={
+            prefs.transpose !== 0
+              ? `${fmt(prefs.transpose)} from band key`
+              : "Band key"
+          }
+          decLabel="Transpose down"
+          incLabel="Transpose up"
+          decTestId="chords-transpose-down"
+          incTestId="chords-transpose-up"
+          readoutTestId="chords-key-readout"
+          onDec={() => prefs.setTranspose(prefs.transpose - 1)}
+          onInc={() => prefs.setTranspose(prefs.transpose + 1)}
+          resetLabel="Reset to band key"
+          resetTestId="chords-transpose-reset"
+          onReset={prefs.resetTranspose}
+          resetDisabled={prefs.transpose === 0}
+        />
+        {prefs.transpose !== 0 && (
+          <button
+            type="button"
+            data-testid="chords-set-band-key"
+            className={resetBtn}
+            onClick={() => setConfirmOpen(true)}
+          >
+            Set as band key
+          </button>
         )}
-        {auto.state === "leadin" && <span className="text-xs">3s</span>}
-      </Btn>
-      <select
-        aria-label="Auto-scroll speed"
-        data-testid="chords-speed"
-        value={speedMultiplier}
-        onChange={(e) => prefs.setSpeed(Number(e.target.value))}
+      </ReaderDrawer>
+    ) : panel === "capo" ? (
+      <ReaderDrawer
+        title="Capo"
+        theme={theme}
+        testId="chords-panel-capo"
+        onClose={closePanel}
+      >
+        <ReaderStepper
+          theme={theme}
+          readout={prefs.capo === 0 ? "None" : `Capo ${prefs.capo}`}
+          sub={sheet.capo ? `Original: capo ${sheet.capo}` : undefined}
+          decLabel="Capo down"
+          incLabel="Capo up"
+          decTestId="chords-capo-down"
+          incTestId="chords-capo-up"
+          readoutTestId="chords-capo-readout"
+          decDisabled={prefs.capo <= 0}
+          incDisabled={prefs.capo >= MAX_CAPO}
+          onDec={() => prefs.setCapo(prefs.capo - 1)}
+          onInc={() => prefs.setCapo(prefs.capo + 1)}
+          resetLabel="Reset capo"
+          resetTestId="chords-capo-reset"
+          onReset={() => prefs.setCapo(defaultCapo)}
+          resetDisabled={prefs.capo === defaultCapo}
+        />
+      </ReaderDrawer>
+    ) : panel === "zoom" ? (
+      <ReaderDrawer
+        title="Text size"
+        theme={theme}
+        testId="chords-panel-zoom"
+        onClose={closePanel}
+      >
+        <ReaderStepper
+          theme={theme}
+          readout={zoomText}
+          decLabel="Smaller text"
+          incLabel="Larger text"
+          decTestId="chords-zoom-out"
+          incTestId="chords-zoom-in"
+          readoutTestId="chords-zoom-readout"
+          decDisabled={fontSize <= FONT_MIN}
+          incDisabled={fontSize >= FONT_MAX}
+          onDec={() => prefs.setFontSize(fontSize - 2)}
+          onInc={() => prefs.setFontSize(fontSize + 2)}
+          resetLabel="Reset text size"
+          resetTestId="chords-zoom-reset"
+          onReset={() => prefs.setFontSize(20)}
+          resetDisabled={fontSize === 20}
+        />
+      </ReaderDrawer>
+    ) : null;
+
+  const controls = (
+    <div className={cn("relative shrink-0", !page && "sticky bottom-0 z-10")}>
+      {drawer}
+      <div
         className={cn(
-          "h-11 shrink-0 rounded-lg px-2 text-sm",
-          dark ? "bg-zinc-800 text-white" : "bg-zinc-200 text-zinc-900",
+          "relative z-10 flex items-center gap-1.5 overflow-x-auto border-t px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]",
+          bar,
         )}
+        role="toolbar"
+        aria-label="Reader controls"
       >
-        {SPEEDS.map((s) => (
-          <option key={s} value={s}>
-            {s}x
-          </option>
-        ))}
-      </select>
-      <Sep theme={theme} />
-      <Btn
-        theme={theme}
-        aria-label="Transpose down"
-        data-testid="chords-transpose-down"
-        onClick={() => prefs.setTranspose(prefs.transpose - 1)}
-      >
-        <Minus className="size-4" />
-      </Btn>
-      <Btn
-        theme={theme}
-        aria-label="Reset to band key"
-        data-testid="chords-transpose-reset"
-        onClick={prefs.resetTranspose}
-      >
-        {soundingKey ?? "Key"}
-        <span className={cn("text-xs", muted)}>
-          {prefs.transpose !== 0 ? fmt(prefs.transpose) : ""}
-        </span>
-      </Btn>
-      <Btn
-        theme={theme}
-        aria-label="Transpose up"
-        data-testid="chords-transpose-up"
-        onClick={() => prefs.setTranspose(prefs.transpose + 1)}
-      >
-        <Plus className="size-4" />
-      </Btn>
-      <Btn
-        theme={theme}
-        aria-label={`Capo ${prefs.capo}, tap to change`}
-        data-testid="chords-capo"
-        active={prefs.capo > 0}
-        onClick={() =>
-          prefs.setCapo(prefs.capo >= MAX_CAPO ? 0 : prefs.capo + 1)
-        }
-      >
-        Capo {prefs.capo}
-      </Btn>
-      {prefs.transpose !== 0 && (
         <Btn
           theme={theme}
-          aria-label="Set as band key"
-          data-testid="chords-set-band-key"
-          onClick={() => setConfirmOpen(true)}
+          aria-label={
+            auto.state === "idle" ? "Start auto-scroll" : "Pause auto-scroll"
+          }
+          data-testid="chords-autoscroll"
+          data-state={auto.state}
+          active={auto.state !== "idle"}
+          onClick={auto.toggle}
         >
-          Set as band key
+          {auto.state === "idle" ? (
+            <Play className="size-5" />
+          ) : (
+            <Pause className="size-5" />
+          )}
         </Btn>
-      )}
-      <Sep theme={theme} />
-      <Btn
-        theme={theme}
-        aria-label="Smaller text"
-        data-testid="chords-zoom-out"
-        onClick={() => prefs.setFontSize(fontSize - 2)}
-      >
-        <ZoomOut className="size-5" />
-      </Btn>
-      <Btn
-        theme={theme}
-        aria-label="Larger text"
-        data-testid="chords-zoom-in"
-        onClick={() => prefs.setFontSize(fontSize + 2)}
-      >
-        <ZoomIn className="size-5" />
-      </Btn>
-      <Btn
-        theme={theme}
-        aria-label="Lyrics only"
-        aria-pressed={lyricsOnly}
-        data-testid="chords-lyrics-only"
-        active={lyricsOnly}
-        onClick={() => prefs.setLyricsOnly(!lyricsOnly)}
-      >
-        <AlignLeft className="size-5" />
-      </Btn>
-      <Btn
-        theme={theme}
-        aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
-        data-testid="chords-theme"
-        onClick={() => prefs.setTheme(dark ? "light" : "dark")}
-      >
-        {dark ? <Sun className="size-5" /> : <Moon className="size-5" />}
-      </Btn>
+        <Sep theme={theme} />
+        {trigger(
+          "speed",
+          "Speed",
+          "chords-speed-button",
+          `${speedMultiplier}x`,
+        )}
+        {trigger(
+          "key",
+          "Key",
+          "chords-key-button",
+          <>
+            {soundingKey ?? fmt(prefs.transpose)}
+            {prefs.transpose !== 0 && (
+              <span className={"ml-1 text-xs"}>{fmt(prefs.transpose)}</span>
+            )}
+          </>,
+        )}
+        {trigger("capo", "Capo", "chords-capo-button", prefs.capo)}
+        {trigger("zoom", "Zoom", "chords-zoom-button", zoomText)}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Btn
+              theme={theme}
+              aria-label="Reader settings"
+              data-testid="chords-settings"
+              className="ml-auto"
+            >
+              <Settings2 className="size-5" />
+            </Btn>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" side="top" className="w-52">
+            <DropdownMenuCheckboxItem
+              checked={lyricsOnly}
+              onCheckedChange={(v) => prefs.setLyricsOnly(v === true)}
+              data-testid="chords-lyrics-only"
+            >
+              Lyrics only
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem
+              checked={dark}
+              onCheckedChange={(v) =>
+                prefs.setTheme(v === true ? "dark" : "light")
+              }
+              data-testid="chords-theme"
+            >
+              Dark mode
+            </DropdownMenuCheckboxItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </div>
   );
 
