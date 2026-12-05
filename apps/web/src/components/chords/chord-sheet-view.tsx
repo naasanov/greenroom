@@ -79,7 +79,10 @@ function ChordedLine({
     [lyrics, chords, marks],
   );
   return (
-    <div className="break-inside-avoid leading-tight" data-testid="chords-line">
+    <div
+      className="mb-[0.25em] break-inside-avoid leading-tight"
+      data-testid="chords-line"
+    >
       {/* Chords render as ::before pills so copying a line copies only its lyrics. */}
       {groups.map((group, gi) => (
         <span key={gi} className="inline-block whitespace-nowrap align-top">
@@ -89,13 +92,13 @@ function ChordedLine({
               data-chord={p.chord ?? ""}
               className={cn(
                 "inline-block align-top whitespace-pre",
-                "before:table before:mb-[0.15em] before:h-[1.45em] before:rounded-[0.3em] before:border before:border-transparent before:leading-[1.3] before:font-bold before:whitespace-pre before:content-[attr(data-chord)]",
+                "before:table before:mb-[0.15em] before:h-[1.45em] before:rounded-[0.3em] before:leading-[1.3] before:font-bold before:whitespace-pre before:content-[attr(data-chord)]",
                 p.chord && !p.mark && "before:mr-[0.4em] before:px-[0.3em]",
                 p.chord &&
                   !p.mark &&
                   (theme === "dark"
-                    ? "before:border-white/20 before:bg-white/10 before:text-[oklch(0.72_0.13_160)]"
-                    : "before:border-zinc-300 before:bg-zinc-100 before:text-blue-700"),
+                    ? "before:bg-white/10 before:text-[oklch(0.72_0.13_160)]"
+                    : "before:bg-zinc-100 before:text-blue-700"),
                 p.mark &&
                   cn(
                     "before:mr-[0.4em] before:font-normal",
@@ -130,7 +133,7 @@ function ChordOnlyLine({
   return (
     <div
       className={cn(
-        "flex break-inside-avoid flex-wrap gap-x-[0.6em] gap-y-[0.3em] font-bold leading-snug",
+        "flex break-inside-avoid flex-wrap gap-x-[0.6em] gap-y-[0.4em] mb-[0.4em] font-bold leading-snug",
       )}
     >
       {sorted.map((p, i) =>
@@ -148,10 +151,10 @@ function ChordOnlyLine({
           <span
             key={i}
             className={cn(
-              "rounded-[0.3em] border px-[0.3em] leading-[1.3]",
+              "rounded-[0.3em] px-[0.3em] leading-[1.3]",
               theme === "dark"
-                ? "border-white/20 bg-white/10 text-[oklch(0.72_0.13_160)]"
-                : "border-zinc-300 bg-zinc-100 text-blue-700",
+                ? "bg-white/10 text-[oklch(0.72_0.13_160)]"
+                : "bg-zinc-100 text-blue-700",
             )}
           >
             {formatChord(p.chord)}
