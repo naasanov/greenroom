@@ -1,4 +1,5 @@
 export * from "./health.js";
+export * from "./staging-wire.js";
 export * from "./auth.js";
 export * from "./instruments.js";
 export * from "./bands.js";

@@ -6,7 +6,7 @@ import {
   type RawPr,
   type RawRepoData,
 } from "../integrations/github/github-repo.mapping.js";
-import { parseStagedPrs } from "./staging.build.js";
+import { parseStagedPrs } from "@greenroom/shared";
 import { TtlCache } from "./staging.cache.js";
 
 const commit = (sha: string, authoredAt: string, parentCount = 1) => ({
