@@ -9,6 +9,7 @@ import {
 } from "./github-repo.mapping.js";
 import type { GithubRepoReader } from "./github-repo.reader.js";
 import type { StagingChangelog } from "@greenroom/shared";
+import { httpFailure, httpRequest } from "../http.js";
 
 const DEFAULT_REPO = "naasanov/greenroom";
 const TIMEOUT_MS = 10_000;
@@ -118,21 +119,26 @@ export class RealGithubRepoReader implements GithubRepoReader {
   }
 
   private async request(url: string, init?: RequestInit): Promise<Response> {
-    const res = await fetch(url, {
-      ...init,
-      headers: {
-        Authorization: `Bearer ${this.token}`,
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "greenroom-staging",
-        ...(init?.headers ?? {}),
+    const res = await httpRequest(
+      url,
+      {
+        ...init,
+        headers: {
+          Authorization: `Bearer ${this.token}`,
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+          "User-Agent": "greenroom-staging",
+          ...(init?.headers ?? {}),
+        },
       },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+      { timeoutMs: TIMEOUT_MS },
+    );
     if (!res.ok) {
-      const detail = await res.text().catch(() => "");
-      throw new Error(
-        `GitHub request failed with ${res.status} repo=${this.repo}: ${detail.slice(0, 300)}`,
+      throw await httpFailure(
+        res,
+        300,
+        (detail) =>
+          `GitHub request failed with ${res.status} repo=${this.repo}: ${detail}`,
       );
     }
     return res;
