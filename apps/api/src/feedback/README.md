@@ -10,6 +10,10 @@
 - Env: `GITHUB_FEEDBACK_TOKEN` (fine-grained PAT, Issues write), `GITHUB_FEEDBACK_REPO` (default `naasanov/greenroom`).
 - Fake mode records issues in memory; specs read them from `GET /__test__/github/issues`.
 
+## Widget
+
+- With a ticket attached, the widget shows it in place of the Area field and sends no `area`. Removing the ticket brings Area back.
+
 ## Retries
 
 - The widget sends `submissionId` (a UUID kept for the same note and ticket until delivered) and `retry`. It retries network errors and 502/503 answers without a JSON body for about a minute, and keeps the note if they all fail.
