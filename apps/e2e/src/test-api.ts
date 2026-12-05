@@ -55,6 +55,11 @@ export interface LoginResult {
   cookie: { name: string; value: string };
 }
 
+export interface AgentRoutes {
+  routes: { method: string; path: string }[];
+  allowed: { method: string; path: string; scope: "band" | "shell" }[];
+}
+
 /** Typed client for the API's /__test__ control endpoints. */
 export class TestApi {
   constructor(private readonly request: APIRequestContext) {}
@@ -167,6 +172,20 @@ export class TestApi {
     }[]
   > {
     return this.call("get", "github/issues");
+  }
+
+  /** Points the staging agent at a band and user; `null` clears the override. */
+  async setAgentConfig(
+    config: { bandId: string; userId: string } | null,
+  ): Promise<void> {
+    await this.call("post", "agent/config", {
+      data: config ?? { bandId: null, userId: null },
+    });
+  }
+
+  /** Every route on the live router plus the agent allowlist. */
+  async agentRoutes(): Promise<AgentRoutes> {
+    return this.call("get", "agent/routes");
   }
 
   /** Makes the Spotify fake reject every issued refresh token. */

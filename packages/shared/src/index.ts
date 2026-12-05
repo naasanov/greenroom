@@ -16,3 +16,4 @@ export * from "./gig-path.js";
 export * from "./chords.js";
 export * from "./load-in.js";
 export * from "./staging.js";
+export * from "./staging-link.js";
