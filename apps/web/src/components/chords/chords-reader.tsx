@@ -3,6 +3,7 @@
 import {
   AlignLeft,
   ArrowLeft,
+  Maximize2,
   Minus,
   Moon,
   Pause,
@@ -56,6 +57,8 @@ export interface ChordsReaderProps {
   sheet: SongChordSheet;
   variant: "page" | "embedded";
   onClose?: () => void;
+  /** Shows a fullscreen button in the header when set. */
+  onFullscreen?: () => void;
 }
 
 function nearestScroller(el: HTMLElement | null): HTMLElement | null {
@@ -119,6 +122,7 @@ export function ChordsReader({
   sheet,
   variant,
   onClose,
+  onFullscreen,
 }: ChordsReaderProps) {
   const prefs = useReaderPrefs(songId, sheet.capo ?? 0);
   const { theme, fontSize, lyricsOnly } = prefs;
@@ -234,6 +238,16 @@ export function ChordsReader({
               .join(" · ")}
           </p>
         </div>
+        {onFullscreen && (
+          <Btn
+            theme={theme}
+            aria-label="Open full screen"
+            data-testid="chords-fullscreen"
+            onClick={onFullscreen}
+          >
+            <Maximize2 className="size-5" />
+          </Btn>
+        )}
       </div>
       {sections.length > 0 && (
         <nav
