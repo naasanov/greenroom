@@ -5,6 +5,7 @@ import {
   formatChord,
   transposeSheet,
   type PlacedChord,
+  type PlacedMark,
   type SheetLine,
 } from "@greenroom/shared";
 import { cn } from "cn";
@@ -14,29 +15,40 @@ export type ChordsTheme = "dark" | "light";
 interface Piece {
   text: string;
   chord: string | null;
+  mark?: boolean;
 }
 
 /** Splits a lyric line into words, attaching each chord to the word it starts in. */
-function toGroups(lyrics: string, chords: PlacedChord[]): Piece[][] {
-  const sorted = [...chords].sort((a, b) => a.pos - b.pos);
+function toGroups(
+  lyrics: string,
+  chords: PlacedChord[],
+  marks: PlacedMark[] = [],
+): Piece[][] {
+  const sorted = [
+    ...chords.map((c) => ({
+      pos: c.pos,
+      label: formatChord(c.chord),
+      mark: false,
+    })),
+    ...marks.map((m) => ({ pos: m.pos, label: m.text, mark: true })),
+  ].sort((a, b) => a.pos - b.pos);
   const pieces: Piece[] = [];
-  const push = (text: string, chord: string | null) => {
-    if (text || chord) pieces.push({ text, chord });
+  const push = (text: string, chord: string | null, mark = false) => {
+    if (text || chord) pieces.push({ text, chord, mark });
   };
-  const words = (slice: string, firstChord: string | null) => {
+  const words = (slice: string, firstChord: string | null, mark = false) => {
     const parts = slice.match(/\s*\S+\s*|\s+/g) ?? [];
-    if (parts.length === 0) return push("", firstChord);
-    parts.forEach((p, i) => push(p, i === 0 ? firstChord : null));
+    if (parts.length === 0) return push("", firstChord, mark);
+    parts.forEach((p, i) =>
+      push(p, i === 0 ? firstChord : null, i === 0 && mark),
+    );
   };
   if (sorted.length === 0 || sorted[0].pos > 0) {
     words(lyrics.slice(0, sorted[0]?.pos ?? lyrics.length), null);
   }
   sorted.forEach((c, i) => {
     const end = sorted[i + 1]?.pos ?? lyrics.length;
-    words(
-      lyrics.slice(Math.min(c.pos, lyrics.length), end),
-      formatChord(c.chord),
-    );
+    words(lyrics.slice(Math.min(c.pos, lyrics.length), end), c.label, c.mark);
   });
   const groups: Piece[][] = [];
   let current: Piece[] = [];
@@ -54,13 +66,18 @@ function toGroups(lyrics: string, chords: PlacedChord[]): Piece[][] {
 function ChordedLine({
   lyrics,
   chords,
+  marks,
   theme,
 }: {
   lyrics: string;
   chords: PlacedChord[];
+  marks?: PlacedMark[];
   theme: ChordsTheme;
 }) {
-  const groups = useMemo(() => toGroups(lyrics, chords), [lyrics, chords]);
+  const groups = useMemo(
+    () => toGroups(lyrics, chords, marks),
+    [lyrics, chords, marks],
+  );
   return (
     <div className="break-inside-avoid leading-tight" data-testid="chords-line">
       {/* Chords render as ::before pills so copying a line copies only its lyrics. */}
@@ -73,11 +90,19 @@ function ChordedLine({
               className={cn(
                 "inline-block align-top whitespace-pre",
                 "before:table before:mb-[0.15em] before:h-[1.45em] before:rounded-[0.3em] before:border before:border-transparent before:leading-[1.3] before:font-bold before:whitespace-pre before:content-[attr(data-chord)]",
-                p.chord && "before:mr-[0.4em] before:px-[0.3em]",
+                p.chord && !p.mark && "before:mr-[0.4em] before:px-[0.3em]",
                 p.chord &&
+                  !p.mark &&
                   (theme === "dark"
                     ? "before:border-white/20 before:bg-white/10 before:text-[oklch(0.72_0.13_160)]"
                     : "before:border-zinc-300 before:bg-zinc-100 before:text-blue-700"),
+                p.mark &&
+                  cn(
+                    "before:mr-[0.4em] before:font-normal",
+                    theme === "dark"
+                      ? "before:text-white/70"
+                      : "before:text-zinc-600",
+                  ),
               )}
             >
               {p.text || " "}
@@ -91,31 +116,48 @@ function ChordedLine({
 
 function ChordOnlyLine({
   chords,
+  marks,
   theme,
 }: {
   chords: PlacedChord[];
+  marks?: PlacedMark[];
   theme: ChordsTheme;
 }) {
-  const sorted = [...chords].sort((a, b) => a.pos - b.pos);
+  const sorted = [
+    ...chords.map((c) => ({ pos: c.pos, chord: c.chord, mark: null })),
+    ...(marks ?? []).map((m) => ({ pos: m.pos, chord: null, mark: m.text })),
+  ].sort((a, b) => a.pos - b.pos);
   return (
     <div
       className={cn(
         "flex break-inside-avoid flex-wrap gap-x-[0.6em] gap-y-[0.3em] font-bold leading-snug",
       )}
     >
-      {sorted.map((p, i) => (
-        <span
-          key={i}
-          className={cn(
-            "rounded-[0.3em] border px-[0.3em] leading-[1.3]",
-            theme === "dark"
-              ? "border-white/20 bg-white/10 text-[oklch(0.72_0.13_160)]"
-              : "border-zinc-300 bg-zinc-100 text-blue-700",
-          )}
-        >
-          {formatChord(p.chord)}
-        </span>
-      ))}
+      {sorted.map((p, i) =>
+        p.chord === null ? (
+          <span
+            key={i}
+            className={cn(
+              "font-normal leading-[1.3]",
+              theme === "dark" ? "text-white/70" : "text-zinc-600",
+            )}
+          >
+            {p.mark}
+          </span>
+        ) : (
+          <span
+            key={i}
+            className={cn(
+              "rounded-[0.3em] border px-[0.3em] leading-[1.3]",
+              theme === "dark"
+                ? "border-white/20 bg-white/10 text-[oklch(0.72_0.13_160)]"
+                : "border-zinc-300 bg-zinc-100 text-blue-700",
+            )}
+          >
+            {formatChord(p.chord)}
+          </span>
+        ),
+      )}
     </div>
   );
 }
@@ -199,11 +241,16 @@ export const ChordSheetView = memo(function ChordSheetView({
         return (
           <Fragment key={i}>
             {line.lyrics.trim() === "" ? (
-              <ChordOnlyLine chords={line.chords} theme={theme} />
+              <ChordOnlyLine
+                chords={line.chords}
+                marks={line.marks}
+                theme={theme}
+              />
             ) : (
               <ChordedLine
                 lyrics={line.lyrics}
                 chords={line.chords}
+                marks={line.marks}
                 theme={theme}
               />
             )}
