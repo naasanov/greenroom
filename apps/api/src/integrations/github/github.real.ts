@@ -8,6 +8,7 @@ import {
 
 const DEFAULT_REPO = "naasanov/greenroom";
 const TIMEOUT_MS = 10_000;
+const COMMENT_PAGES = 10;
 
 /** Opens issues through the GitHub REST API with a fine-grained token. */
 export class RealGithubAdapter implements GithubAdapter {
@@ -112,5 +113,45 @@ export class RealGithubAdapter implements GithubAdapter {
     }
     const data = (await res.json()) as { id: number; html_url: string };
     return { id: data.id, url: data.html_url };
+  }
+
+  /** The JSON list at `path`, or an empty list when it does not exist. */
+  private async list(path: string): Promise<{ body?: string | null }[]> {
+    const { token, repo } = this.config();
+    const res = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
+      headers: this.headers(token, false),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (res.status === 404) return [];
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(
+        `GitHub list failed with ${res.status} repo=${repo}: ${detail.slice(0, 300)}`,
+      );
+    }
+    return (await res.json()) as { body?: string | null }[];
+  }
+
+  // The list endpoint, not search: search indexing lags behind a fresh write.
+  async hasIssueWith(label: string, text: string): Promise<boolean> {
+    const issues = await this.list(
+      `issues?labels=${encodeURIComponent(label)}&state=all&sort=created&direction=desc&per_page=100`,
+    );
+    return issues.some((i) => i.body?.includes(text));
+  }
+
+  async hasCommentWith(
+    number: number,
+    text: string,
+    since: Date,
+  ): Promise<boolean> {
+    for (let page = 1; page <= COMMENT_PAGES; page++) {
+      const comments = await this.list(
+        `issues/${number}/comments?since=${since.toISOString()}&per_page=100&page=${page}`,
+      );
+      if (comments.some((c) => c.body?.includes(text))) return true;
+      if (comments.length < 100) break;
+    }
+    return false;
   }
 }

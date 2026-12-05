@@ -8,6 +8,7 @@ import {
   requestTicketFeedback,
 } from "@/components/feedback/feedback-ticket";
 import { isApiError } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { BUILD_SHA } from "./staging-flag";
 
 function relativeTime(iso: string): string {
@@ -56,7 +57,8 @@ function Body({
   if (loading) {
     return <p className="text-sm text-muted-foreground">Loading...</p>;
   }
-  if (error || !data) {
+  // A failed poll keeps the last list, so feedback stays reachable.
+  if (!data) {
     const text =
       isApiError(error, 503) && error.code === STAGING_ERROR_CODES.notConfigured
         ? "Changelog is not set up on this server."
@@ -69,6 +71,11 @@ function Body({
   }
   return (
     <div className="grid gap-5">
+      {error ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          Could not refresh the changelog. Showing the last list.
+        </p>
+      ) : null}
       {data.deploying ? (
         <p
           data-testid="staging-deploying"
@@ -83,7 +90,8 @@ function Body({
         </p>
       ) : (
         data.groups.map((g) => {
-          const openPath = pickOpenPath(g.issues);
+          // Staging does not serve an off head, so there is nothing to open.
+          const openPath = g.status === "off" ? null : pickOpenPath(g.issues);
           return (
             <section
               key={g.pr.number}
@@ -102,6 +110,26 @@ function Body({
                       {g.pr.title}
                     </a>
                   </h3>
+                  {g.status !== "live" ? (
+                    <p
+                      data-testid="staging-group-status"
+                      className="mt-1 text-xs break-words"
+                    >
+                      <span
+                        className={cn(
+                          "font-medium",
+                          g.status === "off" && "text-destructive",
+                        )}
+                      >
+                        {g.status === "off" ? "Not on staging" : "Updating"}
+                      </span>
+                      {g.statusReason ? (
+                        <span className="text-muted-foreground">
+                          : {g.statusReason}
+                        </span>
+                      ) : null}
+                    </p>
+                  ) : null}
                   {g.issues.length > 0 ? (
                     <ul className="mt-1 grid gap-0.5 text-xs text-muted-foreground">
                       {g.issues.map((i) => (
@@ -170,7 +198,7 @@ function Body({
   );
 }
 
-/** Right sheet listing what is staged, grouped by PR. */
+/** Right sheet listing every staged PR and its staging status. */
 export default function StagingChangelogPanel({
   open,
   onOpenChange,

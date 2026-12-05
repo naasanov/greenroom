@@ -49,6 +49,18 @@ export class FakeGithubAdapter implements GithubAdapter {
     return created;
   }
 
+  async hasIssueWith(label: string, text: string): Promise<boolean> {
+    return this.issues.some(
+      (i) => i.labels?.includes(label) && i.body.includes(text),
+    );
+  }
+
+  async hasCommentWith(number: number, text: string): Promise<boolean> {
+    return this.comments.some(
+      (c) => c.issue === number && c.body.includes(text),
+    );
+  }
+
   // ---- test controls ----
 
   createdIssues(): FakeIssue[] {
