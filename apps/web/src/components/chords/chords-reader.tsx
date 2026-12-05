@@ -120,7 +120,7 @@ export function ChordsReader({
   variant,
   onClose,
 }: ChordsReaderProps) {
-  const prefs = useReaderPrefs(songId);
+  const prefs = useReaderPrefs(songId, sheet.capo ?? 0);
   const { theme, fontSize, lyricsOnly } = prefs;
   const setBandKey = useSetBandTranspose(bandId, songId);
   const [confirmOpen, setConfirmOpen] = useState(false);
