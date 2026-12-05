@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/app/confirm-dialogs";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { PICKER_HINT } from "../picker-wait";
 import type { UploadEntry } from "./upload-store";
 import { BatchBar, isActive } from "./upload-progress";
 import { UploadTile } from "./upload-tile";
@@ -158,6 +159,14 @@ export function UploadTray({
           ) : null}
         </div>
       </div>
+      {hasReadd ? (
+        <p
+          data-testid="upload-readd-hint"
+          className="px-3 text-xs text-muted-foreground"
+        >
+          {PICKER_HINT}
+        </p>
+      ) : null}
       {active.length > 0 ? (
         <p
           data-testid="upload-keep-open"

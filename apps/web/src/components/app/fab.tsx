@@ -9,6 +9,8 @@ export interface FabAction {
   key: string;
   label: string;
   icon: ReactNode;
+  /** Short note shown under the action while the dial is open. */
+  hint?: string;
   onSelect: () => void;
 }
 
@@ -88,7 +90,7 @@ export function Fab({
               <li
                 key={a.key}
                 className={cn(
-                  "transition-all duration-200 ease-out",
+                  "flex flex-col items-end gap-1 transition-all duration-200 ease-out",
                   open
                     ? "translate-y-0 scale-100 opacity-100"
                     : "translate-y-3 scale-90 opacity-0",
@@ -114,6 +116,11 @@ export function Fab({
                   </span>
                   {a.label}
                 </button>
+                {a.hint ? (
+                  <p className="max-w-56 rounded-2xl bg-card px-3 py-1.5 text-right text-xs text-muted-foreground shadow-lift ring-1 ring-foreground/10">
+                    {a.hint}
+                  </p>
+                ) : null}
               </li>
             ))}
           </ul>

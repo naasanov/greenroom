@@ -15,6 +15,11 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PublicUploadLinkInfo } from "@greenroom/shared";
 import { bandInitials } from "@/components/app/band-switcher";
+import {
+  PICKER_HINT,
+  PickerNotice,
+  usePickerWait,
+} from "@/components/media/picker-wait";
 import { Brand } from "@/components/onboarding/auth-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -140,6 +145,11 @@ function Uploader({
   const [name, setName] = useState("");
   const [dragging, setDragging] = useState(false);
   const started = useRef(new Set<string>());
+  const {
+    ref: fileInput,
+    waiting: pickerWaiting,
+    dismiss: dismissPicker,
+  } = usePickerWait();
 
   const endpoints = useMemo(
     () => publicEndpoints(token, () => name),
@@ -256,6 +266,7 @@ function Uploader({
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
+          dismissPicker();
           if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
         }}
         className={cn(
@@ -268,7 +279,9 @@ function Uploader({
         <span className="text-sm text-muted-foreground">
           Tap to choose, or drop files here
         </span>
+        <span className="text-xs text-muted-foreground">{PICKER_HINT}</span>
         <input
+          ref={fileInput}
           type="file"
           multiple
           accept={info.allowedMimePrefixes.map((p) => `${p}*`).join(",")}
@@ -280,6 +293,7 @@ function Uploader({
           }}
         />
       </label>
+      <PickerNotice waiting={pickerWaiting} onDismiss={dismissPicker} />
 
       {active ? (
         <p
