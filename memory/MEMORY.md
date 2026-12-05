@@ -64,3 +64,4 @@ Before adding an entry, check for an existing one that covers it and update that
 - [WebKit has no download event](webkit-no-download-event.md) — Playwright WebKit emits no download event for attachment clicks; skip those asserts on mobile
 - [Soft-deleted song references](soft-deleted-song-refs.md) — songId can point at a deleted song; treat unresolved ids as unlinked once the list has loaded
 - [Dropdown reopen in specs](e2e-dropdown-reopen.md) — wait for the menu to be gone before pressing its trigger again
+- [Non-retrying e2e reads](e2e-nonretrying-reads.md) — poll DOM reads; openGallery returns before media data arrives
