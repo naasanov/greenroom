@@ -93,6 +93,7 @@ import {
 } from "./media-download";
 import { MediaTile, type Density } from "./media-tile";
 import { MediaViewer } from "./media-viewer";
+import { PICKER_HINT, PickerNotice, usePickerWait } from "./picker-wait";
 import { UploadLinkButton } from "./upload-link-dialog";
 import { useGigUploads } from "./upload/upload-provider";
 import type { UploadEntry } from "./upload/upload-store";
@@ -380,7 +381,12 @@ export function MediaGallery({
   const [error, setError] = useState<string | null>(null);
   const [linkingFolder, setLinkingFolder] = useState(false);
   const shareSheet = useShareSheet("touch");
-  const fileInput = useRef<HTMLInputElement>(null);
+  const {
+    ref: fileInput,
+    open: openPicker,
+    waiting: pickerWaiting,
+    dismiss: dismissPicker,
+  } = usePickerWait();
   const { store, entries } = useGigUploads(gigId);
   const mine = useMyUploads(bandId, gigId);
   const [trayHeight, setTrayHeight] = useState(0);
@@ -819,11 +825,14 @@ export function MediaGallery({
             <Button
               size="lg"
               data-testid="media-empty"
-              onClick={() => fileInput.current?.click()}
+              onClick={openPicker}
               className="h-20 gap-3 rounded-3xl px-10 text-lg"
             >
               <Upload className="size-6" /> Upload photos and videos
             </Button>
+            <p className="max-w-xs text-center text-sm text-muted-foreground">
+              {PICKER_HINT}
+            </p>
             <Button
               variant="outline"
               data-testid="media-link-folder"
@@ -954,6 +963,7 @@ export function MediaGallery({
         if (!ready || !e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         setDragging(false);
+        dismissPicker();
         addFiles(Array.from(e.dataTransfer.files));
       }}
       className="fixed inset-0 z-40 overflow-y-auto bg-background"
@@ -1080,7 +1090,8 @@ export function MediaGallery({
                   key: "upload",
                   label: "Upload",
                   icon: <Upload />,
-                  onSelect: () => fileInput.current?.click(),
+                  hint: PICKER_HINT,
+                  onSelect: openPicker,
                 },
                 {
                   key: "new-folder",
@@ -1185,7 +1196,7 @@ export function MediaGallery({
             )
           }
           onDismissDone={() => store.dismiss(entries.map((e) => e.key))}
-          onReadd={() => fileInput.current?.click()}
+          onReadd={openPicker}
           onHeight={onTrayHeight}
         />
       ) : null}
@@ -1204,6 +1215,8 @@ export function MediaGallery({
           </p>
         </div>
       ) : null}
+
+      <PickerNotice waiting={pickerWaiting} onDismiss={dismissPicker} />
 
       <SelectionBar
         count={selecting ? selectedCount : 0}
