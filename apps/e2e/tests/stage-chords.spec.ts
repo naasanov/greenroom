@@ -44,7 +44,7 @@ test("shows the sheet for a song with chords and none for one without", async ({
   await openStage(page);
   await expect(reader(page)).toBeVisible();
   await expect(reader(page)).toContainText("Hello");
-  await expect(reader(page)).toContainText("G");
+  await expect(reader(page).locator('[data-chord="G"]').first()).toBeAttached();
 
   await page.keyboard.press("ArrowRight");
   await expect(title(page)).toHaveText("Midnight Train");

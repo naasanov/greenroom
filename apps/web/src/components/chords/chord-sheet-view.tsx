@@ -63,19 +63,24 @@ function ChordedLine({
   const groups = useMemo(() => toGroups(lyrics, chords), [lyrics, chords]);
   return (
     <div className="break-inside-avoid leading-tight" data-testid="chords-line">
+      {/* Chords render as ::before pills so copying a line copies only its lyrics. */}
       {groups.map((group, gi) => (
         <span key={gi} className="inline-block whitespace-nowrap align-top">
           {group.map((p, pi) => (
-            <span key={pi} className="inline-block align-top">
-              <span
-                className={cn(
-                  "block min-h-[1.25em] pr-[0.6em] font-bold",
-                  theme === "dark" ? "text-[oklch(0.72_0.13_160)]" : "text-blue-700",
-                )}
-              >
-                {p.chord ?? " "}
-              </span>
-              <span className="block whitespace-pre">{p.text || " "}</span>
+            <span
+              key={pi}
+              data-chord={p.chord ?? ""}
+              className={cn(
+                "inline-block align-top whitespace-pre",
+                "before:table before:mb-[0.15em] before:h-[1.45em] before:rounded-[0.3em] before:border before:border-transparent before:leading-[1.3] before:font-bold before:whitespace-pre before:content-[attr(data-chord)]",
+                p.chord && "before:mr-[0.4em] before:px-[0.3em]",
+                p.chord &&
+                  (theme === "dark"
+                    ? "before:border-white/20 before:bg-white/10 before:text-[oklch(0.72_0.13_160)]"
+                    : "before:border-zinc-300 before:bg-zinc-100 before:text-blue-700"),
+              )}
+            >
+              {p.text || " "}
             </span>
           ))}
         </span>
@@ -95,12 +100,21 @@ function ChordOnlyLine({
   return (
     <div
       className={cn(
-        "flex break-inside-avoid flex-wrap gap-x-[1.4em] font-bold leading-snug",
-        theme === "dark" ? "text-[oklch(0.72_0.13_160)]" : "text-blue-700",
+        "flex break-inside-avoid flex-wrap gap-x-[0.6em] gap-y-[0.3em] font-bold leading-snug",
       )}
     >
       {sorted.map((p, i) => (
-        <span key={i}>{formatChord(p.chord)}</span>
+        <span
+          key={i}
+          className={cn(
+            "rounded-[0.3em] border px-[0.3em] leading-[1.3]",
+            theme === "dark"
+              ? "border-white/20 bg-white/10 text-[oklch(0.72_0.13_160)]"
+              : "border-zinc-300 bg-zinc-100 text-blue-700",
+          )}
+        >
+          {formatChord(p.chord)}
+        </span>
       ))}
     </div>
   );

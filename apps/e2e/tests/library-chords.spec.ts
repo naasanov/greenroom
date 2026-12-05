@@ -92,12 +92,16 @@ test("Ultimate Guitar chip adds a reference, saving auto-imports the sheet, read
   await expect(page.getByTestId("chords-reader")).toBeVisible();
   const lines = page.getByTestId("chords-line");
   await expect(lines.first()).toBeVisible();
-  const before = (await lines.allInnerTexts()).join("|");
+  const chordNames = () =>
+    lines
+      .locator("[data-chord]")
+      .evaluateAll((els) =>
+        els.map((e) => e.getAttribute("data-chord")).join("|"),
+      );
+  const before = await chordNames();
   await page.getByTestId("chords-key-button").click();
   await page.getByTestId("chords-transpose-up").click();
-  await expect
-    .poll(async () => (await lines.allInnerTexts()).join("|"))
-    .not.toBe(before);
+  await expect.poll(chordNames).not.toBe(before);
 });
 
 test("Ultimate Guitar chip in view mode saves the reference right away", async ({

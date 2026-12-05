@@ -10,7 +10,7 @@ const btnBg = (theme: ChordsTheme) =>
     ? "bg-white/10 hover:bg-white/20"
     : "bg-zinc-900/10 hover:bg-zinc-900/20";
 
-/** Panel rendered in flow directly above the reader toolbar. */
+/** Setting panel above the reader toolbar: full width in flow on phones, a floating bottom-right panel on md+. */
 export function ReaderDrawer({
   title,
   theme,
@@ -34,7 +34,7 @@ export function ReaderDrawer({
         if (e.key === "Escape") onClose();
       }}
       className={cn(
-        "flex max-h-[33vh] flex-col gap-3 overflow-y-auto border-t px-4 pt-3 pb-4 animate-in slide-in-from-bottom duration-200",
+        "flex max-h-[33vh] flex-col gap-3 overflow-y-auto border-t px-4 pt-3 pb-4 animate-in slide-in-from-bottom duration-200 md:absolute md:right-4 md:bottom-full md:z-0 md:w-96 md:max-w-[calc(100%-2rem)] md:rounded-t-2xl md:border-x md:shadow-2xl",
         dark
           ? "bg-zinc-950 border-white/15 text-white"
           : "bg-zinc-100 border-zinc-300 text-zinc-900",

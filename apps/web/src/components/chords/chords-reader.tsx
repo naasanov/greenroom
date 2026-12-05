@@ -322,7 +322,6 @@ export function ChordsReader({
     label: string,
     testId: string,
     value: ReactNode,
-    isDefault: boolean,
   ) => (
     <Btn
       theme={theme}
@@ -331,8 +330,8 @@ export function ChordsReader({
       active={panel === p}
       onClick={() => toggle(p)}
     >
-      <span className={muted}>{label}</span>
-      <span className={cn("tabular-nums", isDefault && muted)}>{value}</span>
+      <span>{label}</span>
+      <span className="tabular-nums">{value}</span>
     </Btn>
   );
 
@@ -454,11 +453,11 @@ export function ChordsReader({
     ) : null;
 
   const controls = (
-    <div className={cn("shrink-0", !page && "sticky bottom-0 z-10")}>
+    <div className={cn("relative shrink-0", !page && "sticky bottom-0 z-10")}>
       {drawer}
       <div
         className={cn(
-          "flex items-center gap-1.5 overflow-x-auto border-t px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]",
+          "relative z-10 flex items-center gap-1.5 overflow-x-auto border-t px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]",
           bar,
         )}
         role="toolbar"
@@ -486,7 +485,6 @@ export function ChordsReader({
           "Speed",
           "chords-speed-button",
           `${speedMultiplier}x`,
-          speedMultiplier === 1,
         )}
         {trigger(
           "key",
@@ -495,27 +493,12 @@ export function ChordsReader({
           <>
             {soundingKey ?? fmt(prefs.transpose)}
             {prefs.transpose !== 0 && (
-              <span className={cn("ml-1 text-xs", muted)}>
-                {fmt(prefs.transpose)}
-              </span>
+              <span className={"ml-1 text-xs"}>{fmt(prefs.transpose)}</span>
             )}
           </>,
-          prefs.transpose === 0,
         )}
-        {trigger(
-          "capo",
-          "Capo",
-          "chords-capo-button",
-          prefs.capo,
-          prefs.capo === defaultCapo,
-        )}
-        {trigger(
-          "zoom",
-          "Zoom",
-          "chords-zoom-button",
-          zoomText,
-          fontSize === 20,
-        )}
+        {trigger("capo", "Capo", "chords-capo-button", prefs.capo)}
+        {trigger("zoom", "Zoom", "chords-zoom-button", zoomText)}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Btn
