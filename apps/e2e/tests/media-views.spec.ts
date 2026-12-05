@@ -20,6 +20,8 @@ test.beforeEach(async ({ testApi, loginAs, page }) => {
 async function show(page: Page, view: string) {
   await page.getByTestId("media-view-switch").click();
   await page.getByRole("menuitemradio", { name: view }).click();
+  // A switcher press during the menu's exit animation does not reopen it.
+  await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
 const names = (page: Page, testId: string, attr: string) =>
