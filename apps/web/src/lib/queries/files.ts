@@ -49,6 +49,20 @@ export function useFilesFolder(
   return useQuery({ ...filesFolderQuery(bandId, folderId), enabled });
 }
 
+/** The same listing for pickers and labels: one attempt, null is the root. */
+export function useFolderListing(
+  bandId: string,
+  folderId: string | null,
+  enabled = true,
+) {
+  return useQuery({
+    ...filesFolderQuery(bandId, folderId ?? "root"),
+    enabled,
+    gcTime: 0,
+    retry: false,
+  });
+}
+
 function useInvalidateFiles(bandId: string) {
   const qc = useQueryClient();
   return () => qc.invalidateQueries({ queryKey: filesKeys.all(bandId) });
