@@ -25,6 +25,7 @@ export function UploadTray({
   onRetry,
   onCancel,
   onPickFolder,
+  noFolder,
   onPickSong,
   onCancelAll,
   onDismissDone,
@@ -48,6 +49,8 @@ export function UploadTray({
   onCancel: (key: string) => void;
   /** Opens the folder / song picker for every tray entry. */
   onPickFolder: () => void;
+  /** Hides the folder button. */
+  noFolder?: boolean;
   onPickSong: () => void;
   onCancelAll: () => void;
   onDismissDone: () => void;
@@ -110,6 +113,7 @@ export function UploadTray({
               size="sm"
               data-testid="upload-folder"
               onClick={onPickFolder}
+              hidden={noFolder}
               className="rounded-full"
             >
               <FolderInput /> Folder
