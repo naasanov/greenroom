@@ -136,6 +136,8 @@ export function usePracticeSetlist({
           songCount: from?.songCount ?? 0,
           totalDurationSeconds: from?.totalDurationSeconds ?? 0,
           unknownDurationCount: from?.unknownDurationCount ?? 0,
+          // The fork is an own copy, even of a linked setlist.
+          linkedTo: null,
         },
       );
       patchOccurrence((o) => ({

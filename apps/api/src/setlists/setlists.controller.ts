@@ -15,6 +15,7 @@ import {
   copySetlistSchema,
   exportSetlistSchema,
   gigHistoryQuerySchema,
+  removeSetlistSongQuerySchema,
   replaceSetlistItemsSchema,
   type AddSongToSetlist,
   type AppendSetlistSong,
@@ -26,6 +27,7 @@ import {
   type GigHistoryEntry,
   type GigHistoryQuery,
   type GigSetlist,
+  type RemoveSetlistSongQuery,
   type ReplaceSetlistItems,
   type SetlistDetail,
   type SongAddedToSetlist,
@@ -68,7 +70,12 @@ export class SetlistsController {
     @Param("setlistId") setlistId: string,
     @Body(new ZodPipe(replaceSetlistItemsSchema)) body: ReplaceSetlistItems,
   ): Promise<SetlistDetail> {
-    return this.setlists.replace(m.bandId, setlistId, body.songIds);
+    return this.setlists.replace(
+      m.bandId,
+      setlistId,
+      body.songIds,
+      body.unlink,
+    );
   }
 
   @Post(":setlistId/items")
@@ -78,7 +85,7 @@ export class SetlistsController {
     @Param("setlistId") setlistId: string,
     @Body(new ZodPipe(appendSetlistSongSchema)) body: AppendSetlistSong,
   ): Promise<SetlistDetail> {
-    return this.setlists.append(m.bandId, setlistId, body.songId);
+    return this.setlists.append(m.bandId, setlistId, body.songId, body.unlink);
   }
 
   @Delete(":setlistId/items/:songId")
@@ -86,8 +93,15 @@ export class SetlistsController {
     @CurrentMembership() m: BandMembership,
     @Param("setlistId") setlistId: string,
     @Param("songId") songId: string,
+    @Query(new ZodPipe(removeSetlistSongQuerySchema))
+    query: RemoveSetlistSongQuery,
   ): Promise<SetlistDetail> {
-    return this.setlists.removeSong(m.bandId, setlistId, songId);
+    return this.setlists.removeSong(
+      m.bandId,
+      setlistId,
+      songId,
+      query.unlink === "true",
+    );
   }
 
   @Post(":setlistId/copy")

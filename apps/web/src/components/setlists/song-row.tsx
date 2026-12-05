@@ -123,6 +123,15 @@ export function SongOverlay({
   );
 }
 
+/** A gig's calendar date, e.g. "Mar 1, 2026". */
+export const gigDayLabel = (date: string) =>
+  new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${date.slice(0, 10)}T12:00:00Z`));
+
 /**
  * "12 songs · 47 min" plus a note for songs without a length; `compact`
  * shortens that note for narrow screens.
