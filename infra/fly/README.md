@@ -141,6 +141,19 @@ fly secrets set STAGING_LOGIN_PASSCODE=<passcode> -a greenroom-staging-api
 
 The route exists only when `INTEGRATIONS_MODE=fake` and the secret is non-empty, both read at startup. Never set it on prod: prod runs real integrations, so the route never exists there. Wrong passcodes are limited to 10 per IP per 15 minutes.
 
+## Staging agent access and ticket feedback
+
+Factory agents act as the owner on staging through a token limited to one "Agent test band" (route allowlist, details in `apps/api/src/agent/README.md`). Ticket feedback from the staging changelog posts a marked comment on the issue (`apps/api/src/feedback/README.md`). Everything is off until these are set on `greenroom-staging-api`; the api logs at startup whether agent access is enabled. Never set any of them on prod.
+
+One-time owner setup:
+
+1. Sign in to staging, create a band named "Agent test band", link Google Drive for it, and note its band id and your user id.
+2. `factory secret set STAGING_AGENT_TOKEN` (32+ random chars) and `factory secret set STAGING_AGENT_BAND_ID` on the laptop, so agents on the box have both.
+3. On the staging api (stdin, never on the command line): `STAGING_AGENT_TOKEN` (same value), `STAGING_AGENT_BAND_ID`, `STAGING_AGENT_USER_ID` (your user id, the account the agent acts as) and `STAGING_FEEDBACK_OWNER_IDS` (comma-separated user ids allowed to send ticket feedback).
+4. Make sure your email is in `FEEDBACK_RATE_LIMIT_EXEMPT_EMAILS` on the staging api.
+
+Outbound calendar invites for the Agent test band are suppressed on staging whenever `STAGING_AGENT_BAND_ID` is set, even without the token.
+
 ## Production
 
 Prod mirrors staging: web `https://greenroom.fyi` (apex), api `https://api.greenroom.fyi`, region `iad`, apps `greenroom-web`, `greenroom-fyi-api`, `greenroom-db`. Configs are `infra/fly/prod.{db,api,web}.toml`. Differences from staging: real integrations, session cookie `gr_session` with `COOKIE_DOMAIN=greenroom.fyi`, api `min_machines_running = 1` with 512MB (background pollers run every minute and must not be stopped), 14 day snapshots. Prod never sets `STAGING_LOGIN_PASSCODE`. Creating these resources and DNS needs explicit user approval.

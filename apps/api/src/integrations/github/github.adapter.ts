@@ -11,8 +11,24 @@ export interface CreatedIssue {
   url: string;
 }
 
+export interface GithubIssue {
+  number: number;
+  labels: string[];
+  /** True when the number belongs to a pull request. */
+  isPullRequest: boolean;
+  state: string;
+}
+
+export interface CreatedComment {
+  id: number;
+  url: string;
+}
+
 export interface GithubAdapter {
   createIssue(input: CreateIssueInput): Promise<CreatedIssue>;
+  /** The issue or PR with this number, or null when it does not exist. */
+  getIssue(number: number): Promise<GithubIssue | null>;
+  createIssueComment(number: number, body: string): Promise<CreatedComment>;
 }
 
 /** Thrown by the real adapter when no GitHub token is set. */

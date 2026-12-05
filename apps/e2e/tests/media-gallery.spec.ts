@@ -501,6 +501,40 @@ test("empty gallery shows one large upload button", async ({ page }) => {
   await chooser;
 });
 
+test("the picker hint and waiting notice cover each upload entry point", async ({
+  page,
+}) => {
+  await openGallery(page, seed.gigs.pastBar.id);
+  page.on("filechooser", () => {});
+  const hints = page
+    .getByText("Large batches can take a minute")
+    .filter({ visible: true });
+  const notice = page.getByTestId("picker-notice");
+  const input = page.getByTestId("media-file-input");
+  await expect(hints).toHaveCount(1);
+
+  await page.getByTestId("media-empty").click();
+  await expect(notice).toContainText("prepare the photos");
+  await input.dispatchEvent("cancel");
+  await expect(notice).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Add media" }).click();
+  await expect(hints).toHaveCount(2);
+  await page.getByTestId("fab-action-upload").click();
+  await expect(notice).toBeVisible();
+  await notice.getByRole("button", { name: "Dismiss notice" }).click();
+  await expect(notice).toHaveCount(0);
+
+  await page.getByTestId("media-empty").click();
+  await expect(notice).toBeVisible();
+  await input.setInputFiles({
+    name: "picked.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("picked-image"),
+  });
+  await expect(notice).toHaveCount(0);
+});
+
 test("dragging a tile onto a folder section moves it; a selection moves together", async ({
   page,
 }) => {
@@ -636,6 +670,25 @@ test("tray Select all covers only the tray, and the tray hides once everything i
   await page.getByRole("button", { name: "Move to Stage" }).click();
   await expect(page.getByTestId("upload-tray")).toBeHidden();
   await expect(page.getByTestId("upload-batch")).toBeVisible();
+  release();
+});
+
+test("tray Select all toggles to Deselect all and clears the selection", async ({
+  page,
+}) => {
+  await openGallery(page, m.gigId);
+  const release = await holdChunks(page);
+  await page
+    .getByTestId("media-file-input")
+    .setInputFiles([file("a.png"), file("b.png", 2)]);
+  await expect(page.getByTestId("upload-tray")).toBeVisible();
+  const trayButton = page.getByTestId("upload-select-all");
+  await trayButton.click();
+  await expect(page.getByTestId("selection-count")).toHaveText("2");
+  await expect(trayButton).toHaveText("Deselect all");
+  await trayButton.click();
+  await expect(page.getByTestId("selection-count")).toHaveText("0");
+  await expect(trayButton).toHaveText("Select all");
   release();
 });
 

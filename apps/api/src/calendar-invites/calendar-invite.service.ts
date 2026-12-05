@@ -13,6 +13,7 @@ import {
   type Database,
 } from "@greenroom/db";
 import { gigSlugId } from "@greenroom/shared";
+import { isAgentTestBand } from "../agent/agent.config.js";
 import { webUrl } from "../auth/auth.constants.js";
 import { gigInput } from "./gig-event.js";
 import { DRIZZLE } from "../db/db.constants.js";
@@ -288,6 +289,12 @@ export class CalendarInviteService {
   private async process(job: InviteJob): Promise<void> {
     // Marked done first: a failure is retried by pg-boss, and edits made meanwhile re-add the job.
     this.queue.done(job);
+    if (isAgentTestBand(job.bandId)) {
+      this.log.log(
+        `calendar invite ${job.kind} job skipped for agent test band ${job.bandId}`,
+      );
+      return;
+    }
     this.log.log(`calendar invite ${job.kind} job ${job.id} started`);
     try {
       if (job.kind === "gig") await this.reconcileGig(job.bandId, job.id);
@@ -711,6 +718,8 @@ export class CalendarInviteService {
     method: InviteMethod,
     hash?: string,
   ): Promise<void> {
+    // Second line of defense: nothing is emailed or recorded for the agent band.
+    if (isAgentTestBand(plan.bandId)) return;
     const sequence = row ? row.sequence + 1 : 0;
     const now = new Date();
     const ics = buildCalendar({

@@ -5,7 +5,10 @@ import {
   Logger,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import { STAGING_ERROR_CODES, type StagingChangelog } from "@greenroom/shared";
+import {
+  STAGING_ERROR_CODES,
+  type StagingChangelogData,
+} from "@greenroom/shared";
 import { GithubNotConfiguredError } from "../integrations/github/github.adapter.js";
 import {
   GITHUB_REPO_READER,
@@ -17,7 +20,7 @@ import { TtlCache } from "./staging.cache.js";
 @Injectable()
 export class StagingService {
   private readonly log = new Logger(StagingService.name);
-  private readonly cache: TtlCache<StagingChangelog>;
+  private readonly cache: TtlCache<StagingChangelogData>;
 
   constructor(@Inject(GITHUB_REPO_READER) reader: GithubRepoReader) {
     this.cache = new TtlCache(() => reader.fetchStagingChangelog());
@@ -27,7 +30,7 @@ export class StagingService {
     this.cache.clear();
   }
 
-  async changelog(): Promise<StagingChangelog> {
+  async changelog(): Promise<StagingChangelogData> {
     try {
       return await this.cache.get();
     } catch (e) {

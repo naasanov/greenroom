@@ -3,6 +3,10 @@ import { z } from "zod";
 export const FEEDBACK_ERROR_CODES = {
   notConfigured: "FEEDBACK_NOT_CONFIGURED",
   rateLimited: "FEEDBACK_RATE_LIMITED",
+  /** 403: ticket feedback is only for the staging owner. */
+  ticketNotAllowed: "FEEDBACK_TICKET_NOT_ALLOWED",
+  /** 409: the ticket is missing, a PR, or not labelled factory:in-staging. */
+  ticketNotStaged: "FEEDBACK_TICKET_NOT_STAGED",
 } as const;
 
 const optionalText = (max: number) =>
@@ -86,6 +90,8 @@ export const FEEDBACK_MESSAGE_MAX =
       100,
   ) * 100;
 
+const BUILD_SHA_RE = /^[0-9a-f]{7,40}$/;
+
 /** Body of POST /feedback. A blank title is derived from the message. */
 export const feedbackSchema = z.object({
   title: optionalText(120),
@@ -105,6 +111,10 @@ export const feedbackSchema = z.object({
     .pipe(z.string().max(FEEDBACK_DETAIL_MAX.area))
     .optional()
     .transform((v) => (v ? v : undefined)),
+  /** Issue number to comment on instead of opening an issue (staging owner only). */
+  ticket: z.number().int().positive().optional(),
+  /** Build SHA the page was served from; recorded in the ticket comment. */
+  buildSha: z.string().regex(BUILD_SHA_RE).optional(),
 });
 export type FeedbackInput = z.infer<typeof feedbackSchema>;
 export type FeedbackRequest = z.input<typeof feedbackSchema>;
@@ -112,4 +122,78 @@ export type FeedbackRequest = z.input<typeof feedbackSchema>;
 /** Response of POST /feedback. */
 export interface FeedbackResult {
   ok: true;
+}
+
+export const STAGING_FEEDBACK_MARKER = "<!-- greenroom-staging-feedback v1 -->";
+
+const COMMENT_FIELD_MAX = 500;
+const COMMENT_TRUNCATED = "(truncated)";
+
+const escapeNote = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function commentPage(pageUrl: string | undefined): string {
+  let page = pageUrl ?? "";
+  try {
+    const u = new URL(page);
+    page = u.pathname + u.search + u.hash;
+  } catch {
+    // Not an absolute URL: keep the raw string.
+  }
+  page = page.replace(/[`\r\n<>]/g, "").slice(0, COMMENT_FIELD_MAX);
+  return page || "unknown";
+}
+
+export interface StagingFeedbackCommentParts {
+  note: string;
+  pageUrl?: string;
+  buildSha?: string | null;
+}
+
+function assembleComment(note: string, page: string, build: string): string {
+  const quoted = escapeNote(note.replace(/\r\n?/g, "\n"))
+    .split("\n")
+    .map((l) => (l ? `> ${l}` : ">"));
+  return [
+    STAGING_FEEDBACK_MARKER,
+    "**Staging feedback**",
+    "",
+    `- Page: \`${page}\``,
+    `- Build: \`${build}\``,
+    "",
+    ...quoted,
+  ].join("\n");
+}
+
+/**
+ * GitHub comment for ticket feedback. The note is HTML-escaped and quoted
+ * line by line so it cannot forge the marker or the Page and Build fields.
+ * A note too long for a GitHub comment is cut and flagged.
+ */
+export function buildStagingFeedbackComment(
+  p: StagingFeedbackCommentParts,
+): string {
+  const page = commentPage(p.pageUrl);
+  const build =
+    p.buildSha && BUILD_SHA_RE.test(p.buildSha) ? p.buildSha : "unknown";
+  const full = assembleComment(p.note, page, build);
+  if (full.length <= GITHUB_ISSUE_BODY_MAX) return full;
+  let lo = 0;
+  let hi = p.note.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    const fits =
+      assembleComment(
+        `${p.note.slice(0, mid)}\n${COMMENT_TRUNCATED}`,
+        page,
+        build,
+      ).length <= GITHUB_ISSUE_BODY_MAX;
+    if (fits) lo = mid;
+    else hi = mid - 1;
+  }
+  return assembleComment(
+    `${p.note.slice(0, lo)}\n${COMMENT_TRUNCATED}`,
+    page,
+    build,
+  );
 }

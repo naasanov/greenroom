@@ -1,7 +1,12 @@
 "use client";
 
 import { STAGING_ERROR_CODES, type StagingChangelog } from "@greenroom/shared";
+import Link from "next/link";
 import { RightSheet } from "@/components/app/right-sheet";
+import {
+  pickOpenPath,
+  requestTicketFeedback,
+} from "@/components/feedback/feedback-ticket";
 import { isApiError } from "@/lib/api";
 import { BUILD_SHA } from "./staging-flag";
 
@@ -41,10 +46,12 @@ function Body({
   data,
   error,
   loading,
+  onSendFeedback,
 }: {
   data?: StagingChangelog;
   error: unknown;
   loading: boolean;
+  onSendFeedback: () => void;
 }) {
   if (loading) {
     return <p className="text-sm text-muted-foreground">Loading...</p>;
@@ -75,49 +82,81 @@ function Body({
           Nothing staged right now.
         </p>
       ) : (
-        data.groups.map((g) => (
-          <section
-            key={g.pr.number}
-            data-testid="staging-group"
-            className="grid gap-2"
-          >
-            <div className="flex items-start gap-2">
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm leading-snug font-semibold">
-                  <a
-                    href={g.pr.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={linkClass}
-                  >
-                    {g.pr.title}
-                  </a>
-                </h3>
-                {g.issues.length > 0 ? (
-                  <ul className="mt-1 grid gap-0.5 text-xs text-muted-foreground">
-                    {g.issues.map((i) => (
-                      <li key={i.number}>
-                        <a
-                          href={i.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className={linkClass}
-                        >
-                          #{i.number} {i.title}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
+        data.groups.map((g) => {
+          const openPath = pickOpenPath(g.issues);
+          return (
+            <section
+              key={g.pr.number}
+              data-testid="staging-group"
+              className="grid min-w-0 gap-2"
+            >
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm leading-snug font-semibold">
+                    <a
+                      href={g.pr.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={linkClass}
+                    >
+                      {g.pr.title}
+                    </a>
+                  </h3>
+                  {g.issues.length > 0 ? (
+                    <ul className="mt-1 grid gap-0.5 text-xs text-muted-foreground">
+                      {g.issues.map((i) => (
+                        <li key={i.number}>
+                          <a
+                            href={i.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={linkClass}
+                          >
+                            #{i.number} {i.title}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+                <div
+                  data-testid="staging-group-actions"
+                  className="flex shrink-0 items-center gap-1"
+                >
+                  {openPath ? (
+                    <Link
+                      href={openPath}
+                      data-testid="staging-open-link"
+                      className="rounded-md border px-2 py-1 text-xs font-medium hover:bg-muted"
+                    >
+                      Open
+                    </Link>
+                  ) : null}
+                </div>
               </div>
-              <div
-                data-testid="staging-group-actions"
-                className="flex shrink-0 items-center gap-1"
-              />
-            </div>
-            <Commits commits={g.commits} />
-          </section>
-        ))
+              <Commits commits={g.commits} />
+              {data.ticketFeedback && g.issues.length > 0 ? (
+                <button
+                  type="button"
+                  data-testid="staging-send-feedback"
+                  className="justify-self-start rounded-md border px-2 py-1 text-xs font-medium hover:bg-muted"
+                  onClick={() => {
+                    requestTicketFeedback({
+                      issues: g.issues.map((i) => ({
+                        number: i.number,
+                        title: i.title,
+                      })),
+                      selected: g.issues[0]!.number,
+                    });
+                    onSendFeedback();
+                  }}
+                >
+                  Send feedback on this
+                </button>
+              ) : null}
+            </section>
+          );
+        })
       )}
       <section className="grid gap-2 border-t pt-4">
         <h3 className="text-sm font-semibold">On main, not yet on prod</h3>
@@ -161,7 +200,12 @@ export default function StagingChangelogPanel({
         </p>
       }
     >
-      <Body data={data} error={error} loading={loading} />
+      <Body
+        data={data}
+        error={error}
+        loading={loading}
+        onSendFeedback={() => onOpenChange(false)}
+      />
     </RightSheet>
   );
 }

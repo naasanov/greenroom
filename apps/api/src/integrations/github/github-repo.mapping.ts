@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { StagingChangelog } from "@greenroom/shared";
+import { parseStagingLink, type StagingChangelogData } from "@greenroom/shared";
 
 export const IN_STAGING_LABEL = "factory:in-staging";
 export const ON_MAIN_CAP = 30;
@@ -19,7 +19,16 @@ export interface RawPr {
   isCrossRepository: boolean;
   /** State of the `staging` commit status on the head commit, if any. */
   stagingState: string | null;
-  issues: { number: number; title: string; url: string; labels: string[] }[];
+  issues: {
+    number: number;
+    title: string;
+    url: string;
+    labels: string[];
+    /** Issue body markdown; only the marked staging link section is read. */
+    body?: string | null;
+    /** Preset link path, used when no body is given (tests). */
+    openPath?: string | null;
+  }[];
   commits: RawCommit[];
 }
 
@@ -71,7 +80,7 @@ export function computeLiveKey(
 export function buildChangelog(
   raw: RawRepoData,
   now: Date = new Date(),
-): StagingChangelog {
+): StagingChangelogData {
   const candidates = raw.prs.filter(
     (p) =>
       !p.isCrossRepository &&
@@ -87,10 +96,11 @@ export function buildChangelog(
   const groups = staged
     .map((p) => ({
       pr: { number: p.number, title: p.title, url: p.url, headSha: p.headSha },
-      issues: p.issues.map(({ number, title, url }) => ({
+      issues: p.issues.map(({ number, title, url, body, openPath }) => ({
         number,
         title,
         url,
+        openPath: body != null ? parseStagingLink(body) : (openPath ?? null),
       })),
       commits: p.commits
         .filter((c) => c.parentCount === 1)

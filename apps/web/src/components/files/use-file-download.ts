@@ -1,9 +1,9 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useRef } from "react";
 import { startDownload } from "@/components/media/media-download";
 import { filesContentUrl, filesKeys } from "@/lib/queries/files";
+import { useSingleFlight } from "@/lib/use-single-flight";
 
 export const FILE_NOT_FOUND = "File not found";
 export const DOWNLOAD_FAILED = "Could not download file";
@@ -28,11 +28,8 @@ export function useFileDownload(
   notify: (text: string) => void,
 ) {
   const qc = useQueryClient();
-  const pending = useRef(false);
-  return useCallback(
+  const { run } = useSingleFlight(
     async (entry: { id: string; name: string }) => {
-      if (pending.current) return;
-      pending.current = true;
       const url = filesContentUrl(bandId, entry.id, true);
       let status: number;
       try {
@@ -40,8 +37,6 @@ export function useFileDownload(
       } catch {
         notify(DOWNLOAD_FAILED);
         return;
-      } finally {
-        pending.current = false;
       }
       if (status === 404) {
         void qc.invalidateQueries({ queryKey: filesKeys.all(bandId) });
@@ -54,6 +49,6 @@ export function useFileDownload(
         startDownload(url, entry.name);
       }
     },
-    [bandId, notify, qc],
   );
+  return run;
 }

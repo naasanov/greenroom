@@ -10,3 +10,5 @@ Local validation (orchestrator and subagents) runs only the specs that cover the
 **Why:** the user said on 2026-10-21 that the full suite is too slow to run after every wave, and on 2026-10-27, after a local full run was followed by the same full run in CI: "we should never run all e2e tests locally. That's CI's job."
 
 **How to apply:** before a gate, push the validated work and wait for CI green (plus the staging deploy) instead of running the suite locally; fix CI failures with targeted local reruns of the failing specs. Every subagent brief says to run only its own specs plus smoke. Related: [[parallel-agent-coordination]], [[batch-pushes]], [[orchestrator-role]].
+
+Seen again: 2026-12-05, #233. A subagent ran `pnpm test:e2e -- <filters>` from `apps/e2e`; the args did not filter and the whole suite started (stopped early). Briefs say to run it from the repo root only. Escalated in a `[factory]` issue.

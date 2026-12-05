@@ -41,6 +41,7 @@ Before adding an entry, check for an existing one that covers it and update that
 - [Local run gotchas](local-run-gotchas.md) — full e2e across midnight fails date specs; `pnpm format` writes, revert stray reformatting; factory runs desktop only (WebKit crashes)
 - [Batch pushes](batch-pushes.md) — CI cancels in-progress runs per push; push validated commits together
 - [Known flaky e2e specs](flaky-e2e-specs.md) — the quarantine mechanism (apps/e2e/quarantine.json, now empty, non-blocking CI job) and the causes of past flakes; failures there are never CI failures, never weaken assertions
+- [E2E test timeout budget](e2e-test-timeout-budget.md) — expect timeouts do not extend the 30s test timeout; local --timeout hides it, use test.setTimeout
 - [Stage snapshot source](stage-snapshot-source.md) — stage renders from the offline snapshot; write mutations through, return undefined (not empty) on fetch failure
 - [Swipe gestures](swipe-gestures.md) — track pointerId, cancel on multi-touch, skip controls/portals, guard window keys, reset scroll
 - [WebKit route interception](webkit-route-interception.md) — page.route does not hold or fulfill reliably on mobile; MutationObserver, desktop-only specs
@@ -61,3 +62,6 @@ Before adding an entry, check for an existing one that covers it and update that
 - [Submit button double fire](submit-button-double-fire.md) — one trigger path per form action, in-flight guard, assert created-resource count before destructuring
 - [Staging workflow invariants](staging-workflow-invariants.md) — never run merged-tree code, fail-closed prod guard, re-read migration state per attempt, no dangling pending statuses, compare live keys only when settled
 - [WebKit has no download event](webkit-no-download-event.md) — Playwright WebKit emits no download event for attachment clicks; skip those asserts on mobile
+- [Soft-deleted song references](soft-deleted-song-refs.md) — songId can point at a deleted song; treat unresolved ids as unlinked once the list has loaded
+- [Dropdown reopen in specs](e2e-dropdown-reopen.md) — wait for the menu to be gone before pressing its trigger again
+- [Non-retrying e2e reads](e2e-nonretrying-reads.md) — poll DOM reads; openGallery returns before media data arrives

@@ -343,12 +343,17 @@ test("after a reload unfinished items say Re-add to finish; re-picking resumes",
   await expect(t).toHaveAttribute("data-status", "readd");
   await expect(t.getByTestId("upload-readd")).toHaveText("Re-add to finish");
   await expect(page.getByTestId("upload-keep-open")).toHaveCount(0);
+  await expect(page.getByTestId("upload-readd-hint")).toBeVisible();
+  page.on("filechooser", () => {});
+  await page.getByTestId("upload-readd-pick").click();
+  await expect(page.getByTestId("picker-notice")).toBeVisible();
 
   const puts: string[] = [];
   page.on("request", (r) => {
     if (r.method() === "PUT") puts.push(r.headers()["content-range"] ?? "");
   });
   await pick(page, big);
+  await expect(page.getByTestId("picker-notice")).toHaveCount(0);
   // A finished file leaves the tray once it shows up in the gallery.
   await expect(t).toHaveCount(0);
   // Only the missing tail was sent, on the same session.
@@ -532,6 +537,7 @@ test("dropping files on the gallery uploads them", async ({ page }) => {
     );
   });
   await expect(utile(page, "dropped.png")).toBeVisible();
+  await expect(page.getByTestId("picker-notice")).toHaveCount(0);
 });
 
 test("the gallery add control picks files after opening the full view from the drawer", async ({

@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import { ExceptionLoggingFilter } from "./common/exception-logging.filter.js";
 import { AccountModule } from "./account/account.module.js";
+import { AgentModule } from "./agent/agent.module.js";
 import { AuthModule } from "./auth/auth.module.js";
 import { BandsModule } from "./bands/bands.module.js";
 import { CalendarInviteModule } from "./calendar-invites/calendar-invite.module.js";
@@ -34,6 +35,7 @@ import { YoutubeConnectModule } from "./youtube-connect/youtube-connect.module.j
     DatabaseModule,
     IntegrationsModule,
     AuthModule,
+    AgentModule,
     AccountModule,
     BandsModule,
     EventsModule,

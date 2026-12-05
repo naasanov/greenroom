@@ -102,14 +102,20 @@ export class BandsService {
     });
   }
 
-  async listForUser(userId: string): Promise<BandSummary[]> {
+  /** Active bands for a user; `onlyBandId` narrows the list to that one band. */
+  async listForUser(
+    userId: string,
+    onlyBandId?: string,
+  ): Promise<BandSummary[]> {
     const rows = await this.db
       .select({ band: bands, role: memberships.role })
       .from(memberships)
       .innerJoin(bands, eq(bands.id, memberships.bandId))
       .where(and(eq(memberships.userId, userId), isNull(memberships.leftAt)))
       .orderBy(asc(memberships.joinedAt));
-    return rows.map((r) => toSummary(r.band, r.role));
+    return rows
+      .filter((r) => onlyBandId === undefined || r.band.id === onlyBandId)
+      .map((r) => toSummary(r.band, r.role));
   }
 
   async detail(bandId: string, role: BandRole): Promise<BandDetail> {
