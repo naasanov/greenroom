@@ -93,6 +93,7 @@ test("Ultimate Guitar chip adds a reference, saving auto-imports the sheet, read
   const lines = page.getByTestId("chords-line");
   await expect(lines.first()).toBeVisible();
   const before = (await lines.allInnerTexts()).join("|");
+  await page.getByTestId("chords-key-button").click();
   await page.getByTestId("chords-transpose-up").click();
   await expect
     .poll(async () => (await lines.allInnerTexts()).join("|"))
