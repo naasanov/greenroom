@@ -70,7 +70,7 @@ function ChordedLine({
               <span
                 className={cn(
                   "block min-h-[1.25em] pr-[0.6em] font-bold",
-                  theme === "dark" ? "text-amber-300" : "text-blue-700",
+                  theme === "dark" ? "text-amber-200/75" : "text-blue-700",
                 )}
               >
                 {p.chord ?? " "}
@@ -96,7 +96,7 @@ function ChordOnlyLine({
     <div
       className={cn(
         "flex break-inside-avoid flex-wrap gap-x-[1.4em] font-bold leading-snug",
-        theme === "dark" ? "text-amber-300" : "text-blue-700",
+        theme === "dark" ? "text-amber-200/75" : "text-blue-700",
       )}
     >
       {sorted.map((p, i) => (
