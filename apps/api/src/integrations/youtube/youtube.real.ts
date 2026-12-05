@@ -3,6 +3,7 @@ import {
   parseIsoDuration,
   parseYoutubeId,
   youtubePlaylistUrl,
+  YoutubeAddItemsError,
   type YoutubeAddItemsResult,
   type YoutubeAdapter,
   type YoutubeCreatePlaylistResult,
@@ -146,13 +147,27 @@ export class RealYoutubeAdapter implements YoutubeAdapter {
     };
   }
 
-  /** playlistItems.insert per video (50 quota units each), sequential to keep order. */
+  /** Every failure, returned or thrown, carries the ids saved before it. */
   async addPlaylistItems(
     userToken: string,
     playlistId: string,
     videoIds: string[],
   ): Promise<YoutubeAddItemsResult> {
     const added: string[] = [];
+    try {
+      return await this.insertItems(userToken, playlistId, videoIds, added);
+    } catch (err) {
+      throw new YoutubeAddItemsError(added, err);
+    }
+  }
+
+  /** playlistItems.insert per video (50 quota units each), sequential to keep order. */
+  private async insertItems(
+    userToken: string,
+    playlistId: string,
+    videoIds: string[],
+    added: string[],
+  ): Promise<YoutubeAddItemsResult> {
     const rejected: string[] = [];
     for (const videoId of videoIds) {
       const res = await postJson(
@@ -174,13 +189,13 @@ export class RealYoutubeAdapter implements YoutubeAdapter {
         log.warn(
           `playlistItems.insert quota exhausted after ${added.length} of ${videoIds.length} videos`,
         );
-        return { status: "quota-exceeded" };
+        return { status: "quota-exceeded", added };
       }
-      if (reason === "playlistNotFound") return { status: "not-found" };
+      if (reason === "playlistNotFound") return { status: "not-found", added };
       if (reason && VIDEO_REJECTED_REASONS.has(reason)) {
         rejected.push(videoId);
       } else if (res.status === 401 || res.status === 403) {
-        return { status: "unauthorized" };
+        return { status: "unauthorized", added };
       } else if (res.status === 404 || res.status === 400) {
         rejected.push(videoId);
       } else {

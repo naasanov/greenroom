@@ -102,6 +102,6 @@ test("addPlaylistItems stops at quota exhaustion", async () => {
     "bbbbbbbbbbb",
     "ccccccccccc",
   ]);
-  assert.deepEqual(res, { status: "quota-exceeded" });
+  assert.deepEqual(res, { status: "quota-exceeded", added: ["aaaaaaaaaaa"] });
   assert.equal(seen.urls.length, 2);
 });

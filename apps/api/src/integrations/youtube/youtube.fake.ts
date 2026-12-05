@@ -1,6 +1,7 @@
 import {
   parseYoutubeId,
   youtubePlaylistUrl,
+  YoutubeAddItemsError,
   type YoutubeAddItemsResult,
   type YoutubeAdapter,
   type YoutubeCreatePlaylistResult,
@@ -25,6 +26,16 @@ const DEFAULT_VIDEOS: YoutubeVideo[] = [
   },
 ];
 
+/** How `addPlaylistItems` stops; `error` is the thrown (upstream or network) path. */
+export const FAKE_YOUTUBE_ITEM_FAILURES = [
+  "quota-exceeded",
+  "unauthorized",
+  "not-found",
+  "error",
+] as const;
+export type FakeYoutubeItemFailure =
+  (typeof FAKE_YOUTUBE_ITEM_FAILURES)[number];
+
 export interface FakeYoutubePlaylist {
   id: string;
   name: string;
@@ -41,6 +52,10 @@ export class FakeYoutubeAdapter implements YoutubeAdapter {
   private playlists: FakeYoutubePlaylist[] = [];
   private quotaExceeded = false;
   private unavailable = new Set<string>();
+  private itemFailure: {
+    after: number;
+    failure: FakeYoutubeItemFailure;
+  } | null = null;
 
   constructor() {
     this.reset();
@@ -76,17 +91,29 @@ export class FakeYoutubeAdapter implements YoutubeAdapter {
     playlistId: string,
     videoIds: string[],
   ): Promise<YoutubeAddItemsResult> {
-    if (!isUserToken(userToken)) return { status: "unauthorized" };
+    if (!isUserToken(userToken)) return { status: "unauthorized", added: [] };
     const playlist = this.playlists.find((p) => p.id === playlistId);
-    if (!playlist) return { status: "not-found" };
-    if (this.quotaExceeded) return { status: "quota-exceeded" };
+    if (!playlist) return { status: "not-found", added: [] };
+    if (this.quotaExceeded) return { status: "quota-exceeded", added: [] };
     const added: string[] = [];
     const rejected: string[] = [];
     for (const id of videoIds) {
+      if (this.itemFailure && added.length >= this.itemFailure.after) {
+        const { failure } = this.itemFailure;
+        if (failure === "error") {
+          throw new YoutubeAddItemsError(
+            added,
+            new Error("YouTube playlistItems.insert failed (500)"),
+          );
+        }
+        return { status: failure, added };
+      }
       if (this.unavailable.has(id)) rejected.push(id);
-      else added.push(id);
+      else {
+        added.push(id);
+        playlist.videoIds.push(id);
+      }
     }
-    playlist.videoIds.push(...added);
     return { status: "ok", added, rejected };
   }
 
@@ -102,6 +129,13 @@ export class FakeYoutubeAdapter implements YoutubeAdapter {
     this.unavailable = new Set(ids);
   }
 
+  /** Stops playlist item writes once `after` videos are saved; null clears it. */
+  setItemFailure(
+    value: { after: number; failure: FakeYoutubeItemFailure } | null,
+  ): void {
+    this.itemFailure = value;
+  }
+
   /** Playlists created through export, in creation order. */
   createdPlaylists(): FakeYoutubePlaylist[] {
     return this.playlists.map((p) => ({ ...p, videoIds: [...p.videoIds] }));
@@ -115,6 +149,7 @@ export class FakeYoutubeAdapter implements YoutubeAdapter {
     this.playlists = [];
     this.quotaExceeded = false;
     this.unavailable = new Set();
+    this.itemFailure = null;
     this.videos = new Map(DEFAULT_VIDEOS.map((v) => [v.videoId, v]));
   }
 }

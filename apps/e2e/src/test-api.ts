@@ -203,6 +203,16 @@ export class TestApi {
     await this.call("post", "youtube/unavailable-videos", { data: { ids } });
   }
 
+  /** Stops YouTube item writes after `after` saved videos; `null` clears it. */
+  async setYoutubeItemFailure(
+    value: {
+      after: number;
+      failure: "quota-exceeded" | "unauthorized" | "not-found" | "error";
+    } | null,
+  ): Promise<void> {
+    await this.call("post", "youtube/item-failure", { data: value ?? {} });
+  }
+
   /** Seeds the MusicLink fake with platform links for a source URL. */
   async seedMusicLink(
     sourceUrl: string,

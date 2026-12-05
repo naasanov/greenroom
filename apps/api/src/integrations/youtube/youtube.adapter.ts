@@ -25,12 +25,23 @@ export type YoutubeCreatePlaylistResult =
   | { status: "quota-exceeded" }
   | { status: "no-channel" };
 
-/** `rejected` holds ids YouTube refused (removed, private or unknown videos). */
+/** `added` holds ids saved before any stop; `rejected` holds ids YouTube refused (removed, private or unknown). */
 export type YoutubeAddItemsResult =
   | { status: "ok"; added: string[]; rejected: string[] }
-  | { status: "unauthorized" }
-  | { status: "quota-exceeded" }
-  | { status: "not-found" };
+  | { status: "unauthorized"; added: string[] }
+  | { status: "quota-exceeded"; added: string[] }
+  | { status: "not-found"; added: string[] };
+
+/** Thrown by `addPlaylistItems` on an unexpected failure; keeps the cause's message and the ids already saved. */
+export class YoutubeAddItemsError extends Error {
+  constructor(
+    readonly added: string[],
+    cause: unknown,
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "YoutubeAddItemsError";
+  }
+}
 
 export interface YoutubeAdapter {
   /** oEmbed-style lookup from a youtube.com or youtu.be URL. */
