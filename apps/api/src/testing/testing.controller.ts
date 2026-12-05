@@ -36,6 +36,8 @@ import {
   type SentMagicLink,
   SuggestionLookupState,
   type RawRepoData,
+  FAKE_YOUTUBE_ITEM_FAILURES,
+  type FakeYoutubeItemFailure,
 } from "../integrations/index.js";
 import { StagingService } from "../staging/staging.service.js";
 
@@ -284,6 +286,22 @@ export class TestingController {
     ok: true;
   } {
     this.registry.youtube.setUnavailableVideos(body.ids ?? []);
+    return { ok: true };
+  }
+
+  /** Stops YouTube item writes after `after` saved videos; no `failure` clears it. */
+  @Post("youtube/item-failure")
+  @HttpCode(200)
+  setYoutubeItemFailure(
+    @Body() body: { after?: number; failure?: FakeYoutubeItemFailure },
+  ): { ok: true } {
+    const { after = 0, failure } = body;
+    if (failure && !FAKE_YOUTUBE_ITEM_FAILURES.includes(failure)) {
+      throw new BadRequestException(
+        `failure must be one of: ${FAKE_YOUTUBE_ITEM_FAILURES.join(", ")}`,
+      );
+    }
+    this.registry.youtube.setItemFailure(failure ? { after, failure } : null);
     return { ok: true };
   }
 

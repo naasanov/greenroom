@@ -358,7 +358,7 @@ function YoutubeConnectedNote() {
   );
 }
 
-function errorText(message: string, testId: string) {
+function errorText(message: ReactNode, testId: string) {
   return (
     <p role="alert" data-testid={testId} className="text-sm text-destructive">
       {message}
@@ -366,12 +366,25 @@ function errorText(message: string, testId: string) {
   );
 }
 
-function youtubeErrorMessage(error: unknown): string {
+/** The playlist a failed export left behind, when the error body names one. */
+function partialPlaylist(
+  error: unknown,
+): { url: string; exported: number } | null {
+  if (!isApiError(error)) return null;
+  const { playlistUrl, exported } = error.body;
+  return typeof playlistUrl === "string" && typeof exported === "number"
+    ? { url: playlistUrl, exported }
+    : null;
+}
+
+function youtubeFailureReason(error: unknown, partial: boolean): string {
   if (
     isApiError(error, 503) &&
     error.code === YOUTUBE_ERROR_CODES.quotaExceeded
   ) {
-    return "YouTube's daily limit for Greenroom has been reached, so the playlist could not be saved. Try again tomorrow.";
+    return partial
+      ? "YouTube's daily limit for Greenroom has been reached. Try again tomorrow."
+      : "YouTube's daily limit for Greenroom has been reached, so the playlist could not be saved. Try again tomorrow.";
   }
   if (isApiError(error, 409)) {
     if (error.code === YOUTUBE_ERROR_CODES.loginRequired) {
@@ -387,7 +400,30 @@ function youtubeErrorMessage(error: unknown): string {
   ) {
     return "No songs with a YouTube link";
   }
-  return "Could not save to YouTube. Please try again.";
+  return partial
+    ? "The YouTube export did not finish."
+    : "Could not save to YouTube. Please try again.";
+}
+
+function youtubeErrorMessage(error: unknown): ReactNode {
+  const playlist = partialPlaylist(error);
+  const reason = youtubeFailureReason(error, !!playlist);
+  if (!playlist) return reason;
+  const { url, exported } = playlist;
+  return (
+    <>
+      {reason}{" "}
+      {`${exported} ${exported === 1 ? "song was" : "songs were"} saved to the playlist.`}{" "}
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="font-medium underline underline-offset-4"
+      >
+        Open the playlist on YouTube
+      </a>
+    </>
+  );
 }
 
 function spotifyErrorMessage(error: unknown): string {
@@ -444,7 +480,15 @@ function ExportBody({
         ? "connected"
         : "disconnected";
   const spotifyState = statusOf(spotifyStatus);
-  const youtubeState = statusOf(youtubeStatus);
+  // A grant revoked mid-export leaves the stored connection in place, so the
+  // status query still reads connected; the error itself asks to connect.
+  const youtubeRevoked =
+    isApiError(youtubeExport.error, 409) &&
+    youtubeExport.error.code === YOUTUBE_ERROR_CODES.loginRequired &&
+    !!partialPlaylist(youtubeExport.error);
+  const youtubeState = youtubeRevoked
+    ? "disconnected"
+    : statusOf(youtubeStatus);
   const nameOk = !!name.trim();
 
   const spotifyFlight = useSingleFlight(async (value: string) => {
