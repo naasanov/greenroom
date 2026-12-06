@@ -132,7 +132,8 @@ test("Add chords offers the suggestion", async ({ page, testApi }) => {
   ).toHaveCount(0);
   await sheet(page).getByTestId("song-chords-import").click();
   await expect(sheet(page).getByTestId("song-chords-button")).toBeVisible();
-  await expect(sheet(page).getByTestId("song-chords-refresh")).toBeVisible();
+  await sheet(page).getByTestId("song-chords-menu").click();
+  await expect(page.getByTestId("song-chords-refresh")).toBeVisible();
 });
 
 test("Write my own creates a sheet", async ({ page, testApi }) => {
@@ -151,7 +152,10 @@ test("Write my own creates a sheet", async ({ page, testApi }) => {
   );
   await editor.getByTestId("chords-editor-save").click();
   await expect(sheet(page).getByTestId("song-chords-button")).toBeVisible();
-  await expect(sheet(page).getByTestId("song-chords-refresh")).toHaveCount(0);
+  await sheet(page).getByTestId("song-chords-menu").click();
+  await expect(page.getByTestId("song-chords-edit")).toBeVisible();
+  await expect(page.getByTestId("song-chords-refresh")).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   await page.goto(`/songs/${id}/chords`);
   await expect(page.getByTestId("chords-reader")).toContainText("friend");

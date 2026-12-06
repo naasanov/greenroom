@@ -1,6 +1,14 @@
 "use client";
 
-import { Guitar, Loader2, Plus } from "lucide-react";
+import {
+  Guitar,
+  Loader2,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
   CHORD_ERROR_CODES,
@@ -10,6 +18,12 @@ import {
 import { useRouter } from "next/navigation";
 import { ConfirmDialog } from "@/components/app/confirm-dialogs";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { isApiError } from "@/lib/api";
 import {
@@ -198,49 +212,61 @@ export function SongChordsSection({
     };
     return (
       <div className="flex flex-col gap-2" data-testid="song-chords">
-        <Button
-          type="button"
-          size="lg"
-          className="w-full"
-          data-testid="song-chords-button"
-          onClick={openReader}
-        >
-          <Guitar /> Chords
-        </Button>
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex items-center gap-2">
           <Button
             type="button"
-            variant="ghost"
-            size="sm"
-            data-testid="song-chords-edit"
-            disabled={!sheet}
-            onClick={() => setMode("editor")}
+            size="lg"
+            className="min-w-0 flex-1"
+            data-testid="song-chords-button"
+            onClick={openReader}
           >
-            Edit
+            <Guitar /> Chords
           </Button>
-          {sheet?.source === "ultimate-guitar" && sheet.sourceUrl ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              data-testid="song-chords-refresh"
-              disabled={importer.isPending}
-              onClick={() =>
-                sheet.editedAt ? setConfirmRefresh(true) : refresh()
-              }
-            >
-              {importer.isPending ? "Refreshing..." : "Refresh"}
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-testid="song-chords-remove"
-            onClick={() => setConfirmRemove(true)}
-          >
-            Remove chords
-          </Button>
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-lg"
+                aria-label="Chord options"
+                data-testid="song-chords-menu"
+              >
+                {importer.isPending ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <MoreHorizontal />
+                )}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem
+                data-testid="song-chords-edit"
+                disabled={!sheet}
+                onSelect={() => setMode("editor")}
+              >
+                <Pencil /> Edit
+              </DropdownMenuItem>
+              {sheet?.source === "ultimate-guitar" && sheet.sourceUrl ? (
+                <DropdownMenuItem
+                  data-testid="song-chords-refresh"
+                  disabled={importer.isPending}
+                  onSelect={() =>
+                    sheet.editedAt ? setConfirmRefresh(true) : refresh()
+                  }
+                >
+                  <RefreshCw />{" "}
+                  {importer.isPending ? "Refreshing..." : "Refresh"}
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem
+                variant="destructive"
+                data-testid="song-chords-remove"
+                onSelect={() => setConfirmRemove(true)}
+              >
+                <Trash2 /> Remove chords
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
         {errorBlock}
         {removeFailed ? (
