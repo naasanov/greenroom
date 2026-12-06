@@ -14,7 +14,6 @@ import {
   type UpdateAudioMarker,
 } from "@greenroom/shared";
 import { Switch } from "@/components/ui/switch";
-import { cn } from "@/lib/utils";
 import { formatTime } from "./format-time";
 import { parseTime } from "./parse-time";
 import { PlayerSheet } from "./player-sheet";
@@ -321,19 +320,20 @@ export function MarkerSheet({
             key={n.aria}
             type="button"
             aria-label={n.aria}
-            className={`${btn} tabular-nums`}
+            className={`${btn} gap-1 tabular-nums`}
             onClick={() => nudge(n.delta)}
           >
-            <span className="relative">
-              {n.label}
-              <n.Icon
-                aria-hidden
-                className={cn(
-                  "absolute top-1/2 size-4 -translate-y-1/2",
-                  n.delta < 0 ? "right-full mr-1" : "left-full ml-1",
-                )}
-              />
-            </span>
+            {n.delta < 0 ? (
+              <>
+                <n.Icon aria-hidden className="size-4 shrink-0" />
+                <span>{n.label}</span>
+              </>
+            ) : (
+              <>
+                <span>{n.label}</span>
+                <n.Icon aria-hidden className="size-4 shrink-0" />
+              </>
+            )}
           </button>
         ))}
       </div>
