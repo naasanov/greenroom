@@ -20,9 +20,28 @@ const NAMED_ENTITIES: Record<string, string> = {
   gt: ">",
   apos: "'",
   nbsp: " ",
+  hellip: "…",
+  rsquo: "’",
+  lsquo: "‘",
+  rdquo: "”",
+  ldquo: "“",
+  ndash: "–",
+  mdash: "—",
+  prime: "′",
+  eacute: "é",
+  egrave: "è",
+  aacute: "á",
+  iacute: "í",
+  oacute: "ó",
+  uacute: "ú",
+  ntilde: "ñ",
+  uuml: "ü",
+  ouml: "ö",
+  auml: "ä",
+  ccedil: "ç",
 };
 
-/** Decodes the HTML entities found in attribute values (named, decimal and hex). */
+/** Decodes HTML entities (common named ones, decimal and hex), one level deep. */
 export function decodeHtmlEntities(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, body: string) => {
     if (body[0] === "#") {
@@ -110,10 +129,11 @@ export function parseUgTabPage(html: string, url: string): UgTabPage {
   }
   const meta = isObj(view.meta) ? view.meta : {};
   const tuning = isObj(meta.tuning) ? str(meta.tuning.value) : null;
+  // Tab text is HTML-escaped inside the page JSON, so it is decoded once more.
   return {
     ...base,
     isOfficial: false,
-    content,
+    content: decodeHtmlEntities(content),
     key: str(meta.tonality),
     capo: num(meta.capo) || null,
     tuning,

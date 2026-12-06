@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, X } from "lucide-react";
 import { cn } from "cn";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -145,17 +145,27 @@ export function StageView({ gigId }: { gigId: string }) {
       onPointerCancel={onPointerCancel}
     >
       <header className="flex items-center justify-between gap-3 px-4 pt-[max(env(safe-area-inset-top),1rem)] text-neutral-400">
-        <button
-          type="button"
-          aria-label="Exit stage mode"
-          onPointerDown={(e) => e.stopPropagation()}
-          onPointerUp={(e) => e.stopPropagation()}
-          onClick={exit}
-          className="flex size-11 items-center justify-center rounded-full border border-neutral-700 text-neutral-200 hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-white"
-        >
-          <X className="size-6" />
-        </button>
-        <div className="flex min-w-0 flex-col items-end text-sm">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <button
+            type="button"
+            aria-label="Exit stage mode"
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+            onClick={exit}
+            className="flex size-11 shrink-0 items-center justify-center rounded-full border border-neutral-700 text-neutral-200 hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-white"
+          >
+            <X className="size-6" />
+          </button>
+          {song && sheet ? (
+            <h1
+              data-testid="stage-title"
+              className="min-w-0 truncate text-lg font-semibold text-white"
+            >
+              {song.title}
+            </h1>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 min-w-0 flex-col items-end text-sm">
           <span data-testid="stage-position" className="font-medium">
             {song ? `${current + 1} of ${count}` : ""}
           </span>
@@ -173,18 +183,17 @@ export function StageView({ gigId }: { gigId: string }) {
             ref={mainRef}
             className={cn(
               "flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto",
-              sheet ? "justify-start pt-6" : "justify-center px-6 py-6",
+              sheet ? "justify-start" : "justify-center px-6 py-6",
             )}
           >
-            <h1
-              data-testid="stage-title"
-              className={cn(
-                "text-center text-5xl leading-tight font-bold break-words sm:text-7xl",
-                sheet && "px-6",
-              )}
-            >
-              {song.title}
-            </h1>
+            {!sheet ? (
+              <h1
+                data-testid="stage-title"
+                className="text-center text-5xl leading-tight font-bold break-words sm:text-7xl"
+              >
+                {song.title}
+              </h1>
+            ) : null}
             {song.notes ? (
               <p
                 data-testid="stage-notes"
@@ -211,14 +220,43 @@ export function StageView({ gigId }: { gigId: string }) {
           </main>
           <footer
             data-testid="stage-next"
-            className="border-t border-neutral-800 px-6 pt-4 pb-[max(env(safe-area-inset-bottom),1.5rem)]"
+            className="flex items-stretch border-t border-neutral-800"
           >
-            <p className="text-sm font-semibold tracking-wide text-neutral-300 uppercase">
-              {next ? "Next" : "End of setlist"}
-            </p>
-            {next ? (
-              <p className="truncate text-2xl text-neutral-100">{next.title}</p>
-            ) : null}
+            <button
+              type="button"
+              aria-label="Previous song"
+              data-testid="stage-prev"
+              disabled={current === 0}
+              onClick={back}
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+              className="flex w-16 shrink-0 items-center justify-center border-r border-neutral-800 text-neutral-100 hover:bg-neutral-900 active:bg-neutral-800 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white disabled:opacity-30 disabled:hover:bg-transparent"
+            >
+              <ChevronLeft className="size-8" />
+            </button>
+            <div className="min-w-0 flex-1 px-4 pt-2 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
+              <p className="text-sm font-semibold tracking-wide text-neutral-300 uppercase">
+                {next ? "Next" : "End of setlist"}
+              </p>
+              <p
+                className="truncate text-xl text-neutral-100"
+                aria-hidden={next ? undefined : true}
+              >
+                {next ? next.title : " "}
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label="Next song"
+              data-testid="stage-advance"
+              disabled={current >= count - 1}
+              onClick={advance}
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+              className="flex w-16 shrink-0 items-center justify-center border-l border-neutral-800 text-neutral-100 hover:bg-neutral-900 active:bg-neutral-800 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white disabled:opacity-30 disabled:hover:bg-transparent"
+            >
+              <ChevronRight className="size-8" />
+            </button>
           </footer>
         </>
       ) : (

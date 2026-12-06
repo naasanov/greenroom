@@ -13,7 +13,8 @@ interface GlobalPrefs {
 }
 interface SongPrefs {
   transpose: number;
-  capo: number;
+  /** Unset means the sheet's original capo. */
+  capo?: number;
   /** Auto-scroll speed multiplier. */
   speed: number;
 }
@@ -26,7 +27,7 @@ const GLOBAL_DEFAULTS: GlobalPrefs = {
   lyricsOnly: false,
   theme: "dark",
 };
-const SONG_DEFAULTS: SongPrefs = { transpose: 0, capo: 0, speed: 1 };
+const SONG_DEFAULTS: SongPrefs = { transpose: 0, speed: 1 };
 
 function read<T extends object>(key: string, defaults: T): T {
   if (typeof window === "undefined") return defaults;
@@ -55,8 +56,8 @@ export function foldSemitones(n: number): number {
   return m > 6 ? m - 12 : m;
 }
 
-/** Per-device reader preferences: global display settings plus per-song transpose, capo and speed. */
-export function useReaderPrefs(songId: string) {
+/** Per-device reader preferences: global display settings plus per-song transpose, capo (defaulting to the sheet's capo) and speed. */
+export function useReaderPrefs(songId: string, defaultCapo = 0) {
   const [global, setGlobal] = useState<GlobalPrefs>(() =>
     read(GLOBAL_KEY, GLOBAL_DEFAULTS),
   );
@@ -97,7 +98,7 @@ export function useReaderPrefs(songId: string) {
     setLyricsOnly: (v: boolean) => patchGlobal({ lyricsOnly: v }),
     setTheme: (t: ChordsTheme) => patchGlobal({ theme: t }),
     transpose: song.transpose,
-    capo: song.capo,
+    capo: song.capo ?? Math.min(11, Math.max(0, defaultCapo)),
     speed: song.speed,
     setTranspose: (n: number) => patchSong({ transpose: foldSemitones(n) }),
     setCapo: (n: number) => patchSong({ capo: Math.min(11, Math.max(0, n)) }),

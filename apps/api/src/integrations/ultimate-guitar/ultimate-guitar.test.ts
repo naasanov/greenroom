@@ -31,6 +31,14 @@ describe("decodeHtmlEntities", () => {
   it("leaves unknown entities alone and decodes ampersands once", () => {
     assert.equal(decodeHtmlEntities("&bogus; &amp;lt;"), "&bogus; &lt;");
   });
+  it("decodes common typographic entities", () => {
+    assert.equal(
+      decodeHtmlEntities(
+        "Vahan&hellip; it&rsquo;s &ldquo;x&rdquo; &mdash; caf&eacute;",
+      ),
+      "Vahan… it’s “x” — café",
+    );
+  });
 });
 
 describe("parseUgSearchPage", () => {

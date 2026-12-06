@@ -1,6 +1,14 @@
 "use client";
 
-import { ChevronDown, Guitar, Loader2, Plus } from "lucide-react";
+import {
+  Guitar,
+  Loader2,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
   CHORD_ERROR_CODES,
@@ -10,6 +18,12 @@ import {
 import { useRouter } from "next/navigation";
 import { ConfirmDialog } from "@/components/app/confirm-dialogs";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { isApiError } from "@/lib/api";
 import {
@@ -65,7 +79,6 @@ export function SongChordsSection({
   const remove = useDeleteChords(bandId, song.id);
   const [mode, setMode] = useState<"detail" | "reader" | "editor">("detail");
   const [adding, setAdding] = useState(false);
-  const [showOthers, setShowOthers] = useState(false);
   const [paste, setPaste] = useState("");
   const [pasteError, setPasteError] = useState(false);
   const [failed, setFailed] = useState<{ url: string; message: string } | null>(
@@ -141,6 +154,7 @@ export function SongChordsSection({
             sheet={sheet}
             variant="embedded"
             onClose={close}
+            onFullscreen={() => router.push(`/songs/${song.id}/chords`)}
           />
         ) : sheetQuery.isError ? (
           <div
@@ -198,51 +212,61 @@ export function SongChordsSection({
     };
     return (
       <div className="flex flex-col gap-2" data-testid="song-chords">
-        <Button
-          type="button"
-          size="lg"
-          className="w-full"
-          data-testid="song-chords-button"
-          onClick={openReader}
-        >
-          <Guitar /> Chords
-        </Button>
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex items-center gap-2">
           <Button
             type="button"
-            variant="ghost"
-            size="sm"
-            data-testid="song-chords-edit"
-            disabled={!sheet}
-            onClick={() => setMode("editor")}
+            size="lg"
+            className="min-w-0 flex-1"
+            data-testid="song-chords-button"
+            onClick={openReader}
           >
-            Edit
+            <Guitar /> Chords
           </Button>
-          {sheet?.source === "ultimate-guitar" && sheet.sourceUrl ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              data-testid="song-chords-refresh"
-              disabled={importer.isPending}
-              onClick={() =>
-                sheet.editedAt ? setConfirmRefresh(true) : refresh()
-              }
-            >
-              {importer.isPending
-                ? "Refreshing..."
-                : "Refresh from Ultimate Guitar"}
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-testid="song-chords-remove"
-            onClick={() => setConfirmRemove(true)}
-          >
-            Remove chords
-          </Button>
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-lg"
+                aria-label="Chord options"
+                data-testid="song-chords-menu"
+              >
+                {importer.isPending ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <MoreHorizontal />
+                )}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem
+                data-testid="song-chords-edit"
+                disabled={!sheet}
+                onSelect={() => setMode("editor")}
+              >
+                <Pencil /> Edit
+              </DropdownMenuItem>
+              {sheet?.source === "ultimate-guitar" && sheet.sourceUrl ? (
+                <DropdownMenuItem
+                  data-testid="song-chords-refresh"
+                  disabled={importer.isPending}
+                  onSelect={() =>
+                    sheet.editedAt ? setConfirmRefresh(true) : refresh()
+                  }
+                >
+                  <RefreshCw />{" "}
+                  {importer.isPending ? "Refreshing..." : "Refresh"}
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem
+                variant="destructive"
+                data-testid="song-chords-remove"
+                onSelect={() => setConfirmRemove(true)}
+              >
+                <Trash2 /> Remove chords
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
         {errorBlock}
         {removeFailed ? (
@@ -291,7 +315,6 @@ export function SongChordsSection({
   }
 
   const match = suggestion.data?.match ?? null;
-  const others = suggestion.data?.versions ?? [];
   const importPasted = () => {
     if (!isUltimateGuitarUrl(paste)) {
       setPasteError(true);
@@ -328,42 +351,6 @@ export function SongChordsSection({
               >
                 Import
               </Button>
-            </div>
-          ) : null}
-          {others.length > 0 ? (
-            <div className="flex flex-col gap-1.5">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="self-start"
-                data-testid="song-chords-other-versions"
-                aria-expanded={showOthers}
-                onClick={() => setShowOthers((v) => !v)}
-              >
-                Other versions <ChevronDown />
-              </Button>
-              {showOthers ? (
-                <ul className="flex flex-col gap-1.5">
-                  {others.map((v) => (
-                    <li
-                      key={v.url}
-                      data-testid="song-chords-version"
-                      className="flex items-center justify-between gap-2 text-sm"
-                    >
-                      <span>{versionText(v)}</span>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => runImport(v.url)}
-                      >
-                        Import
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
             </div>
           ) : null}
           <div className="flex flex-col gap-1">

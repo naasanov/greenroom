@@ -44,7 +44,7 @@ test("shows the sheet for a song with chords and none for one without", async ({
   await openStage(page);
   await expect(reader(page)).toBeVisible();
   await expect(reader(page)).toContainText("Hello");
-  await expect(reader(page)).toContainText("G");
+  await expect(reader(page).locator('[data-chord="G"]').first()).toBeAttached();
 
   await page.keyboard.press("ArrowRight");
   await expect(title(page)).toHaveText("Midnight Train");
@@ -56,6 +56,7 @@ test("shows the sheet for a song with chords and none for one without", async ({
   test.skip(isMobile, "Mouse drag swipe; touch swipes are not emulated here");
   // Tapping the sheet or a control never navigates.
   await reader(page).getByText("Hello").click();
+  await page.getByTestId("chords-zoom-button").click();
   await page.getByTestId("chords-zoom-in").click();
   await expect(position(page)).toHaveText("1 of 5");
 
