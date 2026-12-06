@@ -1,4 +1,5 @@
 import {
+  MAGIC_REFERENCES,
   SUGGESTIBLE_REFERENCES,
   findMagicReference,
   isSuggestionSourceUrl,
@@ -7,6 +8,7 @@ import {
   youtubeVideoId,
   type MagicReference,
   type ReferenceSuggestion,
+  type ReferenceTag,
   type SongSort,
 } from "@greenroom/shared";
 
@@ -132,18 +134,39 @@ const hostOfUrl = (value: string): string | null => {
   }
 };
 
+/** Position of a chip label in the whitelist (suggestions, then Ultimate Guitar). */
+const whitelistIndex = (label: string): number => {
+  const l = label.trim().toLowerCase();
+  const i = MAGIC_REFERENCES.findIndex((r) => r.label.toLowerCase() === l);
+  return i < 0 ? MAGIC_REFERENCES.length : i;
+};
+
 /**
- * Drops suggestions the song already has, puts references the band has used
- * as keys first, and breaks ties by whitelist order.
+ * Orders chips by how many band songs use their label, highest first. Labels
+ * missing from `tags` count as 0, and ties follow whitelist order.
  */
+export function orderChipsByUsage<T extends { label: string }>(
+  chips: T[],
+  tags: ReferenceTag[],
+): T[] {
+  const counts = new Map<string, number>();
+  for (const t of tags) {
+    const l = t.label.trim().toLowerCase();
+    counts.set(l, (counts.get(l) ?? 0) + t.count);
+  }
+  const count = (c: T) => counts.get(c.label.trim().toLowerCase()) ?? 0;
+  return [...chips].sort(
+    (a, b) =>
+      count(b) - count(a) || whitelistIndex(a.label) - whitelistIndex(b.label),
+  );
+}
+
+/** Drops suggestions the song already has and orders the rest by band usage. */
 export function rankSuggestions(
   suggestions: ReferenceSuggestion[],
   rows: { label: string; value: string }[],
-  usedLabels: string[],
+  tags: ReferenceTag[],
 ): ReferenceSuggestion[] {
-  const used = new Set(usedLabels.map((l) => l.trim().toLowerCase()));
-  const order = (key: string) =>
-    SUGGESTIBLE_REFERENCES.findIndex((r) => r.key === key);
   const hasIt = (s: ReferenceSuggestion) =>
     rows.some((r) => {
       const value = r.value.trim();
@@ -153,9 +176,8 @@ export function rankSuggestions(
       const host = hostOfUrl(s.value);
       return host !== null && hostOfUrl(value) === host;
     });
-  const rank = (s: ReferenceSuggestion) =>
-    used.has(s.label.toLowerCase()) ? 0 : 1;
-  return suggestions
-    .filter((s) => order(s.key) >= 0 && !hasIt(s))
-    .sort((a, b) => rank(a) - rank(b) || order(a.key) - order(b.key));
+  const listed = suggestions.filter(
+    (s) => SUGGESTIBLE_REFERENCES.some((r) => r.key === s.key) && !hasIt(s),
+  );
+  return orderChipsByUsage(listed, tags);
 }
