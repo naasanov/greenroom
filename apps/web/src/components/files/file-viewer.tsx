@@ -73,7 +73,11 @@ export function FileViewer({
       aria-modal="true"
       aria-label={entry.name}
       data-testid="file-viewer"
-      className="fixed inset-0 z-50 flex flex-col bg-black/90 text-white"
+      // The audio player draws drawers and edge fades over its own surface, so its background is solid.
+      className={cn(
+        "fixed inset-0 z-50 flex flex-col text-white",
+        kind === "audio" ? "bg-neutral-950" : "bg-black/90",
+      )}
     >
       <div className="pt-safe flex items-center gap-2 px-3">
         <p className="min-w-0 flex-1 truncate py-3 text-sm font-medium">
