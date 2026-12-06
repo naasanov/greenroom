@@ -7,7 +7,8 @@ Each worker starts its own API + web servers (`src/servers.ts`) on ports 4100+N 
 
 ## Run
 - One-time: `pnpm db:up` (Mac; on the factory Postgres already runs natively, skip it) and `pnpm --filter @greenroom/e2e exec playwright install chromium webkit`.
-- `pnpm test:e2e` from the root builds everything first, then runs.
+- `pnpm test:e2e -- <area>- smoke.spec` from the root builds everything first, then runs only the matching specs (args are Playwright path regex filters, plus any flags).
+- With `CI` unset, `test:e2e` (root or `apps/e2e`) refuses to start unless a spec filter or `-g`/`--grep` is given; flags alone do not count, and `--list` is always allowed. `scripts/run-e2e.mjs` makes that decision (`scripts/e2e-guard.mjs`, unit tested) and drops literal `--` separators so filters reach Playwright. With `CI` set nothing changes.
 - Fast loop after a build: `cd apps/e2e && pnpm exec playwright test --project=desktop -g "name"`.
 - Global setup migrates the base test DB; extra worker DBs are created and migrated on first use. Set `TEST_DATABASE_URL` to override it.
 

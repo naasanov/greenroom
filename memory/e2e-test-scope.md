@@ -5,7 +5,7 @@ type: feedback
 applies-to: apps/e2e/**
 ---
 
-Local validation (orchestrator and subagents) runs only the specs that cover the change plus `tests/smoke.spec.ts`, e.g. `pnpm test:e2e -- events- smoke.spec` from the repo root (args are Playwright path regex filters, not shell globs). Never run the full `pnpm test:e2e` locally, not even at the end of a ticket or before a gate: CI runs the whole suite (4 shards, desktop + iPhone) on every code push to `main`, and that run is the full-suite check. Never use `pnpm --filter @greenroom/e2e test:e2e`: it skips the turbo rebuild and silently tests a stale `.next` build (false failures on 2026-10-21).
+Local validation (orchestrator and subagents) runs only the specs that cover the change plus `tests/smoke.spec.ts`, e.g. `pnpm test:e2e -- events- smoke.spec` from the repo root (args are Playwright path regex filters, not shell globs). Never run the full `pnpm test:e2e` locally, not even at the end of a ticket or before a gate: CI runs the whole suite (4 shards, desktop + iPhone) on every code push to `main`, and that run is the full-suite check. With `CI` unset, `test:e2e` refuses to start without a spec filter or `-g`/`--grep` (flags alone do not count; `--list` is allowed). Never use `pnpm --filter @greenroom/e2e test:e2e`: it skips the turbo rebuild and silently tests a stale `.next` build (false failures on 2026-10-21).
 
 **Why:** the user said on 2026-10-21 that the full suite is too slow to run after every wave, and on 2026-10-27, after a local full run was followed by the same full run in CI: "we should never run all e2e tests locally. That's CI's job."
 
