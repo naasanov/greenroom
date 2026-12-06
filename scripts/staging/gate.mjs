@@ -1,10 +1,9 @@
 // Decides whether a workflow event can change the staged set. CLI writes relevant=true|false.
 import { appendFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { STAGING_LABEL } from "../../packages/shared/src/staging-wire.js";
 import { graphql } from "./github.mjs";
 import { fetchStagingStatus } from "./staged-set.mjs";
-
-export const STAGING_LABEL = "factory:in-staging";
 
 /**
  * closingIssueLabels: label names across the PR's closing issues.
