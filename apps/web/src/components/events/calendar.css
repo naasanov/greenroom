@@ -336,8 +336,6 @@
     flex: 1 1 0;
     flex-direction: column;
     min-height: 0;
-    /* A bare strip under the chips stays clickable for adding another event. */
-    margin-bottom: 1rem;
   }
   .gr-cal
     .fc
