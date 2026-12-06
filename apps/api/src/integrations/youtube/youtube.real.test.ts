@@ -63,6 +63,18 @@ test("createPlaylist maps quota, missing channel and auth failures", async () =>
   });
 });
 
+test("createPlaylist treats 403 rate limits and unknown reasons as failures, not revocation", async () => {
+  const adapter = new RealYoutubeAdapter();
+  for (const reason of ["rateLimitExceeded", "somethingNew"]) {
+    stubFetch([apiError(403, reason)]);
+    await assert.rejects(adapter.createPlaylist("t", { name: "x" }));
+  }
+  stubFetch([apiError(403, "insufficientPermissions")]);
+  assert.deepEqual(await adapter.createPlaylist("t", { name: "x" }), {
+    status: "unauthorized",
+  });
+});
+
 test("createPlaylist rejects a response without a plausible playlist id", async () => {
   stubFetch([reply(200, { id: "bad id!" })]);
   await assert.rejects(

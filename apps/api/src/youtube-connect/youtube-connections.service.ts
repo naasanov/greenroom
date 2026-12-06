@@ -78,6 +78,12 @@ export class YoutubeConnectionsService {
     return token;
   }
 
+  /** Google rejected the user's token on a write: drops the connection so status reads disconnected. */
+  async markRevoked(userId: string): Promise<void> {
+    this.log.warn(`youtube access revoked during a write user=${userId}`);
+    await this.remove(userId);
+  }
+
   loginRequired(): ConflictException {
     return new ConflictException({
       code: YOUTUBE_ERROR_CODES.loginRequired,

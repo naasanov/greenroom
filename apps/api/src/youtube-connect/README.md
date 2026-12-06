@@ -30,6 +30,7 @@ The redirect URI is `${API_PUBLIC_URL}/integrations/youtube/callback`. After the
 - A song's video is its YouTube link, else its YouTube Music link (`youtubeVideoId` in `@greenroom/shared`). Songs with neither, and videos YouTube refuses to add, are `skipped`. Repeated videos are added once.
 - At most 50 videos are added (`YOUTUBE_PLAYLIST_MAX`); extra linked songs are counted in `leftOut`.
 - No connection, a revoked grant, or a connection without the `youtube` scope: `409 { "code": "YOUTUBE_LOGIN_REQUIRED" }`.
+- A playlist write Google rejects as unauthorized (401, or 403 `authError`/`insufficientPermissions`) deletes the connection, so `GET /integrations/youtube` reports `connected: false` until the user reconnects. Rate limits, quota errors and other 403s leave it.
 - Google account without a YouTube channel: `409 { "code": "YOUTUBE_NO_CHANNEL" }`.
 - Daily Data API quota exhausted (`quotaExceeded`): `503 { "code": "YOUTUBE_QUOTA_EXCEEDED" }`. The connection stays.
 - No song has a YouTube link: `422 { "code": "NOTHING_TO_EXPORT" }`, and no playlist is created.

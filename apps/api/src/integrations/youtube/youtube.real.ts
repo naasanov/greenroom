@@ -31,6 +31,14 @@ const WRITE_TIMEOUT_MS = 10000;
 const WRITE_HTTP: HttpOptions = { timeoutMs: WRITE_TIMEOUT_MS, maxRetries: 0 };
 const ID_PATTERN = /^[\w-]{1,64}$/;
 const QUOTA_REASONS = new Set(["quotaExceeded", "dailyLimitExceeded"]);
+// Reasons that mean the grant itself is unusable; other 403s (rate limits, unknown) are not revocation.
+const AUTH_REASONS = new Set([
+  "authError",
+  "insufficientPermissions",
+  "ACCESS_TOKEN_SCOPE_INSUFFICIENT",
+]);
+const isAuthFailure = (status: number, reason: string | null): boolean =>
+  status === 401 || (status === 403 && !!reason && AUTH_REASONS.has(reason));
 const VIDEO_REJECTED_REASONS = new Set([
   "videoNotFound",
   "forbidden",
@@ -141,9 +149,7 @@ export class RealYoutubeAdapter implements YoutubeAdapter {
         return { status: "quota-exceeded" };
       }
       if (reason === "youtubeSignupRequired") return { status: "no-channel" };
-      if (res.status === 401 || res.status === 403) {
-        return { status: "unauthorized" };
-      }
+      if (isAuthFailure(res.status, reason)) return { status: "unauthorized" };
       throw new Error(`YouTube playlists.insert failed (${res.status})`);
     }
     const data = (await res.json().catch(() => null)) as {
@@ -209,7 +215,7 @@ export class RealYoutubeAdapter implements YoutubeAdapter {
       if (reason === "playlistNotFound") return { status: "not-found", added };
       if (reason && VIDEO_REJECTED_REASONS.has(reason)) {
         rejected.push(videoId);
-      } else if (res.status === 401 || res.status === 403) {
+      } else if (isAuthFailure(res.status, reason)) {
         return { status: "unauthorized", added };
       } else if (res.status === 404 || res.status === 400) {
         rejected.push(videoId);

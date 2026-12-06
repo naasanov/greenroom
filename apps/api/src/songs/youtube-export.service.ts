@@ -76,7 +76,7 @@ export class YoutubeExportService {
           message: "That Google account has no YouTube channel",
         });
       }
-      if (created.status !== "ok") throw this.connections.loginRequired();
+      if (created.status !== "ok") throw await this.revoked(userId);
       createdPlaylist = created.playlist;
 
       const added = await this.youtube.addPlaylistItems(
@@ -86,8 +86,7 @@ export class YoutubeExportService {
       );
       exported = added.added.length;
       if (added.status === "quota-exceeded") throw this.quotaExceeded();
-      if (added.status === "unauthorized")
-        throw this.connections.loginRequired();
+      if (added.status === "unauthorized") throw await this.revoked(userId);
       if (added.status !== "ok") {
         throw new BadGatewayException(
           "YouTube could not add songs to the playlist",
@@ -114,6 +113,11 @@ export class YoutubeExportService {
         ? this.withPlaylist(failure, createdPlaylist, exported)
         : failure;
     }
+  }
+
+  private async revoked(userId: string): Promise<HttpException> {
+    await this.connections.markRevoked(userId);
+    return this.connections.loginRequired();
   }
 
   private toHttpError(err: unknown): HttpException {
