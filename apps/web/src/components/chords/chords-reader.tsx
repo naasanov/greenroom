@@ -1,6 +1,13 @@
 "use client";
 
-import { ArrowLeft, Maximize2, Pause, Play, Settings2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ExternalLink,
+  Maximize2,
+  Pause,
+  Play,
+  Settings2,
+} from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -238,6 +245,23 @@ export function ChordsReader({
               .join(" · ")}
           </p>
         </div>
+        {sheet.sourceUrl && (
+          <a
+            href={sheet.sourceUrl}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Open on Ultimate Guitar"
+            data-testid="chords-open-source"
+            className={cn(
+              "inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-lg px-2.5 outline-none focus-visible:ring-2 focus-visible:ring-sky-400 active:opacity-70",
+              theme === "dark"
+                ? "bg-white/10 text-white hover:bg-white/20"
+                : "bg-zinc-900/10 text-zinc-900 hover:bg-zinc-900/20",
+            )}
+          >
+            <ExternalLink className="size-5" />
+          </a>
+        )}
         {onFullscreen && (
           <Btn
             theme={theme}
