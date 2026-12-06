@@ -1,6 +1,6 @@
 "use client";
 
-import { Gauge, Minus, Music, Plus } from "lucide-react";
+import { Gauge, Minus, Music, Plus, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -9,7 +9,7 @@ import {
 } from "@/components/audio-player/use-playback-settings";
 import { PlayerSheet } from "./player-sheet";
 
-export type SettingPanel = "speed" | "pitch";
+export type SettingPanel = "speed" | "pitch" | "volume";
 
 const RATES = [
   0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.1, 1.25, 1.5, 1.75, 2,
@@ -69,6 +69,7 @@ export function SpeedPitchButtons(props: {
   onOpenChange(next: SettingPanel | null): void;
   rate: number;
   semitones: number;
+  volume: number;
 }) {
   const { open, onOpenChange } = props;
   const toggle = (p: SettingPanel) => onOpenChange(open === p ? null : p);
@@ -91,6 +92,15 @@ export function SpeedPitchButtons(props: {
         open={open === "pitch"}
         muted={props.semitones === 0}
         onClick={() => toggle("pitch")}
+      />
+      <TriggerButton
+        testId="volume-button"
+        icon={props.volume === 0 ? <VolumeX /> : <Volume2 />}
+        name="Volume"
+        value={`${Math.round(props.volume * 100)}%`}
+        open={open === "volume"}
+        muted={props.volume === 1}
+        onClick={() => toggle("volume")}
       />
     </>
   );
@@ -157,6 +167,8 @@ export function SpeedPitchSheet(props: {
   semitones: number;
   onRateChange(r: number): void;
   onSemitonesChange(n: number): void;
+  volume: number;
+  onVolumeChange(v: number): void;
 }) {
   const idx = nearestIndex(props.rate);
   const st = props.semitones;
@@ -214,6 +226,65 @@ export function SpeedPitchSheet(props: {
           onInc={() => props.onSemitonesChange(Math.min(MAX_SEMITONES, st + 1))}
           onReset={() => props.onSemitonesChange(0)}
         />
+      </PlayerSheet>
+    );
+  }
+  if (props.open === "volume") {
+    const pct = Math.round(props.volume * 100);
+    const setPct = (n: number) =>
+      props.onVolumeChange(Math.min(100, Math.max(0, n)) / 100);
+    return (
+      <PlayerSheet
+        title="Volume"
+        closeLabel="Close volume"
+        testId="volume-sheet"
+        onClose={props.onClose}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            aria-label="Volume down"
+            disabled={pct <= 0}
+            onClick={() => setPct(pct - 10)}
+            className={stepClass}
+          >
+            <Minus className="size-4" />
+          </button>
+          <input
+            type="range"
+            aria-label="Volume"
+            min={0}
+            max={100}
+            step={1}
+            value={pct}
+            onChange={(e) => setPct(Number(e.target.value))}
+            className="w-full min-w-0 flex-1 accent-white"
+          />
+          <button
+            type="button"
+            aria-label="Volume up"
+            disabled={pct >= 100}
+            onClick={() => setPct(pct + 10)}
+            className={stepClass}
+          >
+            <Plus className="size-4" />
+          </button>
+        </div>
+        <p
+          data-testid="volume-readout"
+          aria-live="polite"
+          className="text-center text-3xl font-semibold tabular-nums"
+        >
+          {pct}%
+        </p>
+        <button
+          type="button"
+          disabled={pct === 100}
+          onClick={() => props.onVolumeChange(1)}
+          className={resetClass}
+        >
+          Reset to 100%
+        </button>
       </PlayerSheet>
     );
   }

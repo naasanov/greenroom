@@ -25,6 +25,7 @@ export interface AudioEngine {
   setLoop(range: { startMs: number; endMs: number } | null): void;
   setRate(rate: number): void;
   setSemitones(n: number): void;
+  setVolume(v: number): void;
 }
 
 interface Opts {
@@ -32,6 +33,7 @@ interface Opts {
   mimeType: string | null;
   rate: number;
   semitones: number;
+  volume: number;
 }
 
 const INITIAL: EngineSnapshot = {
@@ -46,16 +48,24 @@ export function useAudioEngine(src: string, opts: Opts): AudioEngine {
   const [snapshot, setSnapshot] = useState<EngineSnapshot>(INITIAL);
   const [positionMs, setPositionMs] = useState(0);
   const engineRef = useRef<Engine | null>(null);
-  const tuningRef = useRef({ rate: opts.rate, semitones: opts.semitones });
+  const tuningRef = useRef({
+    rate: opts.rate,
+    semitones: opts.semitones,
+    volume: opts.volume,
+  });
 
   const sourceRef = useRef({
     sizeBytes: opts.sizeBytes,
     mimeType: opts.mimeType,
   });
   useEffect(() => {
-    tuningRef.current = { rate: opts.rate, semitones: opts.semitones };
+    tuningRef.current = {
+      rate: opts.rate,
+      semitones: opts.semitones,
+      volume: opts.volume,
+    };
     sourceRef.current = { sizeBytes: opts.sizeBytes, mimeType: opts.mimeType };
-  }, [opts.rate, opts.semitones, opts.sizeBytes, opts.mimeType]);
+  }, [opts.rate, opts.semitones, opts.volume, opts.sizeBytes, opts.mimeType]);
   useEffect(() => {
     const engine = new Engine({
       src,
@@ -63,6 +73,7 @@ export function useAudioEngine(src: string, opts: Opts): AudioEngine {
       mimeType: sourceRef.current.mimeType,
       rate: tuningRef.current.rate,
       semitones: tuningRef.current.semitones,
+      volume: tuningRef.current.volume,
       onState: setSnapshot,
       onPosition: setPositionMs,
     });
@@ -79,6 +90,9 @@ export function useAudioEngine(src: string, opts: Opts): AudioEngine {
   useEffect(() => {
     engineRef.current?.setSemitones(opts.semitones);
   }, [opts.semitones]);
+  useEffect(() => {
+    engineRef.current?.setVolume(opts.volume);
+  }, [opts.volume]);
 
   const controls = useMemo(
     () => ({
@@ -91,6 +105,7 @@ export function useAudioEngine(src: string, opts: Opts): AudioEngine {
         engineRef.current?.setLoop(r),
       setRate: (r: number) => engineRef.current?.setRate(r),
       setSemitones: (n: number) => engineRef.current?.setSemitones(n),
+      setVolume: (v: number) => engineRef.current?.setVolume(v),
     }),
     [],
   );

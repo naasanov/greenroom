@@ -18,6 +18,7 @@ export interface EngineOptions {
   mimeType: string | null;
   rate: number;
   semitones: number;
+  volume: number;
   onState: (snapshot: EngineSnapshot) => void;
   onPosition: (ms: number) => void;
 }
@@ -53,11 +54,13 @@ export class AudioEngine {
   };
   private ctx: AudioContext | null = null;
   private node: StretchNode | null = null;
+  private gain: GainNode | null = null;
   private abort = new AbortController();
   private disposed = false;
   private durationS = 0;
   private rate: number;
   private semitones: number;
+  private volume: number;
   private loop: { start: number; end: number } | null = null;
   private wantPlay = false;
   // Playhead model: position at anchor.ctxTime was anchor.input (seconds).
@@ -69,6 +72,7 @@ export class AudioEngine {
   constructor(private readonly opts: EngineOptions) {
     this.rate = clamp(opts.rate, 0.5, 2);
     this.semitones = Math.round(clamp(opts.semitones, -6, 6));
+    this.volume = clamp(opts.volume, 0, 1);
     // Reset consumers (the hook is reused across src changes) before loading.
     opts.onState(this.snapshot);
     opts.onPosition(0);
@@ -167,7 +171,11 @@ export class AudioEngine {
         node.disconnect();
         return;
       }
-      node.connect(ctx.destination);
+      const gain = ctx.createGain();
+      gain.gain.value = this.volume;
+      node.connect(gain);
+      gain.connect(ctx.destination);
+      this.gain = gain;
       this.node = node;
       this.durationS = buffer.duration;
 
@@ -340,6 +348,15 @@ export class AudioEngine {
     this.applyTuning(this.rate, Math.round(clamp(n, -6, 6)));
   }
 
+  setVolume(v: number) {
+    this.volume = clamp(Number.isFinite(v) ? v : 1, 0, 1);
+    const gain = this.gain;
+    if (!gain) return;
+    if (this.ctx)
+      gain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.01);
+    else gain.gain.value = this.volume;
+  }
+
   private applyTuning(rate: number, semitones: number) {
     if (rate === this.rate && semitones === this.semitones) return;
     const pos = this.currentSeconds();
@@ -355,10 +372,12 @@ export class AudioEngine {
     try {
       this.node?.stop();
       this.node?.disconnect();
+      this.gain?.disconnect();
     } catch {
       // Node may already be torn down.
     }
     this.node = null;
+    this.gain = null;
     void this.ctx?.close().catch(() => {});
     this.ctx = null;
   }

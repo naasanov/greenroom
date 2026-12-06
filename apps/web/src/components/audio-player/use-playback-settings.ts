@@ -6,10 +6,13 @@ export const MIN_RATE = 0.5;
 export const MAX_RATE = 2;
 export const MIN_SEMITONES = -6;
 export const MAX_SEMITONES = 6;
+export const MIN_VOLUME = 0;
+export const MAX_VOLUME = 1;
 
 interface Settings {
   rate: number;
   semitones: number;
+  volume: number;
   loopOpen: boolean;
   loopStartId: string;
   loopEndId: string;
@@ -18,6 +21,7 @@ interface Settings {
 const DEFAULTS: Settings = {
   rate: 1,
   semitones: 0,
+  volume: 1,
   loopOpen: false,
   loopStartId: "",
   loopEndId: "",
@@ -37,6 +41,12 @@ function clampSemitones(v: unknown): number {
     : DEFAULTS.semitones;
 }
 
+function clampVolume(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v)
+    ? Math.min(MAX_VOLUME, Math.max(MIN_VOLUME, v))
+    : DEFAULTS.volume;
+}
+
 function keyFor(bandId: string, fileId: string): string {
   return `greenroom:audio-settings:${bandId}:${fileId}`;
 }
@@ -49,6 +59,7 @@ function read(key: string): Settings {
     return {
       rate: clampRate(parsed?.rate),
       semitones: clampSemitones(parsed?.semitones),
+      volume: clampVolume(parsed?.volume),
       loopOpen: parsed?.loopOpen === true,
       loopStartId: str(parsed?.loopStartId),
       loopEndId: str(parsed?.loopEndId),
@@ -94,6 +105,11 @@ export function usePlaybackSettings(bandId: string, fileId: string) {
     [update],
   );
 
+  const setVolume = useCallback(
+    (v: number) => update({ volume: clampVolume(v) }),
+    [update],
+  );
+
   const setLoop = useCallback(
     (loop: { open: boolean; startId: string; endId: string }) =>
       update({
@@ -112,11 +128,13 @@ export function usePlaybackSettings(bandId: string, fileId: string) {
   return {
     rate: settings.rate,
     semitones: settings.semitones,
+    volume: settings.volume,
     loopOpen: settings.loopOpen,
     loopStartId: settings.loopStartId,
     loopEndId: settings.loopEndId,
     setRate,
     setSemitones,
+    setVolume,
     setLoop,
     setLoopOpen,
   };
