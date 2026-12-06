@@ -211,7 +211,7 @@ export function StageView({ gigId }: { gigId: string }) {
           </main>
           <footer
             data-testid="stage-next"
-            className="flex items-center gap-4 border-t border-neutral-800 px-4 pt-4 pb-[max(env(safe-area-inset-bottom),1.5rem)]"
+            className="flex items-stretch border-t border-neutral-800"
           >
             <button
               type="button"
@@ -221,11 +221,11 @@ export function StageView({ gigId }: { gigId: string }) {
               onClick={back}
               onPointerDown={(e) => e.stopPropagation()}
               onPointerUp={(e) => e.stopPropagation()}
-              className="flex size-16 shrink-0 items-center justify-center rounded-full border border-neutral-700 text-neutral-100 hover:bg-neutral-800 active:bg-neutral-700 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-30 disabled:hover:bg-transparent"
+              className="flex w-20 shrink-0 items-center justify-center border-r border-neutral-800 text-neutral-100 hover:bg-neutral-900 active:bg-neutral-800 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white disabled:opacity-30 disabled:hover:bg-transparent"
             >
-              <ChevronLeft className="size-9" />
+              <ChevronLeft className="size-10" />
             </button>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 px-4 pt-4 pb-[max(env(safe-area-inset-bottom),1.5rem)]">
               <p className="text-sm font-semibold tracking-wide text-neutral-300 uppercase">
                 {next ? "Next" : "End of setlist"}
               </p>
@@ -243,9 +243,9 @@ export function StageView({ gigId }: { gigId: string }) {
               onClick={advance}
               onPointerDown={(e) => e.stopPropagation()}
               onPointerUp={(e) => e.stopPropagation()}
-              className="flex size-16 shrink-0 items-center justify-center rounded-full border border-neutral-700 text-neutral-100 hover:bg-neutral-800 active:bg-neutral-700 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-30 disabled:hover:bg-transparent"
+              className="flex w-20 shrink-0 items-center justify-center border-l border-neutral-800 text-neutral-100 hover:bg-neutral-900 active:bg-neutral-800 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white disabled:opacity-30 disabled:hover:bg-transparent"
             >
-              <ChevronRight className="size-9" />
+              <ChevronRight className="size-10" />
             </button>
           </footer>
         </>
