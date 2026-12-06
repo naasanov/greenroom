@@ -1,6 +1,13 @@
 "use client";
 
-import { Fragment, memo, useMemo } from "react";
+import {
+  Fragment,
+  memo,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from "react";
 import {
   formatChord,
   transposeSheet,
@@ -12,61 +19,13 @@ import { cn } from "cn";
 
 export type ChordsTheme = "dark" | "light";
 
-interface Piece {
-  text: string;
-  chord: string | null;
-  mark?: boolean;
+interface Anchor {
+  pos: number;
+  label: string;
+  mark: boolean;
 }
 
-/** Splits a lyric line into words, attaching each chord to the word it starts in; pads the line so trailing chords keep their columns. */
-function toGroups(
-  lyrics: string,
-  chords: PlacedChord[],
-  marks: PlacedMark[] = [],
-): Piece[][] {
-  const sorted = [
-    ...chords.map((c) => ({
-      pos: c.pos,
-      label: formatChord(c.chord),
-      mark: false,
-    })),
-    ...marks.map((m) => ({ pos: m.pos, label: m.text, mark: true })),
-  ].sort((a, b) => a.pos - b.pos);
-  const width = Math.max(
-    lyrics.length,
-    ...sorted.map((c) => c.pos + c.label.length + 1),
-  );
-  const padded = lyrics.padEnd(width);
-  const pieces: Piece[] = [];
-  const push = (text: string, chord: string | null, mark = false) => {
-    if (text || chord) pieces.push({ text, chord, mark });
-  };
-  const words = (slice: string, firstChord: string | null, mark = false) => {
-    const parts = slice.match(/\s*\S+\s*|\s+/g) ?? [];
-    if (parts.length === 0) return push("", firstChord, mark);
-    parts.forEach((p, i) =>
-      push(p, i === 0 ? firstChord : null, i === 0 && mark),
-    );
-  };
-  if (sorted.length === 0 || sorted[0].pos > 0) {
-    words(padded.slice(0, sorted[0]?.pos ?? padded.length), null);
-  }
-  sorted.forEach((c, i) => {
-    const end = sorted[i + 1]?.pos ?? padded.length;
-    words(padded.slice(Math.min(c.pos, padded.length), end), c.label, c.mark);
-  });
-  const groups: Piece[][] = [];
-  let current: Piece[] = [];
-  for (const p of pieces) {
-    current.push(p);
-    if (/\s$/.test(p.text) || p.text === "") {
-      groups.push(current);
-      current = [];
-    }
-  }
-  if (current.length) groups.push(current);
-  return groups;
-}
+const CHORD_GAP = 6;
 
 function ChordedLine({
   lyrics,
@@ -79,46 +38,128 @@ function ChordedLine({
   marks?: PlacedMark[];
   theme: ChordsTheme;
 }) {
-  const groups = useMemo(
-    () => toGroups(lyrics, chords, marks),
-    [lyrics, chords, marks],
+  const rootRef = useRef<HTMLDivElement>(null);
+  const lastSize = useRef({ w: -1, h: -1 });
+  const anchors = useMemo<Anchor[]>(
+    () =>
+      [
+        ...chords.map((c) => ({
+          pos: c.pos,
+          label: formatChord(c.chord),
+          mark: false,
+        })),
+        ...(marks ?? []).map((m) => ({
+          pos: m.pos,
+          label: m.text,
+          mark: true,
+        })),
+      ].sort((a, b) => a.pos - b.pos),
+    [chords, marks],
   );
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const run = () => {
+      root.style.paddingTop = "0px";
+      const anchorEls = root.querySelectorAll<HTMLElement>("[data-anchor]");
+      const labelEls = root.querySelectorAll<HTMLElement>("[data-label]");
+      const box = root.getBoundingClientRect();
+      const rowRight = new Map<number, number>();
+      const tops: number[] = [];
+      let minTop = 0;
+      labelEls.forEach((label, i) => {
+        const anchor = anchorEls[i];
+        if (!anchor) return;
+        const r = anchor.getBoundingClientRect();
+        const row = Math.round(r.top);
+        const pad = parseFloat(getComputedStyle(label).paddingLeft) || 0;
+        let x = r.left - box.left;
+        const prevRight = rowRight.get(row);
+        if (prevRight !== undefined && x - pad < prevRight + CHORD_GAP) {
+          x = prevRight + CHORD_GAP + pad;
+        }
+        rowRight.set(row, x - pad + label.offsetWidth);
+        const top = r.top - box.top - label.offsetHeight - 1;
+        label.style.left = `${x}px`;
+        tops[i] = top;
+        minTop = Math.min(minTop, top);
+      });
+      const shift = -minTop;
+      if (shift > 0) root.style.paddingTop = `${shift}px`;
+      labelEls.forEach((label, i) => {
+        label.style.top = `${(tops[i] ?? 0) + shift}px`;
+        label.style.visibility = "visible";
+      });
+      const after = root.getBoundingClientRect();
+      lastSize.current = { w: after.width, h: after.height };
+    };
+    run();
+    let cancelled = false;
+    document.fonts?.ready.then(() => {
+      if (!cancelled) run();
+    });
+    const ro = new ResizeObserver(() => {
+      const w = root.clientWidth;
+      const h = root.clientHeight;
+      const last = lastSize.current;
+      if (Math.abs(w - last.w) < 0.5 && Math.abs(h - last.h) < 0.5) return;
+      run();
+    });
+    ro.observe(root);
+    return () => {
+      cancelled = true;
+      ro.disconnect();
+    };
+  }, [lyrics, anchors, theme]);
+
+  const inline = anchors.filter((a) => a.pos < lyrics.length);
+  const trailing = anchors.filter((a) => a.pos >= lyrics.length);
+  const body: ReactNode[] = [];
+  let cursor = 0;
+  inline.forEach((a, i) => {
+    const pos = Math.max(a.pos, cursor);
+    if (pos > cursor) body.push(lyrics.slice(cursor, pos));
+    cursor = pos;
+    body.push(<span key={`a${i}`} data-anchor="" />);
+  });
+  if (cursor < lyrics.length) body.push(lyrics.slice(cursor));
+  if (trailing.length > 0 && lyrics.length > 0) body.push(" ");
+  trailing.forEach((_, i) => {
+    body.push(<span key={`t${i}`} data-anchor="" />);
+  });
+
   return (
     <div
-      className="mb-[0.25em] break-inside-avoid leading-tight"
+      ref={rootRef}
       data-testid="chords-line"
+      className="relative mb-[0.25em] break-inside-avoid"
+      style={{ lineHeight: "2.6em" }}
     >
-      {/* Chords are absolutely placed ::before labels over their column, so lyrics keep their natural spacing and copy cleanly. */}
-      {groups.map((group, gi) => (
-        <span key={gi} className="inline-block whitespace-nowrap align-top">
-          {group.map((p, pi) => (
-            <span
-              key={pi}
-              data-chord={p.chord ?? ""}
-              className={cn(
-                "relative inline-block align-top whitespace-pre pt-[1.55em]",
-                "before:absolute before:top-0 before:left-0 before:h-[1.4em] before:rounded-[0.3em] before:leading-[1.4em] before:font-bold before:whitespace-pre before:content-[attr(data-chord)]",
-                p.chord &&
-                  !p.mark &&
-                  cn(
-                    "before:-ml-[0.25ch] before:px-[0.25ch]",
-                    theme === "dark"
-                      ? "before:bg-white/10 before:text-[oklch(0.72_0.13_160)]"
-                      : "before:bg-zinc-100 before:text-blue-700",
-                  ),
-                p.mark &&
-                  cn(
-                    "before:font-normal",
-                    theme === "dark"
-                      ? "before:text-white/70"
-                      : "before:text-zinc-600",
-                  ),
-              )}
-            >
-              {p.text || " "}
-            </span>
-          ))}
-        </span>
+      <span className="whitespace-pre-wrap">{body}</span>
+      {/* Chord labels are absolutely placed over their anchors and drawn with ::before so copying copies only lyrics. */}
+      {anchors.map((a, i) => (
+        <span
+          key={i}
+          aria-hidden
+          data-label=""
+          data-chord={a.label}
+          style={{ visibility: "hidden" }}
+          className={cn(
+            "pointer-events-none absolute top-0 left-0 select-none whitespace-nowrap text-[0.8em] leading-[1.3] font-bold before:content-[attr(data-chord)]",
+            a.mark
+              ? cn(
+                  "font-normal",
+                  theme === "dark" ? "text-white/70" : "text-zinc-600",
+                )
+              : cn(
+                  "rounded-[0.3em] px-[0.25em] -ml-[0.25em]",
+                  theme === "dark"
+                    ? "bg-white/10 text-[oklch(0.72_0.13_160)]"
+                    : "bg-zinc-100 text-blue-700",
+                ),
+          )}
+        />
       ))}
     </div>
   );
@@ -202,7 +243,7 @@ export const ChordSheetView = memo(function ChordSheetView({
     <div
       data-testid="chords-sheet"
       className={cn(
-        "max-w-full break-words font-mono",
+        "max-w-full break-words",
         twoColumns && "columns-2 gap-10",
         theme === "dark" ? "text-white" : "text-zinc-900",
       )}
