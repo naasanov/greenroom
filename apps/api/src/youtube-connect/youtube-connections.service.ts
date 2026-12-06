@@ -78,6 +78,32 @@ export class YoutubeConnectionsService {
     return token;
   }
 
+  /**
+   * Google answered a write with 401. Forces one refresh of the stored grant: an
+   * invalid grant removes the connection, a successful refresh keeps it (the token had expired).
+   */
+  async confirmRevoked(userId: string): Promise<void> {
+    try {
+      await this.getAccessToken(userId, true);
+    } catch (err) {
+      this.log.warn(
+        `youtube refresh after a rejected write failed user=${userId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  /**
+   * The grant lacks the YouTube permission, so the connection is removed to ask for a reconnect.
+   * A different stored token than the one that failed means a newer connection, which stays.
+   */
+  async dropInsufficientScope(userId: string, failedToken: string) {
+    const row = await this.find(userId);
+    if (!row?.accessTokenEncrypted) return;
+    if (decryptToken(row.accessTokenEncrypted) !== failedToken) return;
+    this.log.warn(`youtube grant lacks write permission user=${userId}`);
+    await this.remove(userId);
+  }
+
   loginRequired(): ConflictException {
     return new ConflictException({
       code: YOUTUBE_ERROR_CODES.loginRequired,
@@ -167,22 +193,31 @@ export class YoutubeConnectionsService {
   }
 
   /**
-   * A usable access token, refreshing when near expiry. Null means the user is
-   * not connected (including when Google revoked the grant, which also removes the row).
+   * A usable access token, refreshing when near expiry (or always with `force`). Null means the
+   * user is not connected (including when Google revoked the grant, which also removes the row).
    */
-  getAccessToken(userId: string): Promise<string | null> {
+  getAccessToken(userId: string, force = false): Promise<string | null> {
     const pending =
       this.refreshing.get(userId) ??
-      this.resolveToken(userId).finally(() => this.refreshing.delete(userId));
+      this.resolveToken(userId, force).finally(() =>
+        this.refreshing.delete(userId),
+      );
     this.refreshing.set(userId, pending);
     return pending;
   }
 
-  private async resolveToken(userId: string): Promise<string | null> {
+  private async resolveToken(
+    userId: string,
+    force: boolean,
+  ): Promise<string | null> {
     const row = await this.find(userId);
     if (!row) return null;
     const exp = row.accessTokenExpiresAt?.getTime() ?? 0;
-    if (row.accessTokenEncrypted && exp - EXPIRY_SKEW_MS > Date.now()) {
+    if (
+      !force &&
+      row.accessTokenEncrypted &&
+      exp - EXPIRY_SKEW_MS > Date.now()
+    ) {
       return decryptToken(row.accessTokenEncrypted);
     }
     const res = await this.google.refreshAccessToken(

@@ -85,3 +85,32 @@ test("a failure on the first insert reports nothing saved", async () => {
     return true;
   });
 });
+
+for (const reason of ["rateLimitExceeded", "somethingNew"]) {
+  test(`a 403 ${reason} on insert is a failure, not unauthorized`, async () => {
+    stubFetch([apiError(403, reason)]);
+    await assert.rejects(add(), (err) => {
+      assert.ok(err instanceof YoutubeAddItemsError);
+      assert.match(err.message, /playlistItems\.insert failed \(403\)/);
+      return true;
+    });
+  });
+}
+
+test("a 403 forbidden on insert refuses only that video", async () => {
+  stubFetch([apiError(403, "forbidden"), ok(), ok(), ok()]);
+  assert.deepEqual(await add(), {
+    status: "ok",
+    added: IDS.slice(1),
+    rejected: [IDS[0]],
+  });
+});
+
+test("a 403 insufficientPermissions on insert is unauthorized for a missing scope", async () => {
+  stubFetch([ok(), apiError(403, "insufficientPermissions")]);
+  assert.deepEqual(await add(), {
+    status: "unauthorized",
+    added: [IDS[0]],
+    insufficientScope: true,
+  });
+});

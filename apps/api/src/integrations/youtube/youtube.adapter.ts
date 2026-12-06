@@ -18,17 +18,20 @@ export interface YoutubePlaylist {
   name: string;
 }
 
-/** `quota-exceeded` is the Data API's daily quota running out; `no-channel` is an account without a YouTube channel. */
+/**
+ * `quota-exceeded` is the Data API's daily quota running out; `no-channel` is an account without a YouTube channel.
+ * `unauthorized` with `insufficientScope` means the grant lacks the YouTube permission, so a token refresh cannot fix it.
+ */
 export type YoutubeCreatePlaylistResult =
   | { status: "ok"; playlist: YoutubePlaylist }
-  | { status: "unauthorized" }
+  | { status: "unauthorized"; insufficientScope?: true }
   | { status: "quota-exceeded" }
   | { status: "no-channel" };
 
 /** `added` holds ids saved before any stop; `rejected` holds ids YouTube refused (removed, private or unknown). */
 export type YoutubeAddItemsResult =
   | { status: "ok"; added: string[]; rejected: string[] }
-  | { status: "unauthorized"; added: string[] }
+  | { status: "unauthorized"; added: string[]; insufficientScope?: true }
   | { status: "quota-exceeded"; added: string[] }
   | { status: "not-found"; added: string[] };
 

@@ -480,15 +480,7 @@ function ExportBody({
         ? "connected"
         : "disconnected";
   const spotifyState = statusOf(spotifyStatus);
-  // A grant revoked mid-export leaves the stored connection in place, so the
-  // status query still reads connected; the error itself asks to connect.
-  const youtubeRevoked =
-    isApiError(youtubeExport.error, 409) &&
-    youtubeExport.error.code === YOUTUBE_ERROR_CODES.loginRequired &&
-    !!partialPlaylist(youtubeExport.error);
-  const youtubeState = youtubeRevoked
-    ? "disconnected"
-    : statusOf(youtubeStatus);
+  const youtubeState = statusOf(youtubeStatus);
   const nameOk = !!name.trim();
 
   const spotifyFlight = useSingleFlight(async (value: string) => {
