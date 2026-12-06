@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useSaveChords } from "@/lib/queries/chords";
+import { useResolvedTheme } from "@/lib/theme";
 import { ChordSheetView } from "./chord-sheet-view";
 
 const PLACEHOLDER = `[Verse]
@@ -37,6 +38,7 @@ export function ChordsEditor({
     existing ? sheetToPlainText(existing.sheet) : "",
   );
   const save = useSaveChords(bandId, songId);
+  const appTheme = useResolvedTheme();
   const deferred = useDeferredValue(text);
   const preview = useMemo(() => parsePlainText(deferred), [deferred]);
   const empty = text.trim() === "";
@@ -92,10 +94,12 @@ export function ChordsEditor({
         <p className="text-xs font-medium text-muted-foreground">Preview</p>
         <div
           data-testid="chords-editor-preview"
-          className="overflow-x-auto rounded-xl border bg-white p-3"
+          className="overflow-x-auto rounded-xl border bg-card p-3"
         >
           {empty ? (
-            <p className="text-sm text-zinc-500">Nothing to preview yet.</p>
+            <p className="text-sm text-muted-foreground">
+              Nothing to preview yet.
+            </p>
           ) : (
             <ChordSheetView
               sheet={preview}
@@ -103,7 +107,7 @@ export function ChordsEditor({
               preferFlats={false}
               fontSize={14}
               lyricsOnly={false}
-              theme="light"
+              theme={appTheme}
               twoColumns={false}
             />
           )}
