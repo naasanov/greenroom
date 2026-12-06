@@ -20,10 +20,7 @@ export function MarkerList({
   addDisabled: boolean;
 }) {
   return (
-    <ul
-      aria-label="Markers"
-      className="flex max-h-full min-h-0 flex-col gap-1 overflow-y-auto overscroll-contain"
-    >
+    <ul aria-label="Markers" className="flex shrink-0 flex-col gap-1">
       {markers.length === 0 && (
         <li
           data-testid="marker-empty"
