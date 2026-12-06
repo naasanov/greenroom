@@ -68,6 +68,7 @@ export function Waveform(props: {
   const areaRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [width, setWidth] = useState(0);
+  const [dragOrder, setDragOrder] = useState<string[] | null>(null);
   const dragPointer = useRef<number | null>(null);
   const dragStartMs = useRef(0);
   const dragLastMs = useRef(0);
@@ -143,6 +144,16 @@ export function Waveform(props: {
   const editingId = editing?.id ?? null;
   const flags = layoutFlags(markers, durationMs, width, editingId);
   const usedRows = flags.reduce((n, f) => Math.max(n, f.row + 1), 0);
+  // Row 0 sits directly above the waveform; higher rows stack upward.
+  const rowTop = (row: number) => (usedRows - 1 - row) * FLAG_ROW_HEIGHT;
+  // Button order is frozen during a drag so the dragged node never moves and keeps pointer capture.
+  const rank = (id: string) => {
+    const i = dragOrder ? dragOrder.indexOf(id) : -1;
+    return i === -1 ? Number.MAX_SAFE_INTEGER : i;
+  };
+  const orderedFlags = dragOrder
+    ? [...flags].sort((a, b) => rank(a.marker.id) - rank(b.marker.id))
+    : flags;
 
   function seekFromPointer(clientX: number) {
     const el = areaRef.current;
@@ -156,6 +167,7 @@ export function Waveform(props: {
 
   function endDrag() {
     dragPointer.current = null;
+    setDragOrder(null);
   }
 
   return (
@@ -166,7 +178,7 @@ export function Waveform(props: {
         data-testid="waveform-flags"
       >
         {flags.map(({ marker, row, x }) => {
-          const top = row * FLAG_ROW_HEIGHT + 22;
+          const top = rowTop(row) + 22;
           const height = usedRows * FLAG_ROW_HEIGHT - top;
           if (height <= 0) return null;
           const isEdited = !!editing && marker.id === editing.id;
@@ -186,7 +198,7 @@ export function Waveform(props: {
             />
           );
         })}
-        {flags.map(({ marker, row, left, width: w, alignRight }) => {
+        {orderedFlags.map(({ marker, row, left, width: w, alignRight }) => {
           const dragging = editing && marker.id === editing.id ? editing : null;
           return (
             <button
@@ -215,6 +227,7 @@ export function Waveform(props: {
                       dragLastMs.current = dragging.positionMs;
                       dragStartX.current = e.clientX;
                       dragMoved.current = false;
+                      setDragOrder(flags.map((f) => f.marker.id));
                     }
                   : undefined
               }
@@ -285,7 +298,7 @@ export function Waveform(props: {
                     }
                   : undefined
               }
-              style={{ left, width: w, top: row * FLAG_ROW_HEIGHT }}
+              style={{ left, width: w, top: rowTop(row) }}
               className={cn(
                 "absolute flex h-[22px] items-center rounded-sm bg-amber-400 px-1.5 text-xs font-medium text-black focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none",
                 alignRight ? "justify-end rounded-br-none" : "rounded-bl-none",
