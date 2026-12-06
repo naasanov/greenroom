@@ -271,3 +271,88 @@ test("a YouTube Music link counts as a YouTube link", async ({
   expect(playlist!.videoIds).toContain("musicOnly01");
   expect(playlist!.videoIds).toHaveLength(4);
 });
+
+/** Signs Ava in with YouTube connected and opens the export dialog. */
+async function openConnectedExport(
+  page: Page,
+  cookie: Parameters<typeof apiWithCookie>[0],
+) {
+  const api = await apiWithCookie(cookie);
+  await connectYoutube(api);
+  await api.dispose();
+  await openExport(page);
+}
+
+const partialLink = (page: Page) =>
+  dialog(page).getByRole("link", { name: "Open the playlist on YouTube" });
+
+async function expectPartialPlaylist(page: Page, count: string) {
+  const error = dialog(page).getByTestId("export-youtube-error");
+  await expect(error).toContainText(`${count} saved to the playlist.`);
+  await expect(error).not.toContainText("could not be saved");
+  await expect(partialLink(page)).toHaveAttribute(
+    "href",
+    "https://www.youtube.com/playlist?list=fakeYtPlaylist1",
+  );
+  await expect(partialLink(page)).toHaveAttribute("target", "_blank");
+  await expect(partialLink(page)).toHaveAttribute("rel", "noopener noreferrer");
+}
+
+test("quota running out mid-export links the partial playlist at mobile width", async ({
+  page,
+  testApi,
+  loginAs,
+}) => {
+  await testApi.seed("band");
+  const { cookie } = await loginAs(USERS.ava.email);
+  await page.setViewportSize({ width: 375, height: 700 });
+  await testApi.setYoutubeItemFailure({ after: 1, failure: "quota-exceeded" });
+  await openConnectedExport(page, cookie);
+  await save(page).click();
+
+  await expect(dialog(page).getByTestId("export-youtube-error")).toContainText(
+    "daily limit",
+  );
+  await expectPartialPlaylist(page, "1 song was");
+  await expect(partialLink(page)).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() => dialog(page).evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBe(0);
+  await expect(save(page)).toBeEnabled();
+});
+
+test("an upstream failure mid-export reports the count and link", async ({
+  page,
+  testApi,
+  loginAs,
+}) => {
+  await testApi.seed("band");
+  const { cookie } = await loginAs(USERS.ava.email);
+  await testApi.setYoutubeItemFailure({ after: 2, failure: "error" });
+  await openConnectedExport(page, cookie);
+  await save(page).click();
+
+  await expect(dialog(page).getByTestId("export-youtube-error")).toContainText(
+    "did not finish",
+  );
+  await expectPartialPlaylist(page, "2 songs were");
+});
+
+test("a grant revoked mid-export shows the connect prompt with the partial playlist", async ({
+  page,
+  testApi,
+  loginAs,
+}) => {
+  await testApi.seed("band");
+  const { cookie } = await loginAs(USERS.ava.email);
+  await testApi.setYoutubeItemFailure({ after: 0, failure: "unauthorized" });
+  await openConnectedExport(page, cookie);
+  await save(page).click();
+
+  await expect(dialog(page).getByTestId("export-youtube-error")).toContainText(
+    "no longer valid",
+  );
+  await expectPartialPlaylist(page, "0 songs were");
+  await expect(connectButton(page)).toBeVisible();
+  await expect(save(page)).toHaveCount(0);
+});
