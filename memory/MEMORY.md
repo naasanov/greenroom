@@ -65,3 +65,6 @@ Before adding an entry, check for an existing one that covers it and update that
 - [Soft-deleted song references](soft-deleted-song-refs.md) — songId can point at a deleted song; treat unresolved ids as unlinked once the list has loaded
 - [Dropdown reopen in specs](e2e-dropdown-reopen.md) — wait for the menu to be gone before pressing its trigger again
 - [Non-retrying e2e reads](e2e-nonretrying-reads.md) — poll DOM reads; openGallery returns before media data arrives
+- [OAuth 401 expiry vs revoked](oauth-401-expiry-vs-revoked.md) — a 401 on a write can be an expired access token; confirm with a forced refresh, only invalid_grant drops the connection
+- [Calendar CSS specificity](calendar-css-specificity.md) — calendar.css overrides use 5-class selectors; a shorter override silently loses
+
