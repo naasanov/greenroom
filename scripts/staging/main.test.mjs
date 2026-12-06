@@ -265,7 +265,7 @@ test("abort leaves a live main alone", async () => {
   assert.deepEqual(x.statusesOf(MAIN), []);
 });
 
-test("abort also errors a head that already got a rejection", async () => {
+test("abort keeps a rejection sticky and errors the other pending heads", async () => {
   const x = await run({
     github: github([1, 2]),
     fly: { prod: { "greenroom-web": "reachable" } },
@@ -277,8 +277,8 @@ test("abort also errors a head that already got a rejection", async () => {
   assert.deepEqual(x.statusesOf(head(2)), [
     ["pending", "deploying"],
     ["failure", "failed: bad"],
-    ["error", ABORTED],
   ]);
+  assert.deepEqual(x.last(1), ["error", ABORTED]);
 });
 
 test("abort on the retry's state read settles dropped and pending heads", async () => {
@@ -295,27 +295,40 @@ test("abort on the retry's state read settles dropped and pending heads", async 
   assert.equal(x.failed, 1);
 });
 
-// Current behavior: main's status is not read yet, so even a live main is marked error.
-test("abort at the first state read errors main without reading it", async () => {
+test("abort at the first state read leaves a live main alone", async () => {
   const x = await run({
     github: github([1], { [MAIN]: LIVE }),
     fly: { states: [new Error("ssh down")] },
   });
-  assert.deepEqual(x.github.posts, [[MAIN, "error", ABORTED]]);
+  assert.deepEqual(x.statusesOf(MAIN), []);
   assert.deepEqual(x.sleeps, [10000, 10000, 10000]);
   assert.equal(x.failed, 1);
 });
 
-// Current behavior: an unreadable main status counts as "not live".
-test("an unreadable main status is overwritten like a new one", async () => {
+test("abort at the first state read errors a main that is not live", async () => {
   const x = await run({
-    github: github([1], { [MAIN]: LIVE }, { statusReadFails: [MAIN] }),
-    fly: { prod: { "greenroom-web": "reachable" } },
+    github: github([1]),
+    fly: { states: [new Error("ssh down")] },
   });
-  assert.deepEqual(x.statusesOf(MAIN), [
-    ["pending", "deploying"],
-    ["error", ABORTED],
-  ]);
+  assert.deepEqual(x.github.posts, [[MAIN, "error", ABORTED]]);
+});
+
+// An unreadable main status is unknown: only a success may overwrite it.
+test("an unreadable main status is never overwritten by pending, error or failure", async () => {
+  const unreadable = { statusReadFails: [MAIN] };
+  const cases = {
+    abort: { prod: { "greenroom-web": "reachable" } },
+    failure: { webStatus: 500, states: [state({ stagedPrs: [1] })] },
+  };
+  for (const [name, fly] of Object.entries(cases)) {
+    const x = await run({
+      github: github([1], { [MAIN]: LIVE, [head(1)]: LIVE }, unreadable),
+      fly,
+    });
+    assert.deepEqual(x.statusesOf(MAIN), [], name);
+  }
+  const x = await run({ github: github([1], { [MAIN]: LIVE }, unreadable) });
+  assert.deepEqual(x.statusesOf(MAIN), [["success", "live on staging"]]);
 });
 
 test("an abort before main is known posts nothing", async () => {
@@ -348,13 +361,30 @@ test("a state read without JSON is retried and then aborts", async () => {
   );
 });
 
-// Current behavior: the old SHA stays pending, and the finalizer only reads current heads.
-test("a head that moves after being marked pending stays pending", async () => {
-  const x = harness({ github: github([1]) });
-  let reads = 0;
-  x.run.github.prHead = async () => (++reads === 1 ? head(1) : "moved");
-  await main(x.run);
-  assert.deepEqual(x.github.current.get(head(1)).state, "pending");
+// The head moves after the pending mark; the old SHA still gets its terminal status.
+test("a marked head that moves gets a terminal status on its old SHA", async () => {
+  const cases = {
+    success: [{}, "success", "live on staging"],
+    failure: [
+      { webStatus: 500, states: [state({ stagedPrs: [] })] },
+      "failure",
+      "failed: health check",
+    ],
+    abort: [{ prod: { "greenroom-web": "reachable" } }, "error", ABORTED],
+  };
+  for (const [name, [fly, status, text]] of Object.entries(cases)) {
+    const x = harness({ github: github([1]), fly });
+    const seen = new Set();
+    x.run.github.prHead = async (n) =>
+      seen.has(n) || !seen.add(n) ? "moved" : head(n);
+    await main(x.run);
+    assert.deepEqual(
+      x.github.posts.filter((p) => p[0] === head(1)).at(-1),
+      [head(1), status, text],
+      name,
+    );
+    assert.notEqual(x.github.current.get(head(1)).state, "pending", name);
+  }
 });
 
 test("a moved head gets no status", async () => {

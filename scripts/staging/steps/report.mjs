@@ -9,34 +9,45 @@ import {
   orphanComment,
   orphanMarker,
 } from "../policy.mjs";
-import { descriptions } from "../status.mjs";
+import { descriptions, isStickyFailure } from "../status.mjs";
 
 const ABORTED = "run aborted, see the run log";
 
-// No-op in a dry run; skipped when the PR head moved. Never throws for a failed post.
+const isMarked = (r, pr) =>
+  r.pendingPrs.some((p) => p.headRefOid === pr.headRefOid);
+
+// No-op in a dry run. A head this run never marked pending gets nothing once it moved; a
+// marked one always gets its status on the old SHA. Never throws for a failed post.
 export async function setPrStatus(r, pr, state, description) {
   if (r.opts.dryRun) return;
   try {
-    if ((await r.github.prHead(pr.number)) !== pr.headRefOid) {
+    if (
+      !isMarked(r, pr) &&
+      (await r.github.prHead(pr.number)) !== pr.headRefOid
+    ) {
       r.log(`#${pr.number} head moved; not posting status`);
       return;
     }
+    if (state === "pending") r.pendingPrs.push(pr);
     const tag = r.appliedTags.get(pr.number);
     const text =
       state === "failure" && tag
         ? appendMigrationNote(description, tag)
         : description;
     await r.github.postStatus(pr.headRefOid, state, text);
+    if (isStickyFailure({ state, description: text }))
+      r.stickyShas.add(pr.headRefOid);
   } catch (err) {
     r.log(`warning: status for #${pr.number} failed: ${errLine(err)}`);
   }
 }
 
-// A main SHA that is already live keeps its success: the rollback restored it.
+// Main keeps a live success, and a status that could not be read is never overwritten.
 async function setMainStatus(r, state, description) {
   if (r.opts.dryRun) return;
-  if (state !== "success" && state !== "pending" && r.mainWasLive) {
-    r.log(`main stays live; not posting ${state}: ${description}`);
+  if (state !== "success" && (r.mainWasLive || !r.mainKnown)) {
+    const why = r.mainWasLive ? "main stays live" : "main status unreadable";
+    r.log(`${why}; not posting ${state}: ${description}`);
     return;
   }
   try {
@@ -46,20 +57,22 @@ async function setMainStatus(r, state, description) {
   }
 }
 
-/** Marks new heads and main as deploying, and records whether main is already live. */
+/** Reads main's status before anything can be posted on it; a failed read leaves main unknown. */
+export async function readMainStatus(r) {
+  try {
+    r.mainStatus = await r.github.stagingStatus(r.mainSha);
+    r.mainKnown = true;
+    r.mainWasLive = r.mainStatus?.state === "success";
+  } catch {}
+}
+
+/** Marks new heads and main as deploying. */
 export async function markDeploying(r, included, statuses) {
   for (const pr of included) {
-    if (needsPending(statuses.get(pr.headRefOid))) {
-      r.pendingPrs.push(pr);
+    if (needsPending(statuses.get(pr.headRefOid)))
       await setPrStatus(r, pr, "pending", descriptions.deploying());
-    }
   }
-  let mainStatus;
-  try {
-    mainStatus = await r.github.stagingStatus(r.mainSha);
-  } catch {}
-  r.mainWasLive = mainStatus?.state === "success";
-  if (needsPending(mainStatus))
+  if (r.mainKnown && needsPending(r.mainStatus))
     await setMainStatus(r, "pending", descriptions.deploying());
 }
 
@@ -86,12 +99,15 @@ export async function reportFailure(r, dropped, result, neverLive, reason) {
   writeSummary(r);
 }
 
-/** Errors every head this run marked pending, and main unless it is known live. */
+/** Errors every head this run marked pending except sticky rejections, and main unless live or unknown. */
 export async function reportAbort(r, err) {
   r.error(`staging run aborted: ${errLine(err)}`);
   r.summary.notes.push(`aborted: ${errLine(err)}`);
   writeSummary(r);
-  for (const pr of r.pendingPrs) await setPrStatus(r, pr, "error", ABORTED);
+  for (const pr of r.pendingPrs) {
+    if (!r.stickyShas.has(pr.headRefOid))
+      await setPrStatus(r, pr, "error", ABORTED);
+  }
   if (r.mainSha) await setMainStatus(r, "error", ABORTED);
 }
 
