@@ -4,35 +4,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import {
   driveStatusSchema,
-  filesFolderListingSchema,
   gigMediaSchema,
   setFileSongsResultSchema,
   songFileSchema,
 } from "@greenroom/shared";
 import { api, getApiUrl } from "@/lib/api";
+import { filesKeys } from "@/lib/queries/files";
 import { googleKeys } from "@/lib/queries/google";
 
-const filesKey = (bandId: string) => ["bands", bandId, "files"] as const;
 const songFilesKey = (bandId: string, songId: string) =>
   ["bands", bandId, "songs", songId, "files"] as const;
-
-/** Live listing of one Drive folder inside the Files root ("root" is the root itself). */
-export function useFolderListing(
-  bandId: string,
-  folderId: string | null,
-  enabled = true,
-) {
-  return useQuery({
-    queryKey: [...filesKey(bandId), "folder", folderId ?? "root"] as const,
-    enabled,
-    gcTime: 0,
-    retry: false,
-    queryFn: () =>
-      api(`/bands/${bandId}/files/folder/${folderId ?? "root"}`, {
-        schema: filesFolderListingSchema,
-      }),
-  });
-}
 
 /** Sets the gigs root to an existing folder, or creates a new "Gigs" folder. */
 export function useSetGigsFolder(bandId: string) {
@@ -46,7 +27,7 @@ export function useSetGigsFolder(bandId: string) {
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: googleKeys.all(bandId) });
-      void qc.invalidateQueries({ queryKey: filesKey(bandId) });
+      void qc.invalidateQueries({ queryKey: filesKeys.all(bandId) });
     },
   });
 }
@@ -63,7 +44,7 @@ export function useLinkGigFolder(bandId: string, gigId: string) {
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: googleKeys.media(bandId) });
-      void qc.invalidateQueries({ queryKey: filesKey(bandId) });
+      void qc.invalidateQueries({ queryKey: filesKeys.all(bandId) });
     },
   });
 }
@@ -91,7 +72,7 @@ export function useSetFileSongs(bandId: string, songId: string) {
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: songFilesKey(bandId, songId) });
-      void qc.invalidateQueries({ queryKey: filesKey(bandId) });
+      void qc.invalidateQueries({ queryKey: filesKeys.all(bandId) });
     },
   });
 }
@@ -106,7 +87,7 @@ export function useUnlinkSongFile(bandId: string, songId: string) {
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: songFilesKey(bandId, songId) });
-      void qc.invalidateQueries({ queryKey: filesKey(bandId) });
+      void qc.invalidateQueries({ queryKey: filesKeys.all(bandId) });
     },
   });
 }
