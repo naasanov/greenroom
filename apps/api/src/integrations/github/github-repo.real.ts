@@ -26,7 +26,7 @@ query($owner: String!, $name: String!) {
           nodes { number title url body labels(first: 20) { nodes { name } } }
         }
         lastCommit: commits(last: 1) {
-          nodes { commit { oid status { context(name: "staging") { state } } } }
+          nodes { commit { oid status { context(name: "staging") { state description } } } }
         }
         commits(last: 100) {
           nodes { commit { oid messageHeadline authoredDate parents { totalCount } } }
@@ -53,7 +53,9 @@ interface GqlCommit {
   messageHeadline: string;
   authoredDate: string;
   parents: { totalCount: number };
-  status?: { context: { state: string } | null } | null;
+  status?: {
+    context: { state: string; description?: string | null } | null;
+  } | null;
 }
 
 interface GqlPr {
@@ -168,17 +170,17 @@ export class RealGithubRepoReader implements GithubRepoReader {
     }
     const prs: RawPr[] = repo.pullRequests.nodes.map((p) => {
       const last = p.lastCommit.nodes[0]?.commit;
+      // Status only counts when it belongs to the current head commit.
+      const status =
+        last?.oid === p.headRefOid ? last.status?.context : undefined;
       return {
         number: p.number,
         title: p.title,
         url: p.url,
         headSha: p.headRefOid,
         isCrossRepository: p.isCrossRepository,
-        // Status only counts when it belongs to the current head commit.
-        stagingState:
-          last?.oid === p.headRefOid
-            ? (last.status?.context?.state?.toLowerCase() ?? null)
-            : null,
+        stagingState: status?.state?.toLowerCase() ?? null,
+        stagingDescription: status?.description ?? null,
         issues: p.closingIssuesReferences.nodes.map((i) => ({
           number: i.number,
           title: i.title,

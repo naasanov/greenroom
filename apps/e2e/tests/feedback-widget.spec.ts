@@ -233,6 +233,40 @@ test("shows an error when sending fails", async ({
   await expect(page.getByTestId("feedback-sent")).toBeHidden();
 });
 
+test("retries a lost response without sending twice", async ({
+  page,
+  loginAs,
+  testApi,
+  isMobile,
+}) => {
+  test.skip(isMobile, "route interception is unreliable on WebKit");
+  await testApi.seed("band");
+  // Not Ava: the test above uses up her hourly limit.
+  await loginAs(USERS.cleo.email);
+  await page.goto("/events");
+  let attempts = 0;
+  await page.route(`${API_URL}/feedback`, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    attempts++;
+    if (attempts > 1) return route.continue();
+    // The api receives the note but the page never gets the answer.
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
+  await page.getByRole("button", { name: "Send feedback" }).click();
+  const sheet = page.getByTestId("feedback-sheet");
+  await sheet.getByLabel("Category").selectOption({ label: "Bug" });
+  await sheet.getByLabel("Message").fill("sent during a restart");
+  await sheet.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(sheet.getByTestId("feedback-retrying")).toBeVisible();
+  await expect(sheet.getByLabel("Message")).toHaveValue(
+    "sent during a restart",
+  );
+  await expect(page.getByTestId("feedback-sent")).toBeVisible();
+  expect(attempts).toBe(2);
+  expect(await testApi.githubIssues()).toHaveLength(1);
+});
+
 for (const width of [320, 390]) {
   test(`header controls do not overlap at ${width}px`, async ({
     page,

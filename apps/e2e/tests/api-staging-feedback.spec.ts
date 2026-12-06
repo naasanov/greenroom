@@ -105,6 +105,22 @@ test("owner is refused for unlabelled issues, PRs and unknown tickets", async ({
   expect(await comments()).toHaveLength(0);
 });
 
+test("a retried submission is posted once", async ({ testApi }) => {
+  const { user, api } = await client(testApi, "owner6@example.com");
+  await setOwners([user.id]);
+  await seedIssue(45, [IN_STAGING]);
+  const data = {
+    message: "once",
+    ticket: 45,
+    submissionId: "0b8e6a52-58c1-4a2e-9a7a-6d0f3c1b2e11",
+  };
+  for (const retry of [false, true]) {
+    const res = await api.post("/feedback", { data: { ...data, retry } });
+    expect(res.status()).toBe(201);
+  }
+  expect(await comments()).toHaveLength(1);
+});
+
 test("feedback without a ticket still opens an issue", async ({ testApi }) => {
   const { user, api } = await client(testApi, "owner4@example.com");
   await setOwners([user.id]);

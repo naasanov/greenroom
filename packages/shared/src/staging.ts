@@ -24,6 +24,10 @@ export const stagingChangelogSchema = z.object({
         url: z.string(),
         headSha: z.string(),
       }),
+      /** live: this head is on staging; updating: its deploy is queued or running. */
+      status: z.enum(["live", "updating", "off"]).default("live"),
+      /** The `staging` status text when `status` is off. */
+      statusReason: z.string().nullable().default(null),
       issues: z.array(
         z.object({
           number: z.number().int(),

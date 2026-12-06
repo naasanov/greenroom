@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   buildStagingFeedbackComment,
+  feedbackIdMarker,
   GITHUB_ISSUE_BODY_MAX,
   FEEDBACK_MESSAGE_MAX,
   STAGING_FEEDBACK_MARKER,
@@ -61,5 +62,16 @@ group("buildStagingFeedbackComment", () => {
     });
     assert.ok(out.length <= GITHUB_ISSUE_BODY_MAX, `length ${out.length}`);
     assert.ok(out.endsWith("> (truncated)"));
+  });
+
+  test("ends with the submission id, also when cut", () => {
+    const submissionId = "6f1c2c9e-3b0a-4f53-9d0f-1a2b3c4d5e6f";
+    const marker = feedbackIdMarker(submissionId);
+    for (const note of ["hi", "&".repeat(FEEDBACK_MESSAGE_MAX)]) {
+      const out = buildStagingFeedbackComment({ note, submissionId });
+      assert.ok(out.length <= GITHUB_ISSUE_BODY_MAX, `length ${out.length}`);
+      assert.ok(out.endsWith(`\n\n${marker}`));
+      assert.ok(out.startsWith(STAGING_FEEDBACK_MARKER));
+    }
   });
 });
