@@ -33,13 +33,26 @@ import {
   appendSongs,
   assertBandSongs,
   copyItems,
+  detachFollowers,
+  hasFollowers,
+  linkItems,
+  liveItems,
   lockSetlist,
   readSetlist,
   replaceItems,
+  setlistLinkedError,
+  unlinkSetlist,
+  type Tx,
 } from "./items.js";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const invalidLink = (message: string) =>
+  new BadRequestException({
+    code: SETLIST_ERROR_CODES.invalidSetlistLink,
+    message,
+  });
 
 @Injectable()
 export class SetlistsService {
@@ -98,18 +111,30 @@ export class SetlistsService {
     return detail;
   }
 
-  /** Runs an edit under a row lock and returns the fresh setlist. */
+  /**
+   * Runs an edit under a row lock and returns the fresh setlist. A linked
+   * setlist is unlinked first (only with `unlink`); an edit that empties a link
+   * source leaves its followers with the songs it had.
+   */
   private async edit(
     bandId: string,
     setlistId: string,
-    fn: (
-      tx: Parameters<Parameters<Database["transaction"]>[0]>[0],
-    ) => Promise<void>,
+    unlink: boolean | undefined,
+    fn: (tx: Tx) => Promise<void>,
   ): Promise<SetlistDetail> {
     await this.get(bandId, setlistId);
     return this.db.transaction(async (tx) => {
-      await lockSetlist(tx, setlistId);
+      if (await lockSetlist(tx, setlistId)) {
+        if (!unlink) throw setlistLinkedError();
+        await unlinkSetlist(tx, setlistId);
+      }
+      const before = (await hasFollowers(tx, setlistId))
+        ? (await liveItems(tx, setlistId)).map((i) => i.songId)
+        : [];
       await fn(tx);
+      if (before.length > 0 && (await liveItems(tx, setlistId)).length === 0) {
+        await detachFollowers(tx, setlistId, before);
+      }
       return (await readSetlist(tx, bandId, setlistId))!;
     });
   }
@@ -118,6 +143,7 @@ export class SetlistsService {
     bandId: string,
     setlistId: string,
     songIds: string[],
+    unlink?: boolean,
   ): Promise<SetlistDetail> {
     if (new Set(songIds).size !== songIds.length) {
       throw new BadRequestException({
@@ -126,7 +152,7 @@ export class SetlistsService {
       });
     }
     await assertBandSongs(this.db, bandId, songIds);
-    return this.edit(bandId, setlistId, (tx) =>
+    return this.edit(bandId, setlistId, unlink, (tx) =>
       replaceItems(tx, setlistId, songIds),
     );
   }
@@ -136,9 +162,10 @@ export class SetlistsService {
     bandId: string,
     setlistId: string,
     songId: string,
+    unlink?: boolean,
   ): Promise<SetlistDetail> {
     await assertBandSongs(this.db, bandId, [songId]);
-    return this.edit(bandId, setlistId, (tx) =>
+    return this.edit(bandId, setlistId, unlink, (tx) =>
       appendSongs(tx, setlistId, [songId]),
     );
   }
@@ -148,8 +175,9 @@ export class SetlistsService {
     bandId: string,
     setlistId: string,
     songId: string,
+    unlink?: boolean,
   ): Promise<SetlistDetail> {
-    return this.edit(bandId, setlistId, async (tx) => {
+    return this.edit(bandId, setlistId, unlink, async (tx) => {
       if (!UUID_RE.test(songId)) return;
       await tx
         .delete(setlistItems)
@@ -171,9 +199,61 @@ export class SetlistsService {
       throw new BadRequestException("Cannot copy a setlist onto itself");
     }
     await this.get(bandId, body.sourceSetlistId);
-    return this.edit(bandId, setlistId, (tx) =>
-      copyItems(tx, body.sourceSetlistId, setlistId, body.mode),
+    const { mode } = body;
+    if (mode === "link") {
+      return this.link(bandId, setlistId, body.sourceSetlistId);
+    }
+    return this.edit(bandId, setlistId, body.unlink, (tx) =>
+      copyItems(tx, body.sourceSetlistId, setlistId, mode),
     );
+  }
+
+  /**
+   * Makes the setlist follow a gig's setlist. Sources are gig setlists and
+   * targets are not, so links are one level deep and cannot cycle.
+   */
+  private async link(
+    bandId: string,
+    setlistId: string,
+    sourceId: string,
+  ): Promise<SetlistDetail> {
+    await this.get(bandId, setlistId);
+    // Whether a setlist belongs to a gig never changes, so no lock is needed.
+    if (!(await this.gigOf(this.db, sourceId))) {
+      throw invalidLink("Only a gig's setlist can be linked to");
+    }
+    if (await this.gigOf(this.db, setlistId)) {
+      throw invalidLink("A gig's setlist cannot be linked");
+    }
+    return this.db.transaction(async (tx) => {
+      // Source before target, the order every link-aware writer locks in.
+      const sourceLink = await lockSetlist(tx, sourceId);
+      await lockSetlist(tx, setlistId);
+      if (sourceLink || (await hasFollowers(tx, setlistId))) {
+        throw invalidLink("Linked setlists cannot be chained");
+      }
+      if ((await this.gigOf(tx, sourceId))?.deletedAt) {
+        throw invalidLink("That gig was deleted");
+      }
+      if ((await liveItems(tx, sourceId)).length === 0) {
+        throw invalidLink("That gig's setlist has no songs");
+      }
+      await linkItems(tx, sourceId, setlistId);
+      return (await readSetlist(tx, bandId, setlistId))!;
+    });
+  }
+
+  /** The gig that owns a setlist, soft-deleted ones included. */
+  private async gigOf(
+    db: Database | Tx,
+    setlistId: string,
+  ): Promise<{ deletedAt: Date | null } | undefined> {
+    const [row] = await db
+      .select({ deletedAt: gigs.deletedAt })
+      .from(gigSetlists)
+      .innerJoin(gigs, eq(gigs.id, gigSetlists.gigId))
+      .where(eq(gigSetlists.setlistId, setlistId));
+    return row;
   }
 
   /** Creates the song (same rules as the library) and appends it to the setlist. */
@@ -182,9 +262,12 @@ export class SetlistsService {
     setlistId: string,
     body: AddSongToSetlist,
   ): Promise<SongAddedToSetlist> {
-    await this.get(bandId, setlistId);
-    const song = await this.songsService.create(bandId, body);
-    const setlist = await this.edit(bandId, setlistId, (tx) =>
+    const { unlink, ...input } = body;
+    // Checked before creating the song so a refused request leaves the library alone.
+    const { linkedTo } = await this.get(bandId, setlistId);
+    if (linkedTo && !unlink) throw setlistLinkedError();
+    const song = await this.songsService.create(bandId, input);
+    const setlist = await this.edit(bandId, setlistId, unlink, (tx) =>
       appendSongs(tx, setlistId, [song.id]),
     );
     return { song, setlist };

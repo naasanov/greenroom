@@ -4,6 +4,7 @@ import { parseGigId } from "@/lib/gig-path";
 import {
   ExternalLink,
   GripVertical,
+  Link2,
   Pencil,
   Plus,
   Upload,
@@ -29,6 +30,7 @@ import {
   SongChordsLink,
   SongDuration,
   SongLine,
+  gigDayLabel,
   setlistSummary,
   toSetlistSong,
 } from "./song-row";
@@ -65,9 +67,14 @@ export function SetlistSection({
   /** Trailing action below the list (e.g. remove the setlist). */
   extra?: ReactNode;
 }) {
-  const { setlist, editor, guarded, songs } = builder;
+  const { setlist, editor, guarded, songs, revision } = builder;
   const items = setlist?.items;
-  const ids = useMemo(() => items?.map((i) => i.songId) ?? [], [items]);
+  const linkedTo = setlist?.linkedTo;
+  // A new array after a cancelled edit makes the list drop its dragged order.
+  const ids = useMemo(() => {
+    void revision;
+    return items?.map((i) => i.songId) ?? [];
+  }, [items, revision]);
   const setOrder = editor.setOrder;
   // The full summary copy only fits beside the heading from the sm breakpoint up.
   const wideSummary = useMediaQuery("(min-width: 640px)");
@@ -106,8 +113,8 @@ export function SetlistSection({
       const added = change.added
         ? songs?.find((s) => s.id === change.added)
         : undefined;
-      void guarded((target) =>
-        setOrder(next, added ? [toSetlistSong(added)] : [], target),
+      void guarded((to) =>
+        setOrder(next, added ? [toSetlistSong(added)] : [], to),
       );
     },
     [songs, guarded, setOrder],
@@ -165,7 +172,7 @@ export function SetlistSection({
             size="icon-sm"
             aria-label="Edit setlist"
             className="text-muted-foreground"
-            disabled={!builder.ready}
+            disabled={!builder.ready || builder.busy}
             aria-expanded={builder.libraryOpen}
             onClick={() => {
               editor.clearError();
@@ -179,6 +186,18 @@ export function SetlistSection({
     >
       {caption ? (
         <p className="-mt-2 text-sm text-muted-foreground">{caption}</p>
+      ) : null}
+      {linkedTo ? (
+        <p
+          data-testid="setlist-linked"
+          className="-mt-2 flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground"
+        >
+          <Link2 aria-hidden className="size-4 shrink-0" />
+          <span className="truncate" title={linkedTo.gigTitle}>
+            Linked to {linkedTo.gigTitle}
+          </span>
+          <span className="shrink-0">· {gigDayLabel(linkedTo.date)}</span>
+        </p>
       ) : null}
 
       {!setlist && builder.setlistId ? (
@@ -201,7 +220,7 @@ export function SetlistSection({
             <button
               type="button"
               data-testid="setlist-empty"
-              disabled={!builder.ready}
+              disabled={!builder.ready || builder.busy}
               onClick={() => {
                 editor.clearError();
                 builder.setLibraryOpen(true);
@@ -296,10 +315,9 @@ export function SetlistSection({
                       size="icon-sm"
                       aria-label={`Remove ${item.title}`}
                       className="shrink-0 text-muted-foreground"
+                      disabled={builder.busy}
                       onClick={() =>
-                        void guarded((target) =>
-                          editor.remove(item.songId, target),
-                        )
+                        void guarded((to) => editor.remove(item.songId, to))
                       }
                     >
                       <X />

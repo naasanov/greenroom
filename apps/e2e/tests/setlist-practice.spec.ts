@@ -247,6 +247,156 @@ test("removing the setlist clears it for this and later practices", async ({
   expect((await occurrence(3)).setlistId).toBeNull();
 });
 
+test.describe("linking a gig's setlist", () => {
+  const GIG = "Link Source Gig";
+  let gigSetlistId: string;
+
+  test.beforeEach(async () => {
+    const gig = await (
+      await api.post(`/bands/${bandId}/gigs`, {
+        data: { title: GIG, date: isoDay(1) },
+      })
+    ).json();
+    const sl = await (
+      await api.get(`/bands/${bandId}/gigs/${gig.id}/setlist`)
+    ).json();
+    gigSetlistId = sl.id;
+    await api.put(`/bands/${bandId}/setlists/${sl.id}/items`, {
+      data: { songIds: [SONGS.redLine.id, SONGS.jamInA.id] },
+    });
+  });
+
+  const gigTitles = async (): Promise<string[]> => {
+    const sl = await (
+      await api.get(`/bands/${bandId}/setlists/${gigSetlistId}`)
+    ).json();
+    return sl.items.map((i: { title: string }) => i.title);
+  };
+  const isLinked = async (k: number): Promise<boolean> => {
+    const { setlistId } = await occurrence(k);
+    const sl = await (
+      await api.get(`/bands/${bandId}/setlists/${setlistId}`)
+    ).json();
+    return sl.linkedTo !== null;
+  };
+
+  /** Picks the source gig under "Copy from a gig" and answers the dialog. */
+  async function takeFromGig(page: Page, choice: "Link" | "Copy") {
+    await openLibrary(page);
+    await page.getByRole("button", { name: "Copy from a gig" }).click();
+    await page.getByTestId("history-entry").filter({ hasText: GIG }).click();
+    await conflict(page)
+      .getByRole("button", { name: choice, exact: true })
+      .click();
+    await expect(conflict(page)).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(2);
+  }
+
+  const linkedNote = (page: Page) => page.getByTestId("setlist-linked");
+
+  test("the first edit asks to unlink; Cancel changes nothing", async ({
+    page,
+    isMobile,
+  }) => {
+    await openOcc(page, 1);
+    await takeFromGig(page, "Link");
+    await expect(linkedNote(page)).toContainText(`Linked to ${GIG}`);
+    await expect.poll(() => isLinked(1)).toBe(true);
+
+    const remove = page.getByRole("button", {
+      name: `Remove ${SONGS.redLine.title}`,
+    });
+    await remove.click();
+    await expect(conflict(page)).toContainText("unlinks it from");
+    await conflict(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(conflict(page)).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(2);
+    await expect(linkedNote(page)).toBeVisible();
+    expect(await isLinked(1)).toBe(true);
+
+    // Keyboard reorder is a desktop path.
+    if (!isMobile) {
+      // A cancelled reorder drops the dragged order too.
+      const handle = page.getByRole("button", {
+        name: `Reorder ${SONGS.redLine.title}`,
+      });
+      await handle.focus();
+      await page.keyboard.press("Space");
+      await expect(handle).toHaveAttribute("aria-pressed", "true");
+      await page.keyboard.press("ArrowDown");
+      await page.waitForTimeout(250);
+      await page.keyboard.press("Space");
+      await conflict(page).getByRole("button", { name: "Cancel" }).click();
+      await expect(rows(page).first()).toContainText(SONGS.redLine.title, {
+        timeout: 1000,
+      });
+      expect(await titlesOf(1)).toEqual([
+        SONGS.redLine.title,
+        SONGS.jamInA.title,
+      ]);
+    }
+
+    await remove.click();
+    await conflict(page)
+      .getByRole("button", { name: "Unlink and edit" })
+      .click();
+    await expect(rows(page)).toHaveCount(1);
+    await expect(linkedNote(page)).toHaveCount(0);
+    await expect.poll(() => titlesOf(1)).toEqual([SONGS.jamInA.title]);
+    expect(await isLinked(1)).toBe(false);
+    expect(await gigTitles()).toEqual([
+      SONGS.redLine.title,
+      SONGS.jamInA.title,
+    ]);
+
+    // Unlinked: later edits go straight through.
+    await addFromLibrary(page, SONGS.lowTide.title);
+    await expect(rows(page)).toHaveCount(2);
+    await expect(conflict(page)).toHaveCount(0);
+    await expect
+      .poll(() => titlesOf(1))
+      .toEqual([SONGS.jamInA.title, SONGS.lowTide.title]);
+  });
+
+  test("editing a later practice unlinks from there and keeps the earlier link", async ({
+    page,
+  }) => {
+    await openOcc(page, 0);
+    await takeFromGig(page, "Link");
+    await expect.poll(() => isLinked(0)).toBe(true);
+
+    await openOcc(page, 2);
+    await expect(linkedNote(page)).toBeVisible();
+    await openLibrary(page);
+    await libraryRow(page, SONGS.lowTide.title).click();
+    await conflict(page)
+      .getByRole("button", { name: "Unlink and edit" })
+      .click();
+    await closeLibrary(page);
+    await expect(rows(page)).toHaveCount(3);
+    await expect(linkedNote(page)).toHaveCount(0);
+
+    await expect.poll(() => titlesOf(2)).toHaveLength(3);
+    expect(await isLinked(2)).toBe(false);
+    expect(await isLinked(0)).toBe(true);
+    expect(await gigTitles()).toHaveLength(2);
+  });
+
+  test("Copy takes a one-time snapshot", async ({ page }) => {
+    await openOcc(page, 1);
+    await takeFromGig(page, "Copy");
+    await expect(linkedNote(page)).toHaveCount(0);
+    await expect.poll(() => titlesOf(1)).toHaveLength(2);
+    expect(await isLinked(1)).toBe(false);
+
+    await page
+      .getByRole("button", { name: `Remove ${SONGS.redLine.title}` })
+      .click();
+    await expect(rows(page)).toHaveCount(1);
+    await expect(conflict(page)).toHaveCount(0);
+  });
+});
+
 test("creating a gig opens its drawer with an empty setlist", async ({
   page,
 }) => {
@@ -257,7 +407,9 @@ test("creating a gig opens its drawer with an empty setlist", async ({
   await pane.getByLabel("Date", { exact: true }).fill(isoDay(2));
   await pane.getByRole("button", { name: "Create gig" }).click();
   await expect(page.getByRole("dialog", { name: "Fresh gig" })).toBeVisible();
-  await expect(page).toHaveURL(/\/gigs\/([a-z0-9-]+-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  await expect(page).toHaveURL(
+    /\/gigs\/([a-z0-9-]+-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  );
   await expect(page.getByTestId("setlist-empty")).toBeVisible();
   await expect(page.getByTestId("split-viewport")).toBeHidden();
 });

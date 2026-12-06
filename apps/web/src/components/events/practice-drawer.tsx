@@ -224,6 +224,7 @@ function PracticeDetails({
                   type="button"
                   variant="ghost"
                   className="ml-auto text-muted-foreground"
+                  disabled={setlist.busy}
                   onClick={onRemoveSetlist}
                 >
                   Remove setlist
@@ -329,6 +330,7 @@ export function PracticeDrawer({
     beside,
     beforeChange: practiceSetlist.beforeChange,
     allowEmpty: true,
+    linkable: true,
   });
 
   const requestClose = () => (dirty ? setDiscard("close") : onClose());
