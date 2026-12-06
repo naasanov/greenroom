@@ -238,11 +238,12 @@ export function StageView({ gigId }: { gigId: string }) {
               <p className="text-sm font-semibold tracking-wide text-neutral-300 uppercase">
                 {next ? "Next" : "End of setlist"}
               </p>
-              {next ? (
-                <p className="truncate text-xl text-neutral-100">
-                  {next.title}
-                </p>
-              ) : null}
+              <p
+                className="truncate text-xl text-neutral-100"
+                aria-hidden={next ? undefined : true}
+              >
+                {next ? next.title : " "}
+              </p>
             </div>
             <button
               type="button"
