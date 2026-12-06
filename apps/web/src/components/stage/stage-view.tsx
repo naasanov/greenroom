@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, X } from "lucide-react";
 import { cn } from "cn";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -179,8 +179,10 @@ export function StageView({ gigId }: { gigId: string }) {
             <h1
               data-testid="stage-title"
               className={cn(
-                "text-center text-5xl leading-tight font-bold break-words sm:text-7xl",
-                sheet && "px-6",
+                "text-center font-bold break-words",
+                sheet
+                  ? "px-6 text-xl leading-snug"
+                  : "text-5xl leading-tight sm:text-7xl",
               )}
             >
               {song.title}
@@ -211,14 +213,42 @@ export function StageView({ gigId }: { gigId: string }) {
           </main>
           <footer
             data-testid="stage-next"
-            className="border-t border-neutral-800 px-6 pt-4 pb-[max(env(safe-area-inset-bottom),1.5rem)]"
+            className="flex items-center gap-4 border-t border-neutral-800 px-4 pt-4 pb-[max(env(safe-area-inset-bottom),1.5rem)]"
           >
-            <p className="text-sm font-semibold tracking-wide text-neutral-300 uppercase">
-              {next ? "Next" : "End of setlist"}
-            </p>
-            {next ? (
-              <p className="truncate text-2xl text-neutral-100">{next.title}</p>
-            ) : null}
+            <button
+              type="button"
+              aria-label="Previous song"
+              data-testid="stage-prev"
+              disabled={current === 0}
+              onClick={back}
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+              className="flex size-16 shrink-0 items-center justify-center rounded-full border border-neutral-700 text-neutral-100 hover:bg-neutral-800 active:bg-neutral-700 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-30 disabled:hover:bg-transparent"
+            >
+              <ChevronLeft className="size-9" />
+            </button>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold tracking-wide text-neutral-300 uppercase">
+                {next ? "Next" : "End of setlist"}
+              </p>
+              {next ? (
+                <p className="truncate text-2xl text-neutral-100">
+                  {next.title}
+                </p>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              aria-label="Next song"
+              data-testid="stage-advance"
+              disabled={current >= count - 1}
+              onClick={advance}
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+              className="flex size-16 shrink-0 items-center justify-center rounded-full border border-neutral-700 text-neutral-100 hover:bg-neutral-800 active:bg-neutral-700 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-30 disabled:hover:bg-transparent"
+            >
+              <ChevronRight className="size-9" />
+            </button>
           </footer>
         </>
       ) : (
