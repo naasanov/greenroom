@@ -67,6 +67,7 @@ export function MarkerSheet({
   saving,
   isMine,
   focusTitle = false,
+  moveRef,
 }: {
   marker: AudioMarker;
   durationMs: number;
@@ -77,6 +78,9 @@ export function MarkerSheet({
   saving: boolean;
   isMine: boolean;
   focusTitle?: boolean;
+  moveRef?: React.MutableRefObject<
+    ((ms: number, done: boolean) => void) | null
+  >;
 }) {
   const [title, setTitle] = useState(marker.title);
   const [note, setNote] = useState(marker.note);
@@ -229,6 +233,25 @@ export function MarkerSheet({
 
   useEffect(() => {
     finishRef.current = finish;
+  });
+
+  // Lets the waveform drag handle drive this sheet's position state.
+  useEffect(() => {
+    if (!moveRef) return;
+    moveRef.current = (ms, done) => {
+      const next = Math.min(
+        durationMs,
+        Math.max(0, Math.round(ms / 100) * 100),
+      );
+      setPosition(next);
+      if (done) {
+        onNudge(next);
+        schedulePersist();
+      }
+    };
+    return () => {
+      moveRef.current = null;
+    };
   });
 
   const handleDelete = () => {

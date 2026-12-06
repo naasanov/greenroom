@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Lock } from "lucide-react";
+import { GripVertical, Lock } from "lucide-react";
 import { cn } from "cn";
 import { formatTime } from "@/components/audio-player/format-time";
 
@@ -57,11 +57,16 @@ export function Waveform(props: {
   loop: { startMs: number; endMs: number } | null;
   onSeek(ms: number): void;
   onMarkerTap(id: string): void;
+  editingId?: string | null;
+  onMarkerDrag?(id: string, ms: number, done: boolean): void;
 }) {
   const { peaks, durationMs, positionMs, markers, loop } = props;
   const areaRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [width, setWidth] = useState(0);
+  const dragPointer = useRef<number | null>(null);
+  const dragStartMs = useRef(0);
+  const dragLastMs = useRef(0);
 
   useEffect(() => {
     const el = areaRef.current;
@@ -139,6 +144,25 @@ export function Waveform(props: {
     props.onSeek(Math.round(Math.min(1, Math.max(0, f)) * durationMs));
   }
 
+  const editing =
+    props.editingId && props.onMarkerDrag
+      ? (markers.find((m) => m.id === props.editingId) ?? null)
+      : null;
+  const handleX = editing ? frac(editing.positionMs) * width : 0;
+
+  function dragMsFromPointer(clientX: number) {
+    const el = areaRef.current;
+    if (!el) return dragLastMs.current;
+    const rect = el.getBoundingClientRect();
+    const f = rect.width > 0 ? (clientX - rect.left) / rect.width : 0;
+    const ms = Math.min(durationMs, Math.max(0, f * durationMs));
+    return Math.min(durationMs, Math.round(ms / 100) * 100);
+  }
+
+  function endDrag() {
+    dragPointer.current = null;
+  }
+
   return (
     <div className="w-full text-white">
       <div
@@ -157,6 +181,7 @@ export function Waveform(props: {
             className={cn(
               "absolute flex h-[22px] items-center rounded-sm bg-amber-400 px-1.5 text-xs font-medium text-black focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none",
               alignRight ? "justify-end rounded-br-none" : "rounded-bl-none",
+              marker.id === props.editingId && "ring-2 ring-white",
             )}
           >
             {marker.isPrivate && (
@@ -186,6 +211,58 @@ export function Waveform(props: {
           className="pointer-events-none block"
           style={{ width: "100%", height: HEIGHT }}
         />
+        {editing && (
+          <>
+            <div
+              aria-hidden
+              className="pointer-events-none absolute top-0 w-0.5 -translate-x-1/2 bg-amber-400"
+              style={{ left: handleX, height: HEIGHT }}
+            />
+            <div
+              data-testid="marker-drag-handle"
+              aria-hidden
+              className="absolute flex size-11 -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
+              style={{ top: HEIGHT / 2, left: handleX }}
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => {
+                if (dragPointer.current !== null) return;
+                if (e.pointerType === "mouse" && e.button !== 0) return;
+                e.preventDefault();
+                e.stopPropagation();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                dragPointer.current = e.pointerId;
+                dragStartMs.current = editing.positionMs;
+                dragLastMs.current = editing.positionMs;
+              }}
+              onPointerMove={(e) => {
+                if (dragPointer.current !== e.pointerId) return;
+                const ms = dragMsFromPointer(e.clientX);
+                if (ms === dragLastMs.current) return;
+                dragLastMs.current = ms;
+                props.onMarkerDrag?.(editing.id, ms, false);
+              }}
+              onPointerUp={(e) => {
+                if (dragPointer.current !== e.pointerId) return;
+                endDrag();
+                props.onMarkerDrag?.(editing.id, dragLastMs.current, true);
+              }}
+              onPointerCancel={(e) => {
+                if (dragPointer.current !== e.pointerId) return;
+                endDrag();
+                props.onMarkerDrag?.(editing.id, dragStartMs.current, false);
+              }}
+              onLostPointerCapture={(e) => {
+                if (dragPointer.current !== e.pointerId) return;
+                endDrag();
+                props.onMarkerDrag?.(editing.id, dragStartMs.current, false);
+              }}
+            >
+              <div className="flex size-7 items-center justify-center rounded-full bg-amber-400 text-black shadow ring-2 ring-white">
+                <GripVertical aria-hidden className="size-4" />
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

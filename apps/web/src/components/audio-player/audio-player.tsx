@@ -126,6 +126,9 @@ export function AudioPlayer({
   const [freshId, setFreshId] = useState<string | null>(null);
   // Bumped when the user picks or closes a marker, so a late create does not override it.
   const pickEpoch = useRef(0);
+  const markerMoveRef = useRef<((ms: number, done: boolean) => void) | null>(
+    null,
+  );
   // A marker deleted by anyone drops out of the list, which closes its sheet.
   const selected = markers.find((m) => m.id === pickedId) ?? null;
   const selectedId = selected?.id ?? null;
@@ -339,6 +342,11 @@ export function AudioPlayer({
             positionMs={engine.positionMs}
             markers={markers}
             loop={loopRange}
+            editingId={selected?.id ?? null}
+            onMarkerDrag={(id, ms, done) => {
+              setMarkerPositionLocal(id, ms);
+              markerMoveRef.current?.(ms, done);
+            }}
             onSeek={(ms) => engine.seek(ms)}
             onMarkerTap={(id) => {
               const m = markers.find((x) => x.id === id);
@@ -430,6 +438,7 @@ export function AudioPlayer({
           saving={saving}
           isMine={!!meId && selected.createdBy?.userId === meId}
           focusTitle={selected.id === freshId}
+          moveRef={markerMoveRef}
           onNudge={(pos) => {
             // Seeking keeps the play state: playing continues from the marker, paused stays paused.
             engine.seek(pos);

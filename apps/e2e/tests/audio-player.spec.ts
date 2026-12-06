@@ -321,6 +321,43 @@ test("nudging a marker while playing keeps playing", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("dragging the marker handle moves and saves the marker", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "mouse drag is desktop only");
+  await addMarkerVia("Verse", 1000);
+  const viewer = await openPlayer(page);
+  await expect(viewer.getByTestId("marker-drag-handle")).toHaveCount(0);
+  await viewer.getByTestId("marker-row").filter({ hasText: "Verse" }).click();
+  const sheet = viewer.getByRole("dialog", { name: "Edit marker" });
+  await expect(sheet).toBeVisible();
+
+  const handle = viewer.getByTestId("marker-drag-handle");
+  const area = await viewer.getByTestId("waveform").boundingBox();
+  const box = await handle.boundingBox();
+  if (!area || !box) throw new Error("no layout");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(area.x + area.width / 2, box.y + box.height / 2, {
+    steps: 8,
+  });
+  await page.mouse.up();
+
+  const time = sheet.getByLabel("Marker time");
+  await expect(time).not.toHaveValue("0:01.0");
+  const moved = await time.inputValue();
+  const row = viewer.getByTestId("marker-row").filter({ hasText: "Verse" });
+  await expect(row).toContainText(moved);
+
+  await sheet.getByRole("button", { name: "Close marker" }).click();
+  await expect(viewer.getByTestId("marker-drag-handle")).toHaveCount(0);
+  await page.reload();
+  const again = await openPlayer(page);
+  await expect(
+    again.getByTestId("marker-row").filter({ hasText: "Verse" }),
+  ).toContainText(moved);
+});
+
 test("loop panel defaults to the playhead's stretch", async ({ page }) => {
   await addMarkerVia("Intro", 2000);
   await addMarkerVia("Outro", 4000);
