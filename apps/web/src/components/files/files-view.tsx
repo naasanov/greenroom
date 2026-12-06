@@ -17,7 +17,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { FileEntry } from "@greenroom/shared";
-import { FILES_ERROR_CODES } from "@greenroom/shared";
+import { FILES_ERROR_CODES, MEDIA_ERROR_CODES } from "@greenroom/shared";
 import { ConfirmDialog } from "@/components/app/confirm-dialogs";
 import { EmptyState } from "@/components/app/empty-state";
 import { Fab } from "@/components/app/fab";
@@ -334,7 +334,12 @@ export function FilesView({
       <EmptyState
         icon={FolderOpen}
         title="Could not load files"
-        description="Check your connection and try again."
+        description={
+          isApiError(listing.error, 503) &&
+          listing.error.code === MEDIA_ERROR_CODES.driveUnavailable
+            ? "Google Drive is not responding right now. Try again in a moment."
+            : "Check your connection and try again."
+        }
         action={
           <Button
             variant="outline"

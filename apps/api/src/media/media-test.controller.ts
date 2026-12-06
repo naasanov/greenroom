@@ -113,6 +113,23 @@ export class MediaTestController {
     }
   }
 
+  /** Makes fake Drive `getFile` fail with a 503 for `fileId` (any file when omitted) `times` times (default until cleared). */
+  @Post("fail-get-file")
+  @HttpCode(200)
+  failGetFile(@Body() b: { fileId?: string; times?: number }): { ok: true } {
+    this.ancestry.clear();
+    this.registry.googleDrive.failGetFile(b.fileId ?? null, b.times);
+    return { ok: true };
+  }
+
+  /** Stops every injected `getFile` failure. */
+  @Post("clear-failures")
+  @HttpCode(200)
+  clearFailures(): { ok: true } {
+    this.registry.googleDrive.clearFailures();
+    return { ok: true };
+  }
+
   /** Makes the next chunk on the session's Drive upload keep `acceptBytes` then fail. */
   @Post("uploads/:sessionId/interrupt")
   @HttpCode(200)

@@ -56,4 +56,6 @@ A folder linked to a song (`drive_file_song_links.is_folder`) attaches its top-l
 
 `DriveAncestryCache` (60s TTL) holds verified folder chains up to the Files root, so a listing skips the per-ancestor `getFile` walk. Listed child folders are cached as verified, and the GOOGLE_DRIVE adapter is wrapped to clear the cache after createFolder, rename, move, and trash. Edits made directly in Drive show up when the TTL lapses. The folder listing runs concurrently with the authorization walk and is discarded if the walk fails.
 
+A rate limit, 5xx or network error during the ancestry walk is a 503 with code `DRIVE_UNAVAILABLE` (`isTransientDriveError`), never a 404 or an unavailable file; only a Drive 404, a trashed file or a file outside the root reads as not found. Callers let it propagate before changing anything, and the web shows "Could not load files" with Retry.
+
 Song files read cost: the per-source-folder listing scales with that folder's size (paginated on real Drive), and each hand link still costs one `getFile`; only auto-linked files are batched.

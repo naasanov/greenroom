@@ -38,3 +38,5 @@ If you change shard counts, update the `e2e` matrix in `.github/workflows/ci.yml
 
 ## Fake Drive latency and call log
 `FAKE_DRIVE_LATENCY_MS` (default 0) delays every fake Drive call (`getFile`, `listChildren`, `createFolder`, `rename`, `move`, `trash`, `updateContent`, `download`, `getThumbnail`) to mimic network time; export it before starting the API. `GET /__test__/media/calls` lists the adapter calls made since the last reset (`?clear=1` empties the log), used to assert how many Drive round trips a request needs. `DRIVE_ANCESTRY_CACHE_TTL_MS` (default 60000, 0 disables) controls the API's folder-ancestry cache; `/__test__/media/external` edits and `reset` clear it.
+
+`POST /__test__/media/fail-get-file` (`{ fileId?, times? }`) makes fake Drive `getFile` throw a 503-style error for that file (any file when omitted) for `times` calls (default until cleared), and `POST /__test__/media/clear-failures` stops it; `reset` also clears it. Both drop the ancestry cache. `FakeDrive.failGetFile` and `clearFailures` in `tests/api-media-helpers.ts` wrap them.
