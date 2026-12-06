@@ -11,3 +11,5 @@ Quarantine mechanism (#137): the tests listed in `apps/e2e/quarantine.json` are 
 
 **Why:** a one-line CSS change failed CI twice on these, which cost two fix attempts on a correct diff.
 **How to apply:** when a spec reads API state right after a UI click, first wait for the UI signal produced by that mutation's success. A failure in the blocking jobs is real: rerun once only if the failing spec is not in `quarantine.json` and the diff does not touch its area. Quarantined specs report in the `e2e quarantine` check only. To promote one, remove it from `apps/e2e/quarantine.json` once green on several runs. Never add retries, skips or weaker assertions to make them pass inside an unrelated unit. A structural fix is tracked as a `[factory]` issue.
+
+Seen again: 2026-12-06. `media-upload.spec.ts` mobile "the gallery add control picks files after opening the full view from the drawer" failed two of about six CI runs (PR #275 head with a retry, main after #273) and passed on rerun; `events-handoff` "tapping a day while a gig is open" and `calendar-invites-ui` "email invites turn on" each failed once on the #273 merge run. Escalated in a `[factory]` issue.
