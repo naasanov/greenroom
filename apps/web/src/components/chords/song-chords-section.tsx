@@ -230,9 +230,7 @@ export function SongChordsSection({
                 sheet.editedAt ? setConfirmRefresh(true) : refresh()
               }
             >
-              {importer.isPending
-                ? "Refreshing..."
-                : "Refresh from Ultimate Guitar"}
+              {importer.isPending ? "Refreshing..." : "Refresh"}
             </Button>
           ) : null}
           <Button
