@@ -44,7 +44,7 @@ export function MarkerList({
             <span className="shrink-0 font-mono text-sm tabular-nums text-white/80">
               {formatTime(m.positionMs, true)}
             </span>
-            <span className="min-w-0 flex-1">
+            <span className={cn("min-w-0", m.note ? "max-w-1/2" : "flex-1")}>
               <span className="flex items-center gap-1 text-sm font-medium">
                 {m.isPrivate && (
                   <Lock
