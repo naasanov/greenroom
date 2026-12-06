@@ -119,10 +119,7 @@ test("Ultimate Guitar chip in view mode saves the reference right away", async (
   await expect(sheet(page).getByTestId("song-chords-button")).toBeVisible();
 });
 
-test("Add chords offers the suggestion and other versions", async ({
-  page,
-  testApi,
-}) => {
+test("Add chords offers the suggestion", async ({ page, testApi }) => {
   const { song } = await arrange(testApi);
   await song("Wonderwall");
   await openSong(page, "Wonderwall");
@@ -130,13 +127,10 @@ test("Add chords offers the suggestion and other versions", async ({
   await expect(sheet(page).getByTestId("song-chords-suggestion")).toContainText(
     "4.8, 400 ratings",
   );
-  await sheet(page).getByTestId("song-chords-other-versions").click();
-  await expect(sheet(page).getByTestId("song-chords-version")).toHaveCount(2);
-  await sheet(page)
-    .getByTestId("song-chords-version")
-    .first()
-    .getByRole("button")
-    .click();
+  await expect(
+    sheet(page).getByTestId("song-chords-other-versions"),
+  ).toHaveCount(0);
+  await sheet(page).getByTestId("song-chords-import").click();
   await expect(sheet(page).getByTestId("song-chords-button")).toBeVisible();
   await expect(sheet(page).getByTestId("song-chords-refresh")).toBeVisible();
 });
