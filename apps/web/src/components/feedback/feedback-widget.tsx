@@ -161,11 +161,14 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
     setOpen(next);
   }
 
-  const canSend = !sending && !!message.trim() && category !== "";
+  // A ticket comment needs no category; general feedback still does.
+  const categoryRequired = !ticket;
+  const canSend =
+    !sending && !!message.trim() && (!categoryRequired || category !== "");
 
   async function send() {
     const text = message.trim();
-    if (!canSend || !category) return;
+    if (!canSend) return;
     setSending(true);
     setError(null);
     const onTicket = ticket?.selected;
@@ -174,7 +177,7 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
       pageUrl: window.location.href.slice(0, 2000),
       userAgent: navigator.userAgent.slice(0, 500),
       bandId,
-      category,
+      ...(category ? { category } : {}),
       // A ticket takes the place of the area: it already says what this is about.
       ...(onTicket
         ? { ticket: onTicket, buildSha: ticketBuildSha(BUILD_SHA) }
@@ -254,18 +257,20 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
                     void send();
                   }}
                 >
-                  <Label htmlFor="feedback-category">Category</Label>
+                  <Label htmlFor="feedback-category">
+                    {categoryRequired ? "Category" : "Category (optional)"}
+                  </Label>
                   <NativeSelect
                     id="feedback-category"
                     value={category}
-                    required
+                    required={categoryRequired}
                     disabled={sending}
                     onChange={(e) =>
                       setCategory(e.target.value as FeedbackCategory | "")
                     }
                   >
-                    <option value="" disabled>
-                      Select a category
+                    <option value="" disabled={categoryRequired}>
+                      {categoryRequired ? "Select a category" : "No category"}
                     </option>
                     {FEEDBACK_CATEGORIES.map((c) => (
                       <option key={c.value} value={c.value}>
