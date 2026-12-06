@@ -222,6 +222,7 @@ interface ChordSheetViewProps {
   lyricsOnly: boolean;
   theme: ChordsTheme;
   twoColumns: boolean;
+  heading?: string;
 }
 
 /** Renders a chord sheet with chords above the lyric fragment they belong to. */
@@ -233,6 +234,7 @@ export const ChordSheetView = memo(function ChordSheetView({
   lyricsOnly,
   theme,
   twoColumns,
+  heading,
 }: ChordSheetViewProps) {
   const shown = useMemo(
     () => transposeSheet(sheet, semitones, preferFlats),
@@ -249,6 +251,14 @@ export const ChordSheetView = memo(function ChordSheetView({
       )}
       style={{ fontSize: size }}
     >
+      {heading ? (
+        <h1
+          data-testid="stage-title"
+          className="font-bold leading-snug break-words"
+        >
+          {heading}
+        </h1>
+      ) : null}
       {shown.lines.map((line, i) => {
         if (line.kind === "section") {
           return (

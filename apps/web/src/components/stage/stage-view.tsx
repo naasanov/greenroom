@@ -173,20 +173,17 @@ export function StageView({ gigId }: { gigId: string }) {
             ref={mainRef}
             className={cn(
               "flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto",
-              sheet ? "justify-start pt-6" : "justify-center px-6 py-6",
+              sheet ? "justify-start pt-2" : "justify-center px-6 py-6",
             )}
           >
-            <h1
-              data-testid="stage-title"
-              className={cn(
-                "text-center font-bold break-words",
-                sheet
-                  ? "px-6 text-xl leading-snug"
-                  : "text-5xl leading-tight sm:text-7xl",
-              )}
-            >
-              {song.title}
-            </h1>
+            {!sheet ? (
+              <h1
+                data-testid="stage-title"
+                className="text-center text-5xl leading-tight font-bold break-words sm:text-7xl"
+              >
+                {song.title}
+              </h1>
+            ) : null}
             {song.notes ? (
               <p
                 data-testid="stage-notes"
@@ -204,6 +201,7 @@ export function StageView({ gigId }: { gigId: string }) {
                 bandId={snapshot.bandId}
                 songId={song.id}
                 title={song.title}
+                heading={song.title}
                 artist={song.artist ?? null}
                 durationSeconds={song.durationSeconds ?? null}
                 sheet={sheet}

@@ -59,6 +59,7 @@ export interface ChordsReaderProps {
   bandId: string;
   songId: string;
   title: string;
+  heading?: string;
   artist: string | null;
   durationSeconds: number | null;
   sheet: SongChordSheet;
@@ -124,6 +125,7 @@ export function ChordsReader({
   bandId,
   songId,
   title,
+  heading,
   artist,
   durationSeconds,
   sheet,
@@ -311,6 +313,7 @@ export function ChordsReader({
       onClick={() => auto.state !== "idle" && auto.pause()}
     >
       <ChordSheetView
+        heading={heading}
         sheet={sheet.sheet}
         semitones={displayOffset}
         preferFlats={flats}
