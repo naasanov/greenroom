@@ -1,6 +1,7 @@
 "use client";
 
 import { Folder, Loader2 } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -101,6 +102,8 @@ export function DriveFolderPicker({
   const setFolder = useSetDriveFolder(bandId);
   const createFolder = useCreateDriveFolder(bandId);
   const qc = useQueryClient();
+  const router = useRouter();
+  const pathname = usePathname();
   const bands = useBands();
   const bandName = bands.data?.find((b) => b.id === bandId)?.name ?? "";
   const [mode, setMode] = useState<"loading" | "fake" | "real" | "error">(
@@ -144,6 +147,8 @@ export function DriveFolderPicker({
     void qc.invalidateQueries({ queryKey: filesKeys.all(bandId) });
     void qc.invalidateQueries({ queryKey: googleKeys.media(bandId) });
     onOpenChange(false);
+    // A /files/<id> address can point into the previous band folder, so Files goes to its root.
+    if (pathname.startsWith("/files/")) router.replace("/files");
   }
 
   async function openPicker() {
