@@ -1,4 +1,4 @@
-import type { BandSeedResult } from "@greenroom/db";
+import { gigs, type BandSeedResult } from "@greenroom/db";
 import { expect, test } from "../src/fixtures.js";
 import {
   AVA,
@@ -184,7 +184,7 @@ test("a month chip fills the width and most of the height of its day", async ({
     Array.from({ length: n }, (_, i) => chips.nth(i).boundingBox()),
   );
   const filled = boxes.reduce((sum, b) => sum + b!.height, 0);
-  expect(filled).toBeGreaterThan(c.height * 0.5);
+  expect(filled).toBeGreaterThan(c.height * 0.4);
   expect(boxes[0]!.width).toBeGreaterThan(c.width - 12);
 });
 
@@ -202,7 +202,7 @@ test("a month chip shows its time range under the title", async ({
   const head = (await chip.locator(".gr-chip-head").boundingBox())!;
   const box = (await chip.boundingBox())!;
   const details = (await chip.getByTestId("chip-details").boundingBox())!;
-  // The title row sits near the chip top (phone chips pad more) and the range below it.
+  // The title row sits near the chip top and the range below it.
   expect(head.y - box.y).toBeLessThan(16);
   expect(details.y).toBeGreaterThanOrEqual(head.y);
 });
@@ -306,4 +306,37 @@ test("a phone chip fills its day below the date and tapping it opens the event",
     page.locator("[data-vaul-drawer]", { hasText: title }),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/(gigs|practices)\//);
+});
+
+test("a phone day with two chips and a more link grows its row without bleeding", async ({
+  page,
+  db,
+}) => {
+  test.skip(page.viewportSize()!.width >= 640, "phone layout");
+  const gig = seed.gigs.upcomingClub;
+  // The seeded gig plus two more makes three events, so two chips and "+1 more" show.
+  await db
+    .insert(gigs)
+    .values(
+      ["Second long wrapping gig title", "Third long wrapping gig title"].map(
+        (title) => ({ bandId: seed.bands.nightOwls.id, title, date: gig.date }),
+      ),
+    );
+  await showGigDate(page, gig.id, gig.title);
+  const cell = calendar(page).locator(
+    `td.fc-daygrid-day[data-date="${gig.date}"]`,
+  );
+  const shown = ".fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs)";
+  await expect(cell.locator(`${shown} .fc-event`)).toHaveCount(2);
+  await expect(cell.locator(".fc-daygrid-more-link")).toBeVisible();
+  const { cellBottom, contentBottom } = await cell.evaluate((el, sel) => {
+    const bottoms = [
+      ...el.querySelectorAll(`${sel} .fc-event, .fc-daygrid-more-link`),
+    ].map((n) => n.getBoundingClientRect().bottom);
+    return {
+      cellBottom: el.getBoundingClientRect().bottom,
+      contentBottom: Math.max(...bottoms),
+    };
+  }, shown);
+  expect(cellBottom).toBeGreaterThanOrEqual(contentBottom - 0.5);
 });

@@ -378,15 +378,23 @@
 }
 
 /* Phone chips wrap and clip their title; the dot is dropped to leave the narrow
-   cell width to the text. The event stack's content minimum grows the row. */
+   cell width to the text. The stack sizes from its chips' content (flex-basis
+   auto), so the day frame grows with them instead of splitting a fixed height. */
 @media (max-width: 639px) {
-  .gr-cal .fc .fc-dayGridMonth-view .fc-daygrid-day-events {
-    min-height: auto;
+  .gr-cal
+    .fc
+    .fc-dayGridMonth-view
+    .fc-scrollgrid-section-body
+    .fc-daygrid-body-natural
+    .fc-daygrid-day-events {
+    flex: 1 0 auto;
+    min-height: 0;
   }
   .gr-cal
     .fc
     .fc-dayGridMonth-view
     .fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs) {
+    flex: 1 0 auto;
     min-height: 2rem;
   }
   .gr-cal .fc .fc-dayGridMonth-view .gr-chip {
