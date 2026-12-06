@@ -321,24 +321,28 @@ test("nudging a marker while playing keeps playing", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("dragging the marker handle moves and saves the marker", async ({
+test("dragging the edited marker's flag moves and saves it", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "mouse drag is desktop only");
   await addMarkerVia("Verse", 1000);
   const viewer = await openPlayer(page);
-  await expect(viewer.getByTestId("marker-drag-handle")).toHaveCount(0);
+  const flag = viewer
+    .getByTestId("waveform-marker")
+    .filter({ hasText: "Verse" });
+  await expect(flag).not.toHaveAttribute("data-draggable", "true");
   await viewer.getByTestId("marker-row").filter({ hasText: "Verse" }).click();
   const sheet = viewer.getByRole("dialog", { name: "Edit marker" });
   await expect(sheet).toBeVisible();
+  await expect(flag).toHaveAttribute("data-draggable", "true");
 
-  const handle = viewer.getByTestId("marker-drag-handle");
   const area = await viewer.getByTestId("waveform").boundingBox();
-  const box = await handle.boundingBox();
+  const box = await flag.boundingBox();
   if (!area || !box) throw new Error("no layout");
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width / 2, y);
   await page.mouse.down();
-  await page.mouse.move(area.x + area.width / 2, box.y + box.height / 2, {
+  await page.mouse.move(box.x + box.width / 2 + area.width / 3, y, {
     steps: 8,
   });
   await page.mouse.up();
@@ -350,7 +354,7 @@ test("dragging the marker handle moves and saves the marker", async ({
   await expect(row).toContainText(moved);
 
   await sheet.getByRole("button", { name: "Close marker" }).click();
-  await expect(viewer.getByTestId("marker-drag-handle")).toHaveCount(0);
+  await expect(flag).not.toHaveAttribute("data-draggable", "true");
   await page.reload();
   const again = await openPlayer(page);
   await expect(
