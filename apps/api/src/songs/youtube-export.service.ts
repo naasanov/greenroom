@@ -76,7 +76,8 @@ export class YoutubeExportService {
           message: "That Google account has no YouTube channel",
         });
       }
-      if (created.status !== "ok") throw await this.revoked(userId);
+      if (created.status !== "ok")
+        throw await this.revoked(userId, token, created);
       createdPlaylist = created.playlist;
 
       const added = await this.youtube.addPlaylistItems(
@@ -86,7 +87,9 @@ export class YoutubeExportService {
       );
       exported = added.added.length;
       if (added.status === "quota-exceeded") throw this.quotaExceeded();
-      if (added.status === "unauthorized") throw await this.revoked(userId);
+      if (added.status === "unauthorized") {
+        throw await this.revoked(userId, token, added);
+      }
       if (added.status !== "ok") {
         throw new BadGatewayException(
           "YouTube could not add songs to the playlist",
@@ -115,8 +118,17 @@ export class YoutubeExportService {
     }
   }
 
-  private async revoked(userId: string): Promise<HttpException> {
-    await this.connections.markRevoked(userId);
+  /** A missing scope drops the connection; any other 401 keeps it unless the grant fails a refresh. */
+  private async revoked(
+    userId: string,
+    token: string,
+    result: { insufficientScope?: true },
+  ): Promise<HttpException> {
+    if (result.insufficientScope) {
+      await this.connections.dropInsufficientScope(userId, token);
+    } else {
+      await this.connections.confirmRevoked(userId);
+    }
     return this.connections.loginRequired();
   }
 

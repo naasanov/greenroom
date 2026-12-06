@@ -72,6 +72,7 @@ test("createPlaylist treats 403 rate limits and unknown reasons as failures, not
   stubFetch([apiError(403, "insufficientPermissions")]);
   assert.deepEqual(await adapter.createPlaylist("t", { name: "x" }), {
     status: "unauthorized",
+    insufficientScope: true,
   });
 });
 

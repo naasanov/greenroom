@@ -21,7 +21,7 @@ The redirect URI is `${API_PUBLIC_URL}/integrations/youtube/callback`. After the
 
 ## Token lifecycle
 
-`getAccessToken(userId)` returns a usable access token, refreshing when it expires within 60 seconds. If Google answers `invalid_grant` the connection is deleted and the method returns `null` ("not connected").
+`getAccessToken(userId)` returns a usable access token, refreshing when it expires within 60 seconds; `getAccessToken(userId, true)` always refreshes. Concurrent calls for a user share one refresh. If Google answers `invalid_grant` the connection is deleted and the method returns `null` ("not connected").
 
 ## Export contract
 
@@ -30,7 +30,7 @@ The redirect URI is `${API_PUBLIC_URL}/integrations/youtube/callback`. After the
 - A song's video is its YouTube link, else its YouTube Music link (`youtubeVideoId` in `@greenroom/shared`). Songs with neither, and videos YouTube refuses to add, are `skipped`. Repeated videos are added once.
 - At most 50 videos are added (`YOUTUBE_PLAYLIST_MAX`); extra linked songs are counted in `leftOut`.
 - No connection, a revoked grant, or a connection without the `youtube` scope: `409 { "code": "YOUTUBE_LOGIN_REQUIRED" }`.
-- A playlist write Google rejects as unauthorized (401, or 403 `authError`/`insufficientPermissions`) deletes the connection, so `GET /integrations/youtube` reports `connected: false` until the user reconnects. Rate limits, quota errors and other 403s leave it.
+- A playlist write Google rejects as unauthorized (401, or 403 `authError`) forces one refresh of the stored grant (`confirmRevoked`). If Google answers `invalid_grant` the connection is deleted, so `GET /integrations/youtube` reports `connected: false`. If the refresh succeeds the token had only expired: the connection stays and the response is the same `409 YOUTUBE_LOGIN_REQUIRED` (with the partial playlist), so a retry works. A 403 `insufficientPermissions` or `ACCESS_TOKEN_SCOPE_INSUFFICIENT` (the YouTube scope is missing) deletes the connection without a refresh, unless the stored access token differs from the one that failed (a newer connection). Rate limits, quota errors and other 403s leave the connection alone.
 - Google account without a YouTube channel: `409 { "code": "YOUTUBE_NO_CHANNEL" }`.
 - Daily Data API quota exhausted (`quotaExceeded`): `503 { "code": "YOUTUBE_QUOTA_EXCEEDED" }`. The connection stays.
 - No song has a YouTube link: `422 { "code": "NOTHING_TO_EXPORT" }`, and no playlist is created.

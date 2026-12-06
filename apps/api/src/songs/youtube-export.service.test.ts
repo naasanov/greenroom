@@ -12,23 +12,26 @@ const SONGS = ["aaaaaaaaaaa", "bbbbbbbbbbb"].map((v, i) => ({
   youtubeMusicUrl: null,
 }));
 
-function setup() {
+function setup(youtube = new FakeYoutubeAdapter()) {
   const revoked: string[] = [];
+  const dropped: string[] = [];
   const connections = {
     getExportToken: async () => "fake-access-1",
-    markRevoked: async (userId: string) => void revoked.push(userId),
+    confirmRevoked: async (userId: string) => void revoked.push(userId),
+    dropInsufficientScope: async (userId: string, token: string) =>
+      void dropped.push(`${userId}:${token}`),
     loginRequired: () =>
       new HttpException({ code: "YOUTUBE_LOGIN_REQUIRED" }, 409),
   } as unknown as YoutubeConnectionsService;
-  const youtube = new FakeYoutubeAdapter();
   return {
     revoked,
+    dropped,
     youtube,
     service: new YoutubeExportService(youtube, connections),
   };
 }
 
-test("a revoke mid-export marks the connection and keeps the partial playlist", async () => {
+test("an unauthorized write confirms the grant and keeps the partial playlist", async () => {
   const { revoked, youtube, service } = setup();
   youtube.setItemFailure({ after: 1, failure: "unauthorized" });
   await assert.rejects(service.exportSongs("u1", "Mix", SONGS), (e) => {
@@ -48,4 +51,28 @@ test("a quota failure mid-export does not mark the connection", async () => {
     return true;
   });
   assert.deepEqual(revoked, []);
+});
+
+test("an upstream error mid-export leaves the connection untouched", async () => {
+  const { revoked, dropped, youtube, service } = setup();
+  youtube.setItemFailure({ after: 1, failure: "error" });
+  await assert.rejects(service.exportSongs("u1", "Mix", SONGS), (e) => {
+    assert.equal((e as HttpException).getStatus(), 502);
+    return true;
+  });
+  assert.deepEqual([revoked, dropped], [[], []]);
+});
+
+test("a missing YouTube scope drops the connection without a refresh", async () => {
+  const youtube = new FakeYoutubeAdapter();
+  youtube.createPlaylist = async () => ({
+    status: "unauthorized",
+    insufficientScope: true,
+  });
+  const { revoked, dropped, service } = setup(youtube);
+  await assert.rejects(service.exportSongs("u1", "Mix", SONGS), (e) => {
+    assert.equal((e as HttpException).getStatus(), 409);
+    return true;
+  });
+  assert.deepEqual([revoked, dropped], [[], ["u1:fake-access-1"]]);
 });
