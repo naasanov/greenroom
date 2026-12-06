@@ -315,6 +315,7 @@ export function GigForm({
           render={({ field }) => (
             <Switch
               id={id("public")}
+              size="md"
               checked={field.value}
               onCheckedChange={field.onChange}
             />

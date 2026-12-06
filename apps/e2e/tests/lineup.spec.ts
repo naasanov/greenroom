@@ -58,6 +58,13 @@ test("a new gig defaults to the full band", async ({ page, testApi }) => {
   await expect(count(page)).toHaveText("4 of 4 members");
 });
 
+test("the lineup sits below the media section", async ({ page }) => {
+  await openGig(page, seed.gigs.upcomingClub);
+  const media = (await page.locator("#gig-media-heading").boundingBox())!;
+  const lineup = (await page.locator("#lineup-heading").boundingBox())!;
+  expect(lineup.y).toBeGreaterThan(media.y);
+});
+
 test("a member can be removed from the lineup", async ({ page }) => {
   await openGig(page, seed.gigs.upcomingClub);
   await expect(rows(page)).toHaveCount(3);
