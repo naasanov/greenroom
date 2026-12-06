@@ -145,17 +145,27 @@ export function StageView({ gigId }: { gigId: string }) {
       onPointerCancel={onPointerCancel}
     >
       <header className="flex items-center justify-between gap-3 px-4 pt-[max(env(safe-area-inset-top),1rem)] text-neutral-400">
-        <button
-          type="button"
-          aria-label="Exit stage mode"
-          onPointerDown={(e) => e.stopPropagation()}
-          onPointerUp={(e) => e.stopPropagation()}
-          onClick={exit}
-          className="flex size-11 items-center justify-center rounded-full border border-neutral-700 text-neutral-200 hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-white"
-        >
-          <X className="size-6" />
-        </button>
-        <div className="flex min-w-0 flex-col items-end text-sm">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <button
+            type="button"
+            aria-label="Exit stage mode"
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+            onClick={exit}
+            className="flex size-11 shrink-0 items-center justify-center rounded-full border border-neutral-700 text-neutral-200 hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-white"
+          >
+            <X className="size-6" />
+          </button>
+          {song && sheet ? (
+            <h1
+              data-testid="stage-title"
+              className="min-w-0 truncate text-lg font-semibold text-white"
+            >
+              {song.title}
+            </h1>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 min-w-0 flex-col items-end text-sm">
           <span data-testid="stage-position" className="font-medium">
             {song ? `${current + 1} of ${count}` : ""}
           </span>
@@ -201,7 +211,6 @@ export function StageView({ gigId }: { gigId: string }) {
                 bandId={snapshot.bandId}
                 songId={song.id}
                 title={song.title}
-                heading={song.title}
                 artist={song.artist ?? null}
                 durationSeconds={song.durationSeconds ?? null}
                 sheet={sheet}
