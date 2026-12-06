@@ -49,7 +49,7 @@ function layoutFlags(
     const alignRight = x + w > width;
     const left = alignRight ? x - w : x;
     rowEnds[row] = alignRight ? x : x + w;
-    return { marker: m, row, left, width: w, alignRight };
+    return { marker: m, row, left, width: w, alignRight, x };
   });
 }
 
@@ -165,6 +165,27 @@ export function Waveform(props: {
         style={{ height: usedRows * FLAG_ROW_HEIGHT }}
         data-testid="waveform-flags"
       >
+        {flags.map(({ marker, row, x }) => {
+          const top = row * FLAG_ROW_HEIGHT + 22;
+          const height = usedRows * FLAG_ROW_HEIGHT - top;
+          if (height <= 0) return null;
+          const isEdited = !!editing && marker.id === editing.id;
+          return isEdited ? (
+            <span
+              key={`stem-${marker.id}`}
+              aria-hidden
+              className="pointer-events-none absolute w-0.5 -translate-x-1/2 bg-amber-400"
+              style={{ left: x, top, height }}
+            />
+          ) : (
+            <span
+              key={`stem-${marker.id}`}
+              aria-hidden
+              className="pointer-events-none absolute w-px bg-amber-400/80"
+              style={{ left: Math.round(x), top, height }}
+            />
+          );
+        })}
         {flags.map(({ marker, row, left, width: w, alignRight }) => {
           const dragging = editing && marker.id === editing.id ? editing : null;
           return (
