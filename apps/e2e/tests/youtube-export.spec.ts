@@ -347,6 +347,7 @@ test("a grant revoked mid-export shows the connect prompt with the partial playl
   const { cookie } = await loginAs(USERS.ava.email);
   await testApi.setYoutubeItemFailure({ after: 0, failure: "unauthorized" });
   await openConnectedExport(page, cookie);
+  await testApi.revokeGoogleRefreshTokens();
   await save(page).click();
 
   await expect(dialog(page).getByTestId("export-youtube-error")).toContainText(
