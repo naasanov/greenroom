@@ -299,6 +299,8 @@ export function useDeleteSong(bandId: string) {
         queryKey: songsRoot(bandId),
         predicate: (q) => q.queryKey[3] !== songId,
       });
+      // Deleting a source's last song unlinks the setlists that follow it.
+      invalidateSetlists(qc, bandId);
     },
   });
 }

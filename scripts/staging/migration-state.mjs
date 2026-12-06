@@ -1,4 +1,5 @@
-// Prints the staging database's migration state as one JSON line. Runs inside the api image.
+// Prints the staging database's migration state as one JSON line. Runs inside the api image,
+// where it is shipped alone, so it imports node builtins only.
 // Usage: node /tmp/migration-state.mjs  (needs DATABASE_URL, optional STAGED_PRS="<n>:<sha>,...")
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -19,16 +20,6 @@ export function readDeployed(migrationsDir = MIGRATIONS_DIR) {
     tag: e.tag,
     hash: sha256(readFileSync(join(migrationsDir, `${e.tag}.sql`), "utf8")),
   }));
-}
-
-/** Parses "<number>:<sha>,..." into PR numbers. */
-export function parseStagedPrs(value) {
-  return (value ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((s) => Number.parseInt(s.split(":")[0], 10))
-    .filter(Number.isInteger);
 }
 
 async function readApplied() {
@@ -53,13 +44,15 @@ async function readApplied() {
   }
 }
 
+/** The printed state. STAGED_PRS stays raw: the driver parses it with the shared parser. */
+export const buildState = (applied, env, migrationsDir) => ({
+  applied,
+  deployed: readDeployed(migrationsDir),
+  stagedPrsEnv: env.STAGED_PRS ?? "",
+});
+
 async function main() {
-  const applied = await readApplied();
-  const state = {
-    applied,
-    deployed: readDeployed(),
-    stagedPrs: parseStagedPrs(process.env.STAGED_PRS),
-  };
+  const state = buildState(await readApplied(), process.env);
   process.stdout.write(`${JSON.stringify(state)}\n`);
 }
 

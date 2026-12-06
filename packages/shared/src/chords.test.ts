@@ -245,6 +245,59 @@ test("UG lines keep parseable chords next to unparseable tokens", () => {
   }
 });
 
+test("UG row with untagged N.C. pairs with the next lyric", () => {
+  const sheet = parseUgMarkup(
+    "[ch]Am[/ch]   [ch]Em[/ch]   [ch]Fmaj7[/ch]      N.C.\nTryin' to figure my whole life out",
+  );
+  assert.equal(sheet.lines.length, 1);
+  const line = sheet.lines[0];
+  assert.equal(line.kind, "line");
+  if (line.kind !== "line") return;
+  assert.equal(line.lyrics, "Tryin' to figure my whole life out");
+  assert.deepEqual(
+    line.chords.map((c) => formatChord(c.chord)),
+    ["Am", "Em", "Fmaj7"],
+  );
+  assert.deepEqual(
+    line.marks?.map((m) => m.text),
+    ["N.C."],
+  );
+  assert.ok(line.marks![0].pos > line.chords[2].pos);
+});
+
+test("tagged N.C. is kept as a mark", () => {
+  const sheet = parseUgMarkup("[ch]G[/ch] [ch]N.C.[/ch] [ch]D[/ch]\nhello");
+  const line = sheet.lines[0];
+  assert.equal(line.kind, "line");
+  if (line.kind !== "line") return;
+  assert.deepEqual(
+    line.chords.map((c) => formatChord(c.chord)),
+    ["G", "D"],
+  );
+  assert.deepEqual(
+    line.marks?.map((m) => m.text),
+    ["N.C."],
+  );
+});
+
+test("plain text chord rows keep N.C. as a mark", () => {
+  const sheet = parsePlainText("Am  Em  N.C.\nhello");
+  assert.equal(sheet.lines.length, 1);
+  const line = sheet.lines[0];
+  assert.equal(line.kind, "line");
+  if (line.kind !== "line") return;
+  assert.equal(line.lyrics, "hello");
+  assert.deepEqual(
+    line.chords.map((c) => formatChord(c.chord)),
+    ["Am", "Em"],
+  );
+  assert.deepEqual(
+    line.marks?.map((m) => m.text),
+    ["N.C."],
+  );
+  assert.ok(sheetToPlainText(sheet).includes("N.C."));
+});
+
 test("6/9 chords parse as a suffix, not a slash bass", () => {
   assert.deepEqual(parseChord("G6/9"), { root: "G", suffix: "6/9" });
   assert.equal(formatChord(parseChord("C6/9")!), "C6/9");

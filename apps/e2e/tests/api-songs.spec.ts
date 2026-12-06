@@ -1,6 +1,7 @@
 import {
   gigSetlists,
   gigs,
+  practiceSetlistAssignments,
   setlistItems,
   setlists,
   songLinks,
@@ -307,6 +308,51 @@ test("used-in lists gigs and the delete response carries the setlist count", asy
   expect(del).toEqual({ id: song.id, setlistCount: 3 });
   const rest = await (await api.get(base)).json();
   expect(rest.map((s: { id: string }) => s.id)).toEqual([other.id]);
+  await api.dispose();
+});
+
+test("used-in practice entry carries the occurrence's series-local date", async ({
+  testApi,
+  db,
+}) => {
+  const { api, base, bandId } = await bandWithClient(testApi);
+  const song = await addSong(api, base, { title: "Practice Song" });
+  const { setlistId } = await setlistFor(db, bandId, [song.id]);
+  // 05:00 in Auckland falls on the previous UTC day, so the UTC date differs from the local one.
+  const startDate = new Date(Date.now() + 5 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const res = await api.post(`/bands/${bandId}/practices`, {
+    data: {
+      title: "Morning practice",
+      startDate,
+      startTime: "05:00",
+      durationMinutes: 60,
+      timeZone: "Pacific/Auckland",
+      recurrence: { freq: "weekly" },
+    },
+  });
+  expect(res.status()).toBe(201);
+  const series = await res.json();
+  await db.insert(practiceSetlistAssignments).values({
+    bandId,
+    seriesId: series.id,
+    effectiveFrom: new Date(series.dtstart),
+    scope: "forward",
+    setlistId,
+  });
+
+  const detail = await (await api.get(`${base}/${song.id}`)).json();
+  expect(detail.usedIn).toHaveLength(1);
+  const [entry] = detail.usedIn;
+  expect(entry).toMatchObject({
+    kind: "practice",
+    seriesId: series.id,
+    setlistId,
+    title: "Morning practice",
+    date: startDate,
+  });
+  expect(entry.effectiveFrom.slice(0, 10)).not.toBe(startDate);
   await api.dispose();
 });
 

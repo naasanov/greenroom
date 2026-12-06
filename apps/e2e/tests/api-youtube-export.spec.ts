@@ -268,3 +268,51 @@ test("a song with only a hand-added YouTube reference is exported and exposes it
   expect((await viaSetlist.json()).exported).toBe(1);
   await api.dispose();
 });
+
+const itemFailures = [
+  ["quota-exceeded", 503, "YOUTUBE_QUOTA_EXCEEDED"],
+  ["unauthorized", 409, "YOUTUBE_LOGIN_REQUIRED"],
+  ["not-found", 502, undefined],
+  ["error", 502, undefined],
+] as const;
+
+for (const [failure, status, code] of itemFailures) {
+  for (const after of [0, 1]) {
+    test(`${failure} after ${after} saved songs reports the playlist and count`, async ({
+      testApi,
+    }) => {
+      const api = await apiAs(testApi, USERS.ava.email);
+      await connectYoutube(api);
+      await testApi.setYoutubeItemFailure({ after, failure });
+      const res = await api.post(LIBRARY, {
+        data: { name: "Library", sort: "title" },
+      });
+      expect(res.status()).toBe(status);
+      const body = await res.json();
+      const playlists = await testApi.youtubeCreatedPlaylists();
+      expect(playlists).toHaveLength(1);
+      // The partly filled playlist stays in the account.
+      expect(playlists[0]!.videoIds).toHaveLength(after);
+      expect(body).toMatchObject({
+        playlistId: playlists[0]!.id,
+        playlistUrl: `https://www.youtube.com/playlist?list=${playlists[0]!.id}`,
+        exported: after,
+      });
+      expect(body.code).toBe(code);
+      await api.dispose();
+    });
+  }
+}
+
+test("a failure before the playlist exists reports no playlist", async ({
+  testApi,
+}) => {
+  const api = await apiAs(testApi, USERS.ava.email);
+  await connectYoutube(api);
+  await testApi.setYoutubeQuotaExceeded(true);
+  const body = await (
+    await api.post(LIBRARY, { data: { name: "Library" } })
+  ).json();
+  expect(Object.keys(body).sort()).toEqual(["code", "message"]);
+  await api.dispose();
+});

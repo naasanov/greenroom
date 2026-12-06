@@ -1,8 +1,7 @@
 // Selects which open PRs are staged and fetches them from GitHub.
+import { STAGING_LABEL } from "../../packages/shared/src/staging-wire.js";
 import { graphql, rest } from "./github.mjs";
 import { CONTEXT, isStickyFailure } from "./status.mjs";
-
-export const STAGING_LABEL = "factory:in-staging";
 
 const hasStagingLabel = (issue) =>
   (issue.labels?.nodes ?? issue.labels ?? []).some(

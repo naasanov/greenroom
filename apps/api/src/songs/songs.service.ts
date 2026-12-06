@@ -23,6 +23,7 @@ import {
   practiceSeries,
   practiceSetlistAssignments,
   setlistItems,
+  setlists,
   songLinks,
   songs,
   type Database,
@@ -50,6 +51,7 @@ import {
 import { DRIZZLE } from "../db/db.constants.js";
 import { resolveAssignment } from "../events/assignment.js";
 import { expandSeries } from "../events/occurrences.js";
+import { detachBeforeSongDelete } from "../setlists/items.js";
 import {
   SPOTIFY,
   YOUTUBE,
@@ -110,8 +112,11 @@ export class SongsService {
     // Single-table selects render interpolated columns unqualified, so the
     // correlated subqueries are written with explicit table names.
     const setlistCount = sql<number>`(
-      select count(distinct si.setlist_id)::int
-      from setlist_items si where si.song_id = songs.id
+      select count(distinct s.id)::int
+      from setlist_items si
+      join setlists s
+        on s.id = si.setlist_id or s.linked_to_setlist_id = si.setlist_id
+      where si.song_id = songs.id
     )`;
     const lastPlayed = sql<string | null>`(
       select max(g.date)::text
@@ -343,10 +348,13 @@ export class SongsService {
   async remove(bandId: string, songId: string): Promise<DeletedSong> {
     await this.findRow(this.db, bandId, songId);
     const setlistCount = await this.countSetlists(songId);
-    await this.db
-      .update(songs)
-      .set({ deletedAt: new Date() })
-      .where(eq(songs.id, songId));
+    await this.db.transaction(async (tx) => {
+      await detachBeforeSongDelete(tx, songId);
+      await tx
+        .update(songs)
+        .set({ deletedAt: new Date() })
+        .where(eq(songs.id, songId));
+    });
     return { id: songId, setlistCount };
   }
 
@@ -459,14 +467,23 @@ export class SongsService {
     );
   }
 
-  private async countSetlists(songId: string): Promise<number> {
-    const [row] = await this.db
-      .select({
-        n: sql<number>`count(distinct ${setlistItems.setlistId})::int`,
-      })
+  /** Setlists showing the song: those holding it and those linked to them. */
+  private setlistsWith(songId: string) {
+    return this.db
+      .selectDistinct({ id: setlists.id })
       .from(setlistItems)
+      .innerJoin(
+        setlists,
+        or(
+          eq(setlists.id, setlistItems.setlistId),
+          eq(setlists.linkedToSetlistId, setlistItems.setlistId),
+        ),
+      )
       .where(eq(setlistItems.songId, songId));
-    return row?.n ?? 0;
+  }
+
+  private async countSetlists(songId: string): Promise<number> {
+    return (await this.setlistsWith(songId)).length;
   }
 
   private async detail(song: SongRow): Promise<SongDetail> {
@@ -552,12 +569,7 @@ export class SongsService {
   }
   /** The earliest practice occurrence that has not started yet, whose resolved setlist holds the song. */
   private async nextPractice(songId: string): Promise<UsedIn[]> {
-    const withSong = (
-      await this.db
-        .selectDistinct({ id: setlistItems.setlistId })
-        .from(setlistItems)
-        .where(eq(setlistItems.songId, songId))
-    ).map((r) => r.id);
+    const withSong = (await this.setlistsWith(songId)).map((r) => r.id);
     if (withSong.length === 0) return [];
     const hit = this.db
       .select({ id: practiceSetlistAssignments.seriesId })
@@ -588,6 +600,7 @@ export class SongsService {
     const to = new Date(from.getTime() + 400 * 86_400_000);
     let next: {
       at: string;
+      date: string;
       seriesId: string;
       title: string;
       setlistId: string;
@@ -610,6 +623,7 @@ export class SongsService {
         if (!next || ev.startsAt < next.at)
           next = {
             at: ev.startsAt,
+            date: ev.date,
             seriesId: series.id,
             title: series.title,
             setlistId,
@@ -624,6 +638,7 @@ export class SongsService {
             seriesId: next.seriesId,
             title: next.title,
             effectiveFrom: next.at,
+            date: next.date,
           },
         ]
       : [];

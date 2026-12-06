@@ -190,6 +190,13 @@
       "when": 1795591612828,
       "tag": "0026_reference_source_of_truth",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796195521192,
+      "tag": "0027_setlist_link",
+      "breakpoints": true
     }
   ]
 }

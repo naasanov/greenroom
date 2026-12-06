@@ -30,7 +30,22 @@ export const setlistKeys = {
     ["bands", bandId, "setlist-history", q] as const,
   historyRoot: (bandId: string) =>
     ["bands", bandId, "setlist-history"] as const,
+  copy: (bandId: string) => ["bands", bandId, "setlist-copy"] as const,
 };
+
+/** Refetches the cached setlists that follow `sourceId`. */
+function invalidateFollowers(
+  qc: QueryClient,
+  bandId: string,
+  sourceId: string,
+) {
+  void qc.invalidateQueries({
+    queryKey: ["bands", bandId, "setlists"],
+    predicate: (q) =>
+      (q.state.data as SetlistDetail | undefined)?.linkedTo?.setlistId ===
+      sourceId,
+  });
+}
 
 /** Refetches every cached setlist and gig-setlist query, which embed song data. */
 export function invalidateSetlists(qc: QueryClient, bandId: string) {
@@ -158,18 +173,25 @@ function enqueue(
     void qc.invalidateQueries({
       queryKey: setlistKeys.detail(bandId, setlistId),
     });
+    invalidateFollowers(qc, bandId, setlistId);
     void qc.invalidateQueries({ queryKey: ["bands", bandId, "songs"] });
     void qc.invalidateQueries({ queryKey: setlistKeys.historyRoot(bandId) });
   });
 }
 
+/** Where one edit goes, and whether it unlinks a linked setlist. */
+export interface EditTarget {
+  target?: string;
+  unlink?: boolean;
+}
+
 export interface SetlistEditor {
   /** Appends the song, or removes it when it is already in the setlist. */
-  toggle: (song: SetlistSong, target?: string) => void;
-  append: (song: SetlistSong, target?: string) => void;
-  remove: (songId: string, target?: string) => void;
+  toggle: (song: SetlistSong, to?: EditTarget) => void;
+  append: (song: SetlistSong, to?: EditTarget) => void;
+  remove: (songId: string, to?: EditTarget) => void;
   /** Replaces the whole order; `songs` supplies rows for ids not yet in the list. */
-  setOrder: (songIds: string[], songs?: SetlistSong[], target?: string) => void;
+  setOrder: (songIds: string[], songs?: SetlistSong[], to?: EditTarget) => void;
   /** Last write failure; the list has already been refetched to server truth. */
   error: boolean;
   clearError: () => void;
@@ -179,7 +201,7 @@ export interface SetlistEditor {
  * Live setlist edits. Each call updates the cache synchronously (so the UI
  * answers in the same frame), cancels in-flight reads, and queues the write
  * behind earlier ones. Server responses never overwrite the cache; one refetch
- * runs when the queue empties. `target` overrides the setlist id for a single
+ * runs when the queue empties. `to.target` overrides the setlist id for a single
  * call (a `beforeChange` guard may fork to a new setlist).
  */
 export function useSetlistEditor(
@@ -191,7 +213,7 @@ export function useSetlistEditor(
 
   const edit = useCallback(
     (
-      target: string | undefined,
+      { target, unlink }: EditTarget,
       next: (items: SetlistItem[]) => SetlistItem[],
       request: (id: string) => Promise<unknown>,
     ) => {
@@ -200,7 +222,12 @@ export function useSetlistEditor(
       const key = setlistKeys.detail(bandId, id);
       void qc.cancelQueries({ queryKey: key });
       qc.setQueryData<SetlistDetail>(key, (d) =>
-        d ? withItems(d, next(d.items)) : d,
+        d
+          ? {
+              ...withItems(d, next(d.items)),
+              linkedTo: unlink ? null : d.linkedTo,
+            }
+          : d,
       );
       void enqueue(
         qc,
@@ -214,9 +241,9 @@ export function useSetlistEditor(
   );
 
   const append = useCallback(
-    (song: SetlistSong, target?: string) =>
+    (song: SetlistSong, to: EditTarget = {}) =>
       edit(
-        target,
+        to,
         (items) =>
           items.some((i) => i.songId === song.id)
             ? items
@@ -224,40 +251,45 @@ export function useSetlistEditor(
         (id) =>
           api(`${base(bandId, id)}/items`, {
             method: "POST",
-            body: { songId: song.id },
+            body: { songId: song.id, unlink: to.unlink },
           }),
       ),
     [edit, bandId],
   );
 
   const remove = useCallback(
-    (songId: string, target?: string) =>
+    (songId: string, to: EditTarget = {}) =>
       edit(
-        target,
+        to,
         (items) => items.filter((i) => i.songId !== songId),
         (id) =>
-          api(`${base(bandId, id)}/items/${songId}`, { method: "DELETE" }),
+          api(
+            `${base(bandId, id)}/items/${songId}${to.unlink ? "?unlink=true" : ""}`,
+            { method: "DELETE" },
+          ),
       ),
     [edit, bandId],
   );
 
   const toggle = useCallback(
-    (song: SetlistSong, target?: string) => {
-      const id = target ?? setlistId;
+    (song: SetlistSong, to: EditTarget = {}) => {
+      const id = to.target ?? setlistId;
       if (!id) return;
       const current = qc.getQueryData<SetlistDetail>(
         setlistKeys.detail(bandId, id),
       );
-      if (current?.items.some((i) => i.songId === song.id)) remove(song.id, id);
-      else append(song, id);
+      const next = { ...to, target: id };
+      if (current?.items.some((i) => i.songId === song.id))
+        remove(song.id, next);
+      else append(song, next);
     },
     [qc, bandId, setlistId, append, remove],
   );
 
   const setOrder = useCallback(
-    (songIds: string[], songs: SetlistSong[] = [], target?: string) =>
+    (songIds: string[], songs: SetlistSong[] = [], to: EditTarget = {}) =>
       edit(
-        target,
+        to,
         (items) => {
           const byId = new Map(items.map((i) => [i.songId, i]));
           for (const s of songs) {
@@ -268,7 +300,7 @@ export function useSetlistEditor(
         (id) =>
           api(`${base(bandId, id)}/items`, {
             method: "PUT",
-            body: { songIds },
+            body: { songIds, unlink: to.unlink },
           }),
       ),
     [edit, bandId],
@@ -278,25 +310,32 @@ export function useSetlistEditor(
   return { toggle, append, remove, setOrder, error, clearError };
 }
 
-/** Copies another setlist in; the response replaces the cached detail. */
+/** Copies or links another setlist in; the response replaces the cached detail. */
 export function useCopySetlist(bandId: string, setlistId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
+    mutationKey: setlistKeys.copy(bandId),
+    mutationFn: async ({
       sourceSetlistId,
       mode,
+      unlink,
       target,
-    }: CopySetlist & { target?: string }) =>
-      api(`${base(bandId, target ?? setlistId!)}/copy`, {
+    }: CopySetlist & { target?: string }) => {
+      const id = target ?? setlistId!;
+      // Earlier queued edits reach the server first.
+      await chains.get(id)?.tail;
+      return api(`${base(bandId, id)}/copy`, {
         method: "POST",
-        body: { sourceSetlistId, mode },
+        body: { sourceSetlistId, mode, unlink },
         schema: typed<SetlistDetail>(),
-      }),
+      });
+    },
     onSuccess: (detail, vars) => {
       const id = vars.target ?? setlistId!;
       if (!chains.has(id)) {
         qc.setQueryData(setlistKeys.detail(bandId, id), detail);
       }
+      invalidateFollowers(qc, bandId, id);
       void qc.invalidateQueries({ queryKey: ["bands", bandId, "songs"] });
       void qc.invalidateQueries({ queryKey: setlistKeys.historyRoot(bandId) });
     },

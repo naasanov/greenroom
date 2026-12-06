@@ -6,7 +6,7 @@ import {
   type RawPr,
   type RawRepoData,
 } from "../integrations/github/github-repo.mapping.js";
-import { parseStagedPrs } from "./staging.build.js";
+import { parseStagedPrs } from "@greenroom/shared";
 import { TtlCache } from "./staging.cache.js";
 
 const commit = (sha: string, authoredAt: string, parentCount = 1) => ({
@@ -43,7 +43,7 @@ const raw = (over: Partial<RawRepoData> = {}): RawRepoData => ({
 });
 
 describe("buildChangelog", () => {
-  it("lists only live, same-repo PRs with an in-staging issue", () => {
+  it("lists every same-repo PR with an in-staging issue", () => {
     const out = buildChangelog(
       raw({
         prs: [
@@ -59,8 +59,53 @@ describe("buildChangelog", () => {
       }),
     );
     assert.deepEqual(
-      out.groups.map((g) => g.pr.number),
-      [1],
+      out.groups.map((g) => [g.pr.number, g.status]),
+      [
+        [3, "updating"],
+        [2, "updating"],
+        [1, "live"],
+      ],
+    );
+  });
+
+  it("marks failed and skipped heads off, with the status text", () => {
+    const out = buildChangelog(
+      raw({
+        prs: [
+          pr(1, {
+            stagingState: "failure",
+            stagingDescription: "skipped: conflicts with #2 in a.ts",
+          }),
+          pr(2, {
+            stagingState: "success",
+            stagingDescription: "live on staging",
+          }),
+          pr(3, { stagingState: "error" }),
+          pr(4, { stagingState: "pending", stagingDescription: "deploying" }),
+        ],
+      }),
+    );
+    const by = new Map(
+      out.groups.map((g) => [g.pr.number, [g.status, g.statusReason]]),
+    );
+    assert.deepEqual(by.get(1), ["off", "skipped: conflicts with #2 in a.ts"]);
+    assert.deepEqual(by.get(2), ["live", null]);
+    assert.deepEqual(by.get(3), ["off", null]);
+    assert.deepEqual(by.get(4), ["updating", null]);
+  });
+
+  it("keys the live set on live heads only", () => {
+    const live = buildChangelog(raw({ prs: [pr(1)] }));
+    for (const stagingState of [null, "pending", "failure", "error"]) {
+      const out = buildChangelog(
+        raw({ prs: [pr(1), pr(2, { stagingState })] }),
+      );
+      assert.equal(out.groups.length, 2);
+      assert.equal(out.liveKey, live.liveKey, String(stagingState));
+    }
+    assert.notEqual(
+      buildChangelog(raw({ prs: [pr(1), pr(2)] })).liveKey,
+      live.liveKey,
     );
   });
 
@@ -257,5 +302,43 @@ describe("TtlCache", () => {
     const s = setup();
     s.setFail(true);
     await assert.rejects(() => s.cache.get(), /boom/);
+  });
+});
+
+describe("changelog openPath", () => {
+  const issue = (
+    body: string | null | undefined,
+    openPath?: string | null,
+  ) => ({
+    number: 10,
+    title: "t",
+    url: "u",
+    labels: ["factory:in-staging"],
+    body,
+    openPath,
+  });
+  const open = (i: ReturnType<typeof issue>) =>
+    buildChangelog(raw({ prs: [pr(1, { issues: [i] })] })).groups[0].issues[0]
+      .openPath;
+  const section = (t: string) =>
+    `<!-- greenroom-staging-link v1 -->\n${t}\n<!-- /greenroom-staging-link -->`;
+
+  it("reads a safe link from the issue body", () => {
+    assert.equal(
+      open(issue(section("[Open](/songs/1?file=2)"))),
+      "/songs/1?file=2",
+    );
+  });
+
+  it("drops unsafe links and missing sections", () => {
+    assert.equal(open(issue(section("[x](https://evil.example)"))), null);
+    assert.equal(open(issue(section("[x](//evil.example)"))), null);
+    assert.equal(open(issue("no section")), null);
+    assert.equal(open(issue(null)), null);
+    assert.equal(open(issue(undefined)), null);
+  });
+
+  it("uses a preset openPath when there is no body", () => {
+    assert.equal(open(issue(undefined, "/songs/9")), "/songs/9");
   });
 });

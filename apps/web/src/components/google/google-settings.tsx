@@ -5,7 +5,7 @@ import { ConfirmDialog } from "@/components/app/confirm-dialogs";
 import { DriveFolderPicker } from "@/components/google/drive-folder-picker";
 import { GigsRootDialog } from "@/components/google/gigs-root-step";
 import { Button } from "@/components/ui/button";
-import { useFolderListing } from "@/lib/queries/drive-browse";
+import { useFolderListing } from "@/lib/queries/files";
 import {
   connectGoogle,
   useDisconnectGoogle,

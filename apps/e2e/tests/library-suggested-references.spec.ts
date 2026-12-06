@@ -160,7 +160,7 @@ test("a failing lookup shows no chip and no error, and saving still works", asyn
   await expect(page).toHaveURL(/\/songs\/[0-9a-f-]+$/);
 });
 
-test("ranking: used labels first, fixed order next, next chip order holds", async ({
+test("ranking: most used labels first, whitelist order breaks ties, order holds", async ({
   page,
   testApi,
 }) => {
@@ -184,6 +184,14 @@ test("ranking: used labels first, fixed order next, next chip order holds", asyn
   });
   await api.post(base, {
     data: {
+      title: "Another Song",
+      references: [
+        { label: "Apple Music", value: "https://music.apple.com/us/song/b" },
+      ],
+    },
+  });
+  await api.post(base, {
+    data: {
       title: "Ranked Song",
       references: [{ label: "Chart", value: source }],
     },
@@ -191,13 +199,13 @@ test("ranking: used labels first, fixed order next, next chip order holds", asyn
   await openLibrary(page);
   await cards(page).filter({ hasText: "Ranked Song" }).click();
   await sheet(page).getByRole("button", { name: "Edit" }).click();
-  // Used first (YouTube, Apple Music in whitelist order), then the rest in fixed order.
+  // Apple Music (2 songs) leads YouTube (1), then the unused ones in whitelist order.
   // Four chips fit on desktop; on narrow viewports the rest sit behind the dots chip.
   await expect(chips(page).first()).toBeVisible();
   await revealAll(page);
   await expect(chips(page)).toHaveText([
-    "YouTube",
     "Apple Music",
+    "YouTube",
     "Spotify",
     "YouTube Music",
   ]);

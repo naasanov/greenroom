@@ -9,9 +9,19 @@ export interface PlacedChord {
   pos: number;
   chord: ChordToken;
 }
+/** Non-chord markers on a chord row, such as N.C. or x2, shown as plain labels and never transposed. */
+export interface PlacedMark {
+  pos: number;
+  text: string;
+}
 export type SheetLine =
   | { kind: "section"; label: string }
-  | { kind: "line"; lyrics: string; chords: PlacedChord[] }
+  | {
+      kind: "line";
+      lyrics: string;
+      chords: PlacedChord[];
+      marks?: PlacedMark[];
+    }
   | { kind: "text"; text: string };
 export interface ChordSheet {
   version: 1;
@@ -242,8 +252,13 @@ type Item =
   | { t: "blank" }
   | { t: "section"; label: string }
   | { t: "text"; text: string }
-  | { t: "chords"; chords: PlacedChord[] }
-  | { t: "line"; lyrics: string; chords: PlacedChord[] };
+  | { t: "chords"; chords: PlacedChord[]; marks?: PlacedMark[] }
+  | {
+      t: "line";
+      lyrics: string;
+      chords: PlacedChord[];
+      marks?: PlacedMark[];
+    };
 
 const KNOWN_LABEL =
   /^(intro|verse|pre-chorus|chorus|bridge|solo|outro|interlude|instrumental|refrain|hook|coda|tag)(\s+\d+)?\s*:?$/i;
@@ -258,14 +273,20 @@ function sectionLabel(trimmed: string, allowWords: boolean): string | null {
 
 const CHORD_FILLER = /^(\||\|\||\(?x\d+\)?|-|%|N\.C\.)$/i;
 
-function parseChordLine(line: string): PlacedChord[] | null {
+const CHORD_MARK = /^(N\.?C\.?|\(?x\d+\)?)$/i;
+
+function parseChordLine(
+  line: string,
+): { chords: PlacedChord[]; marks: PlacedMark[] } | null {
   const chords: PlacedChord[] = [];
+  const marks: PlacedMark[] = [];
   for (const m of line.matchAll(/\S+/g)) {
     const chord = parseChord(m[0]);
     if (chord) chords.push({ pos: m.index, chord });
+    else if (CHORD_MARK.test(m[0])) marks.push({ pos: m.index, text: m[0] });
     else if (!CHORD_FILLER.test(m[0])) return null;
   }
-  return chords.length ? chords : null;
+  return chords.length || marks.length ? { chords, marks } : null;
 }
 
 function plainItem(raw: string): Item {
@@ -274,8 +295,12 @@ function plainItem(raw: string): Item {
   if (!trimmed) return { t: "blank" };
   const label = sectionLabel(trimmed, true);
   if (label !== null) return { t: "section", label };
-  const chords = parseChordLine(line);
-  if (chords) return { t: "chords", chords };
+  const row = parseChordLine(line);
+  if (row) {
+    return row.marks.length
+      ? { t: "chords", chords: row.chords, marks: row.marks }
+      : { t: "chords", chords: row.chords };
+  }
   return { t: "text", text: line };
 }
 
@@ -292,7 +317,8 @@ function ugItem(raw: string): Item {
   let stripped = "";
   let lyrics = "";
   let last = 0;
-  const cols: { col: number; lyricPos: number; text: string }[] = [];
+  const cols: { col: number; lyricPos: number; text: string; raw: string }[] =
+    [];
   for (const m of line.matchAll(CH_TAG)) {
     const before = line.slice(last, m.index);
     stripped += before;
@@ -301,6 +327,7 @@ function ugItem(raw: string): Item {
       col: stripped.length,
       lyricPos: lyrics.length,
       text: m[1].trim(),
+      raw: m[1],
     });
     stripped += m[1];
     last = m.index + m[0].length;
@@ -308,22 +335,49 @@ function ugItem(raw: string): Item {
   const tail = line.slice(last);
   stripped += tail;
   lyrics += tail;
-  const parsed = cols.map((c) => ({ c, chord: parseChord(c.text) }));
-  // Unparseable tokens (N.C., x2) are dropped; the line keeps its real chords.
-  const good = parsed.flatMap((p) =>
-    p.chord ? [{ c: p.c, chord: p.chord }] : [],
+  // Tagged tokens that are neither chords nor marks are dropped.
+  const good = cols.flatMap((c) => {
+    const chord = parseChord(c.text);
+    return chord ? [{ c, chord }] : [];
+  });
+  const taggedMarks = cols.filter(
+    (c) => !parseChord(c.text) && CHORD_MARK.test(c.text),
   );
-  if (good.length === 0) return { t: "text", text: stripped.trimEnd() };
-  if (!lyrics.trim()) {
-    return {
-      t: "chords",
-      chords: good.map((p) => ({ pos: p.c.col, chord: p.chord })),
-    };
+  const words = lyrics.split(/\s+/).filter(Boolean);
+  const fillerRow =
+    words.length > 0 &&
+    words.every((w) => CHORD_FILLER.test(w) || CHORD_MARK.test(w));
+  const isRow = !lyrics.trim() || fillerRow;
+  if (isRow) {
+    const chords = good.map((p) => ({ pos: p.c.col, chord: p.chord }));
+    const marks: PlacedMark[] = taggedMarks.map((c) => ({
+      pos: c.col,
+      text: c.text,
+    }));
+    if (fillerRow) {
+      const spans = cols.map((c) => [c.col, c.col + c.raw.length] as const);
+      for (const m of stripped.matchAll(/\S+/g)) {
+        const inTag = spans.some(([s, e]) => m.index >= s && m.index < e);
+        if (!inTag && CHORD_MARK.test(m[0]))
+          marks.push({ pos: m.index, text: m[0] });
+      }
+    }
+    if (chords.length === 0 && marks.length === 0)
+      return { t: "text", text: stripped.trimEnd() };
+    marks.sort((a, b) => a.pos - b.pos);
+    return marks.length
+      ? { t: "chords", chords, marks }
+      : { t: "chords", chords };
   }
+  if (good.length === 0) return { t: "text", text: stripped.trimEnd() };
+  const chords = good.map((p) => ({ pos: p.c.lyricPos, chord: p.chord }));
+  if (!taggedMarks.length)
+    return { t: "line", lyrics: lyrics.trimEnd(), chords };
   return {
     t: "line",
     lyrics: lyrics.trimEnd(),
-    chords: good.map((p) => ({ pos: p.c.lyricPos, chord: p.chord })),
+    chords,
+    marks: taggedMarks.map((c) => ({ pos: c.lyricPos, text: c.text })),
   };
 }
 
@@ -336,14 +390,25 @@ function assemble(items: Item[]): ChordSheet {
       lines.push({ kind: "section", label: it.label });
     else if (it.t === "text") lines.push({ kind: "text", text: it.text });
     else if (it.t === "line")
-      lines.push({ kind: "line", lyrics: it.lyrics, chords: it.chords });
+      lines.push({
+        kind: "line",
+        lyrics: it.lyrics,
+        chords: it.chords,
+        ...(it.marks?.length ? { marks: it.marks } : {}),
+      });
     else {
       const next = items[i + 1];
+      const marks = it.marks?.length ? { marks: it.marks } : {};
       if (next && next.t === "text") {
-        lines.push({ kind: "line", lyrics: next.text, chords: it.chords });
+        lines.push({
+          kind: "line",
+          lyrics: next.text,
+          chords: it.chords,
+          ...marks,
+        });
         i++;
       } else {
-        lines.push({ kind: "line", lyrics: "", chords: it.chords });
+        lines.push({ kind: "line", lyrics: "", chords: it.chords, ...marks });
       }
     }
   }
@@ -386,15 +451,20 @@ export function sheetToPlainText(sheet: ChordSheet): string {
     if (l.kind === "section") out.push(`[${l.label}]`);
     else if (l.kind === "text") out.push(l.text);
     else {
-      if (l.chords.length) {
+      const marks = l.marks ?? [];
+      if (l.chords.length || marks.length) {
+        const items = [
+          ...l.chords.map((p) => ({ pos: p.pos, label: formatChord(p.chord) })),
+          ...marks.map((m) => ({ pos: m.pos, label: m.text })),
+        ].sort((a, b) => a.pos - b.pos);
         let row = "";
-        for (const p of [...l.chords].sort((a, b) => a.pos - b.pos)) {
+        for (const p of items) {
           const col = Math.max(p.pos, row.length ? row.length + 1 : 0);
-          row += " ".repeat(col - row.length) + formatChord(p.chord);
+          row += " ".repeat(col - row.length) + p.label;
         }
         out.push(row);
       }
-      if (l.lyrics || !l.chords.length) out.push(l.lyrics);
+      if (l.lyrics || (!l.chords.length && !marks.length)) out.push(l.lyrics);
     }
   }
   return out.join("\n");

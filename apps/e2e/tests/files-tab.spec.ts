@@ -1,9 +1,9 @@
 import type { BandSeedResult } from "@greenroom/db";
 import { SONGS, USERS } from "@greenroom/db";
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { expect, test } from "../src/fixtures.js";
 import { WEB_URL } from "../src/env.js";
-import { BAND } from "./api-media-helpers.js";
+import { BAND, clientFor, setupDrive } from "./api-media-helpers.js";
 import { seedGigMedia, type MediaSeed } from "./media-gallery-helpers.js";
 
 // Route stubs cannot intercept requests from a page controlled by the service worker (WebKit).
@@ -657,4 +657,98 @@ test("an unlinked band sees the Drive link prompt", async ({
   await expect(page.getByTestId("file-row")).toHaveCount(0);
   expect(folderCalls).toEqual([]);
   expect(failures).toEqual([]);
+});
+
+/** A synthetic cross-origin API error in the envelope the API uses. */
+const apiError = (route: Route, status: number, code: string) =>
+  route.fulfill({
+    status,
+    headers: {
+      "access-control-allow-origin": WEB_URL,
+      "access-control-allow-credentials": "true",
+    },
+    json: { code, message: code },
+  });
+const notLinked = (route: Route) => apiError(route, 409, "GOOGLE_NOT_LINKED");
+
+test("a cached 409 listing clears once Drive is linked", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!!isMobile, "WebKit does not reliably apply page.route");
+  let calls = 0;
+  // The first answer stands for one given before the link; the status already says ready.
+  await page.route("**/files/folder/root", (route) =>
+    calls++ === 0 ? notLinked(route) : route.continue(),
+  );
+  await page.goto("/files");
+  await expect(row(page, "chart.txt")).toBeVisible();
+  await expect(page.getByTestId("drive-link-prompt")).toHaveCount(0);
+  expect(calls).toBe(2);
+});
+
+test("a 409 that persists beside a ready status offers Retry, not the Drive prompt", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!!isMobile, "WebKit does not reliably apply page.route");
+  let refuse = true;
+  let calls = 0;
+  await page.route("**/files/folder/root", (route) => {
+    calls++;
+    return refuse ? notLinked(route) : route.continue();
+  });
+  await page.goto("/files");
+  // The automatic second ask is spent before the listing is allowed through.
+  await expect.poll(() => calls).toBe(2);
+  await expect(page.getByText("Could not load files")).toBeVisible();
+  await expect(page.getByTestId("drive-link-prompt")).toHaveCount(0);
+  refuse = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(row(page, "chart.txt")).toBeVisible();
+});
+
+test("without a Drive status the 409 prompt holds, then clears once Drive is linked", async ({
+  page,
+  isMobile,
+  testApi,
+  loginAs,
+}) => {
+  test.skip(!!isMobile, "WebKit does not reliably apply page.route");
+  // Two rounds of status retry backoff plus seeding outlast the default timeout.
+  test.setTimeout(60_000);
+  await testApi.reset();
+  await testApi.seed("band");
+  await loginAs(USERS.ava.email);
+  let statusDown = true;
+  let statusCalls = 0;
+  let listingCalls = 0;
+  await page.route("**/integrations/google", (route) => {
+    if (!statusDown) return route.continue();
+    statusCalls++;
+    return apiError(route, 500, "INTERNAL");
+  });
+  page.on("request", (r) => {
+    if (r.url().endsWith("/files/folder/root")) listingCalls++;
+  });
+  await page.goto("/files");
+  const prompt = page
+    .getByTestId("drive-link-prompt")
+    .filter({ visible: true });
+  await expect(prompt).toBeVisible({ timeout: 30_000 });
+  // The prompt asks for the status again; a second failed round leaves it in place.
+  await expect
+    .poll(() => statusCalls, { timeout: 30_000 })
+    .toBeGreaterThanOrEqual(8);
+  await page.waitForTimeout(500);
+  await expect(prompt).toBeVisible();
+  expect(listingCalls).toBe(1);
+
+  statusDown = false;
+  await setupDrive(await clientFor(testApi, USERS.ava.email));
+  await nav(page, false).getByRole("link", { name: "Events" }).click();
+  await expect(page).toHaveURL(/\/events/);
+  await nav(page, false).getByRole("link", { name: "Files" }).click();
+  await expect(row(page, "Gigs")).toBeVisible();
+  await expect(prompt).toHaveCount(0);
 });

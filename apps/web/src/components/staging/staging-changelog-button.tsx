@@ -46,7 +46,9 @@ export function StagingChangelogButton() {
     !open &&
     !!data &&
     settledKey !== null &&
-    (seen === null ? data.groups.length > 0 : settledKey !== seen);
+    (seen === null
+      ? data.groups.some((g) => g.status === "live")
+      : settledKey !== seen);
   const showToast =
     liveKey !== null &&
     loadedKey !== null &&

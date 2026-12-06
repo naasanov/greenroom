@@ -1,4 +1,4 @@
-import type { StagingChangelog } from "@greenroom/shared";
+import type { StagingChangelogData } from "@greenroom/shared";
 import {
   buildChangelog,
   emptyRawRepoData,
@@ -10,7 +10,7 @@ import type { GithubRepoReader } from "./github-repo.reader.js";
 export class FakeGithubRepoReader implements GithubRepoReader {
   private data: RawRepoData = emptyRawRepoData();
 
-  async fetchStagingChangelog(): Promise<StagingChangelog> {
+  async fetchStagingChangelog(): Promise<StagingChangelogData> {
     return buildChangelog(this.data);
   }
 

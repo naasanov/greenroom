@@ -53,7 +53,8 @@ async function tapUncoveredDay(page: Page, isMobile: boolean) {
         const r = cell.getBoundingClientRect();
         const x = r.left + 8;
         const y = r.top + Math.min(50, r.height - 4);
-        if (cell.contains(document.elementFromPoint(x, y))) return { x, y };
+        const hit = document.elementFromPoint(x, y);
+        if (cell.contains(hit) && !hit?.closest(".fc-event")) return { x, y };
       }
       return null;
     });

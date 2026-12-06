@@ -213,6 +213,8 @@ export interface TileProps {
   onRename: (name: string | null) => void;
   /** Ids a drag from this tile carries (the whole selection when selected). */
   dragCount?: number;
+  /** True where there is no folder to drag into. */
+  noDrag?: boolean;
 }
 
 /** One gallery item: thumbnail (tap opens or toggles) and a name label (tap renames). */
@@ -221,7 +223,7 @@ export function MediaTile(props: TileProps) {
   const press = usePressHandlers(props.onLongPress);
   const drag = useDraggable({
     id: item.id,
-    disabled: editing,
+    disabled: editing || props.noDrag,
     data: { count: props.dragCount ?? 1 },
   });
   // Mouse only: touch keeps scrolling and long-press selection.

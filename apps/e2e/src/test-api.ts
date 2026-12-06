@@ -55,6 +55,11 @@ export interface LoginResult {
   cookie: { name: string; value: string };
 }
 
+export interface AgentRoutes {
+  routes: { method: string; path: string }[];
+  allowed: { method: string; path: string; scope: "band" | "shell" }[];
+}
+
 /** Typed client for the API's /__test__ control endpoints. */
 export class TestApi {
   constructor(private readonly request: APIRequestContext) {}
@@ -169,6 +174,20 @@ export class TestApi {
     return this.call("get", "github/issues");
   }
 
+  /** Points the staging agent at a band and user; `null` clears the override. */
+  async setAgentConfig(
+    config: { bandId: string; userId: string } | null,
+  ): Promise<void> {
+    await this.call("post", "agent/config", {
+      data: config ?? { bandId: null, userId: null },
+    });
+  }
+
+  /** Every route on the live router plus the agent allowlist. */
+  async agentRoutes(): Promise<AgentRoutes> {
+    return this.call("get", "agent/routes");
+  }
+
   /** Makes the Spotify fake reject every issued refresh token. */
   async revokeSpotifyRefreshTokens(): Promise<void> {
     await this.call("post", "spotify/revoke-refresh-tokens");
@@ -201,6 +220,16 @@ export class TestApi {
   /** Makes the YouTube fake refuse these video ids when added to a playlist. */
   async setYoutubeUnavailableVideos(ids: string[]): Promise<void> {
     await this.call("post", "youtube/unavailable-videos", { data: { ids } });
+  }
+
+  /** Stops YouTube item writes after `after` saved videos; `null` clears it. */
+  async setYoutubeItemFailure(
+    value: {
+      after: number;
+      failure: "quota-exceeded" | "unauthorized" | "not-found" | "error";
+    } | null,
+  ): Promise<void> {
+    await this.call("post", "youtube/item-failure", { data: value ?? {} });
   }
 
   /** Seeds the MusicLink fake with platform links for a source URL. */

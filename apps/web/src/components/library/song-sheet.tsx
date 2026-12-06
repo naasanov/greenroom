@@ -1,6 +1,7 @@
 "use client";
 
 import { gigPath } from "@/lib/gig-path";
+import { practicePath } from "@/lib/practice-path";
 import { Loader2, Music2, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -456,9 +457,18 @@ function SongView({
                       </>
                     ) : (
                       <>
-                        <span className="min-w-0 truncate font-medium">
-                          {u.title}
-                        </span>
+                        {u.date ? (
+                          <Link
+                            href={practicePath(u.seriesId, u.date)}
+                            className="min-w-0 truncate font-medium hover:underline"
+                          >
+                            {u.title}
+                          </Link>
+                        ) : (
+                          <span className="min-w-0 truncate font-medium">
+                            {u.title}
+                          </span>
+                        )}
                         <span className="shrink-0 text-muted-foreground">
                           Practice
                         </span>

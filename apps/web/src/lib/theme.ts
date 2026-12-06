@@ -61,3 +61,13 @@ export function useTheme() {
   }, []);
   return { preference, setPreference };
 }
+
+/** The theme currently applied to the page: the `dark` class on <html> after preference and system resolve. */
+export function useResolvedTheme(): "light" | "dark" {
+  return useSyncExternalStore<"light" | "dark">(
+    subscribe,
+    () =>
+      document.documentElement.classList.contains("dark") ? "dark" : "light",
+    () => "light",
+  );
+}

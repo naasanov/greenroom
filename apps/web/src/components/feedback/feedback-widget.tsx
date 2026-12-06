@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageSquarePlus } from "lucide-react";
+import { MessageSquarePlus, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -19,6 +19,20 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { api, isApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { BUILD_SHA } from "@/components/staging/staging-flag";
+import {
+  clearTicketFeedback,
+  getTicketFeedback,
+  selectTicketIssue,
+  subscribeTicketFeedback,
+  ticketBuildSha,
+  type TicketRequest,
+} from "./feedback-ticket";
+import {
+  deliverFeedback,
+  isRestartFailure,
+  submissionFor,
+} from "./feedback-send";
 
 // Deep-link segments map to the nav tab they live under.
 const DEEP_LINK_TABS: Record<string, string> = {
@@ -35,8 +49,17 @@ function areaForPath(pathname: string): string {
 }
 
 function errorText(e: unknown): string {
+  if (isRestartFailure(e)) {
+    return "We could not reach the server, it may still be restarting. Your note is kept here. Sending it again unchanged will not post it twice.";
+  }
   if (isApiError(e, 429)) {
     return "You have sent a lot of feedback recently. Please try again later.";
+  }
+  if (isApiError(e, 403) && e.code === FEEDBACK_ERROR_CODES.ticketNotAllowed) {
+    return "Feedback on a ticket is only available to the staging owner.";
+  }
+  if (isApiError(e, 409) && e.code === FEEDBACK_ERROR_CODES.ticketNotStaged) {
+    return "That ticket is no longer on staging. Remove it to send general feedback.";
   }
   if (isApiError(e, 503) && e.code === FEEDBACK_ERROR_CODES.notConfigured) {
     return "Feedback is not set up on this server yet.";
@@ -77,8 +100,16 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState(draft);
   const [sending, setSending] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sentOnTicket, setSentOnTicket] = useState(false);
+  const ticket = useSyncExternalStore(
+    subscribeTicketFeedback,
+    getTicketFeedback,
+    () => null,
+  );
+  const [seenTicket, setSeenTicket] = useState<TicketRequest | null>(null);
   const [category, setCategory] = useState<FeedbackCategory | "">("");
   // A manual Area pick wins; otherwise the area follows the current page.
   const [areaPick, setAreaPick] = useState<string | null>(null);
@@ -102,6 +133,17 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
     setOpen(true);
   }
 
+  // A new ticket request opens the sheet with a fresh form.
+  if (ticket !== seenTicket) {
+    setSeenTicket(ticket);
+    if (ticket && !seenTicket && !open) {
+      setSent(false);
+      setError(null);
+      setAreaPick(null);
+      setOpen(true);
+    }
+  }
+
   // Non-modal, so focus is moved in on open and handed back on close by hand.
   useEffect(() => {
     if (!open) return;
@@ -115,34 +157,52 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
       const sheet = document.querySelector('[data-testid="feedback-sheet"]');
       if (sheet?.contains(document.activeElement)) openerRef.current?.focus();
     }
+    if (!next) clearTicketFeedback();
     setOpen(next);
   }
 
-  const canSend = !sending && !!message.trim() && category !== "";
+  // A ticket comment needs no category; general feedback still does.
+  const categoryRequired = !ticket;
+  const canSend =
+    !sending && !!message.trim() && (!categoryRequired || category !== "");
 
   async function send() {
     const text = message.trim();
-    if (!canSend || !category) return;
+    if (!canSend) return;
     setSending(true);
     setError(null);
+    const onTicket = ticket?.selected;
     const body: FeedbackRequest = {
       message: text,
       pageUrl: window.location.href.slice(0, 2000),
       userAgent: navigator.userAgent.slice(0, 500),
       bandId,
-      category,
-      area,
+      ...(category ? { category } : {}),
+      // A ticket takes the place of the area: it already says what this is about.
+      ...(onTicket
+        ? { ticket: onTicket, buildSha: ticketBuildSha(BUILD_SHA) }
+        : { area }),
     };
     try {
-      await api("/feedback", { method: "POST", body });
+      await deliverFeedback(
+        submissionFor(onTicket, text),
+        (submissionId, retry) =>
+          api("/feedback", {
+            method: "POST",
+            body: { ...body, submissionId, retry },
+          }),
+        { onRetry: () => setRetrying(true) },
+      );
       draft = "";
       setMessage("");
       setCategory("");
+      setSentOnTicket(!!onTicket);
       setSent(true);
     } catch (e) {
       setError(errorText(e));
     } finally {
       setSending(false);
+      setRetrying(false);
     }
   }
 
@@ -176,7 +236,9 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
                     data-testid="feedback-sent"
                     className="text-sm"
                   >
-                    Thanks! Your feedback was sent.
+                    {sentOnTicket
+                      ? "Thanks! Your feedback was added to the ticket."
+                      : "Thanks! Your feedback was sent."}
                   </p>
                   <Button
                     size="lg"
@@ -195,18 +257,20 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
                     void send();
                   }}
                 >
-                  <Label htmlFor="feedback-category">Category</Label>
+                  <Label htmlFor="feedback-category">
+                    {categoryRequired ? "Category" : "Category (optional)"}
+                  </Label>
                   <NativeSelect
                     id="feedback-category"
                     value={category}
-                    required
+                    required={categoryRequired}
                     disabled={sending}
                     onChange={(e) =>
                       setCategory(e.target.value as FeedbackCategory | "")
                     }
                   >
-                    <option value="" disabled>
-                      Select a category
+                    <option value="" disabled={categoryRequired}>
+                      {categoryRequired ? "Select a category" : "No category"}
                     </option>
                     {FEEDBACK_CATEGORIES.map((c) => (
                       <option key={c.value} value={c.value}>
@@ -214,21 +278,27 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
                       </option>
                     ))}
                   </NativeSelect>
-                  <Label htmlFor="feedback-area">Area</Label>
-                  <NativeSelect
-                    id="feedback-area"
-                    value={area}
-                    disabled={sending}
-                    onChange={(e) => setAreaPick(e.target.value)}
-                  >
-                    {[...NAV_TABS.map((t) => t.label), "Other", "N/A"].map(
-                      (a) => (
-                        <option key={a} value={a}>
-                          {a}
-                        </option>
-                      ),
-                    )}
-                  </NativeSelect>
+                  {ticket ? (
+                    <TicketField ticket={ticket} disabled={sending} />
+                  ) : (
+                    <>
+                      <Label htmlFor="feedback-area">Area</Label>
+                      <NativeSelect
+                        id="feedback-area"
+                        value={area}
+                        disabled={sending}
+                        onChange={(e) => setAreaPick(e.target.value)}
+                      >
+                        {[...NAV_TABS.map((t) => t.label), "Other", "N/A"].map(
+                          (a) => (
+                            <option key={a} value={a}>
+                              {a}
+                            </option>
+                          ),
+                        )}
+                      </NativeSelect>
+                    </>
+                  )}
                   <Label htmlFor="feedback-message">Message</Label>
                   <Textarea
                     id="feedback-message"
@@ -269,6 +339,15 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
                       {message.length} / {FEEDBACK_MESSAGE_MAX}
                     </p>
                   ) : null}
+                  {retrying ? (
+                    <p
+                      role="status"
+                      data-testid="feedback-retrying"
+                      className="text-sm text-muted-foreground"
+                    >
+                      Cannot reach the server, it may be restarting. Retrying...
+                    </p>
+                  ) : null}
                   {error ? (
                     <p role="alert" className="text-sm text-destructive">
                       {error}
@@ -287,5 +366,54 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
           )
         : null}
     </>
+  );
+}
+
+function TicketField({
+  ticket,
+  disabled,
+}: {
+  ticket: TicketRequest;
+  disabled: boolean;
+}) {
+  const current =
+    ticket.issues.find((i) => i.number === ticket.selected) ??
+    ticket.issues[0]!;
+  return (
+    <div className="grid min-w-0 gap-3" data-testid="feedback-ticket">
+      <Label
+        htmlFor={ticket.issues.length > 1 ? "feedback-ticket-issue" : undefined}
+      >
+        Ticket
+      </Label>
+      <div className="flex min-w-0 items-center gap-2 rounded-md border bg-muted/50 px-3 py-2 text-sm">
+        <span className="min-w-0 flex-1 break-words">
+          On #{current.number} {current.title}
+        </span>
+        <button
+          type="button"
+          aria-label="Remove ticket"
+          disabled={disabled}
+          onClick={clearTicketFeedback}
+          className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <X className="size-4" />
+        </button>
+      </div>
+      {ticket.issues.length > 1 ? (
+        <NativeSelect
+          id="feedback-ticket-issue"
+          value={ticket.selected}
+          disabled={disabled}
+          onChange={(e) => selectTicketIssue(Number(e.target.value))}
+        >
+          {ticket.issues.map((i) => (
+            <option key={i.number} value={i.number}>
+              #{i.number} {i.title}
+            </option>
+          ))}
+        </NativeSelect>
+      ) : null}
+    </div>
   );
 }

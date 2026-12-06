@@ -115,6 +115,8 @@ export type UsedIn =
       seriesId: string;
       title: string;
       effectiveFrom: string;
+      /** Local date (YYYY-MM-DD, series time zone) of the occurrence, as in the practice's `?date=` link. */
+      date: string;
     };
 
 export interface SongDetail extends SongSummary {
