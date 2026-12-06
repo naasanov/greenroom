@@ -105,3 +105,22 @@ test("addPlaylistItems stops at quota exhaustion", async () => {
   assert.deepEqual(res, { status: "quota-exceeded" });
   assert.equal(seen.urls.length, 2);
 });
+
+test("playlist writes are attempted once on rate limits and server errors", async () => {
+  const adapter = new RealYoutubeAdapter();
+  for (const status of [429, 500, 502, 503, 504]) {
+    const create = stubFetch([reply(status, {})]);
+    await assert.rejects(
+      adapter.createPlaylist("t", { name: "x" }),
+      new RegExp(`playlists\\.insert failed \\(${status}\\)`),
+    );
+    assert.equal(create.urls.length, 1);
+
+    const add = stubFetch([reply(status, {})]);
+    await assert.rejects(
+      adapter.addPlaylistItems("t", "PL1", ["aaaaaaaaaaa", "bbbbbbbbbbb"]),
+      new RegExp(`playlistItems\\.insert failed \\(${status}\\)`),
+    );
+    assert.equal(add.urls.length, 1);
+  }
+});
