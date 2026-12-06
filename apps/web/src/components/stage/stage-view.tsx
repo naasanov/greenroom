@@ -183,7 +183,7 @@ export function StageView({ gigId }: { gigId: string }) {
             ref={mainRef}
             className={cn(
               "flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto",
-              sheet ? "justify-start pt-2" : "justify-center px-6 py-6",
+              sheet ? "justify-start" : "justify-center px-6 py-6",
             )}
           >
             {!sheet ? (

@@ -217,7 +217,8 @@ export function ChordsReader({
   const header: ReactNode = (
     <header
       className={cn(
-        "shrink-0 border-b px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2",
+        "shrink-0 border-b px-2 pb-2",
+        page ? "pt-[max(0.5rem,env(safe-area-inset-top))]" : "pt-2",
         !page && "sticky top-0 z-10",
         bar,
       )}
