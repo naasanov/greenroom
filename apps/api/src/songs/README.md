@@ -35,7 +35,7 @@ A new song is a duplicate when a non-deleted song in the same band has the same 
 
 ## Used in
 
-`usedIn` lists gigs (`kind: "gig"`, newest first) and practice series assignments (`kind: "practice"`) whose setlist contains the song. Soft-deleting a song keeps its `setlist_items` rows; setlist readers must filter `songs.deleted_at is null`.
+`usedIn` lists gigs (`kind: "gig"`, newest first) and practice series assignments (`kind: "practice"`) whose setlist contains the song. A practice entry is the series' next upcoming occurrence; `effectiveFrom` is its start instant and `date` is that occurrence's local date (YYYY-MM-DD, series time zone, same as the calendar event's `date`), used for the `/practices/:id?date=` link. Soft-deleting a song keeps its `setlist_items` rows; setlist readers must filter `songs.deleted_at is null`.
 
 ## Playlist import flow
 

@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useFolderListing } from "@/lib/queries/drive-browse";
+import { useFolderListing } from "@/lib/queries/files";
 
 export interface FolderPickerDialogProps {
   bandId: string;

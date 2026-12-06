@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useChordsIndex, useChordsSuggestion } from "@/lib/queries/chords";
 import { useReferenceTags, useSuggestedReferences } from "@/lib/queries/songs";
-import { rankSuggestions } from "./song-utils";
+import { orderChipsByUsage, rankSuggestions } from "./song-utils";
 import {
   CHIP_FADE_IN,
   SuggestionChipRow,
@@ -48,39 +48,45 @@ export function SuggestedReferenceChips({
   const chords = useChordsOffer(bandId, title ?? "", artist, rows);
   // Wait for the band's tags so the order settles once and stays put.
   const loading = !!sourceUrl && (found.isPending || tags.isPending);
+  const tagCounts = tags.data ?? [];
   const ranked =
     found.data && !tags.isPending
-      ? rankSuggestions(
-          found.data,
-          rows,
-          (tags.data ?? []).map((t) => t.label),
-        )
+      ? rankSuggestions(found.data, rows, tagCounts)
       : [];
-  const items: SuggestionChipItem[] = ranked.map((chip) => ({
-    key: chip.key,
-    node: (
-      <Button
-        type="button"
-        variant="outline"
-        data-testid="suggestion-chip"
-        data-key={chip.key}
-        disabled={disabled}
-        onClick={() => onAdd(chip.label, chip.value)}
-        className={cn("border-dashed", CHIP_FADE_IN)}
-      >
-        <Plus />
-        <Favicon host={hostOf(chip.value)} compact />
-        {chip.label}
-      </Button>
-    ),
-  }));
-  if (chords) {
+  const items: (SuggestionChipItem & { label: string })[] = ranked.map(
+    (chip) => ({
+      key: chip.key,
+      label: chip.label,
+      node: (
+        <Button
+          type="button"
+          variant="outline"
+          data-testid="suggestion-chip"
+          data-key={chip.key}
+          disabled={disabled}
+          onClick={() => onAdd(chip.label, chip.value)}
+          className={cn("border-dashed", CHIP_FADE_IN)}
+        >
+          <Plus />
+          <Favicon host={hostOf(chip.value)} compact />
+          {chip.label}
+        </Button>
+      ),
+    }),
+  );
+  if (chords && !tags.isPending) {
     items.push({
       key: "ultimate-guitar",
+      label: "Ultimate Guitar",
       node: <ChordsChip offer={chords} onAdd={onAdd} disabled={disabled} />,
     });
   }
-  return <SuggestionChipRow items={items} loading={loading} />;
+  return (
+    <SuggestionChipRow
+      items={orderChipsByUsage(items, tagCounts)}
+      loading={loading}
+    />
+  );
 }
 
 const versionText = (v: { rating: number; votes: number }) =>

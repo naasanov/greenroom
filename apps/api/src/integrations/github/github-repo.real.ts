@@ -9,6 +9,7 @@ import {
 } from "./github-repo.mapping.js";
 import type { GithubRepoReader } from "./github-repo.reader.js";
 import type { StagingChangelog } from "@greenroom/shared";
+import { httpFailure, httpRequest } from "../http.js";
 
 const DEFAULT_REPO = "naasanov/greenroom";
 const TIMEOUT_MS = 10_000;
@@ -25,7 +26,7 @@ query($owner: String!, $name: String!) {
           nodes { number title url body labels(first: 20) { nodes { name } } }
         }
         lastCommit: commits(last: 1) {
-          nodes { commit { oid status { context(name: "staging") { state } } } }
+          nodes { commit { oid status { context(name: "staging") { state description } } } }
         }
         commits(last: 100) {
           nodes { commit { oid messageHeadline authoredDate parents { totalCount } } }
@@ -52,7 +53,9 @@ interface GqlCommit {
   messageHeadline: string;
   authoredDate: string;
   parents: { totalCount: number };
-  status?: { context: { state: string } | null } | null;
+  status?: {
+    context: { state: string; description?: string | null } | null;
+  } | null;
 }
 
 interface GqlPr {
@@ -121,21 +124,26 @@ export class RealGithubRepoReader implements GithubRepoReader {
   }
 
   private async request(url: string, init?: RequestInit): Promise<Response> {
-    const res = await fetch(url, {
-      ...init,
-      headers: {
-        Authorization: `Bearer ${this.token}`,
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "greenroom-staging",
-        ...(init?.headers ?? {}),
+    const res = await httpRequest(
+      url,
+      {
+        ...init,
+        headers: {
+          Authorization: `Bearer ${this.token}`,
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+          "User-Agent": "greenroom-staging",
+          ...(init?.headers ?? {}),
+        },
       },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+      { timeoutMs: TIMEOUT_MS },
+    );
     if (!res.ok) {
-      const detail = await res.text().catch(() => "");
-      throw new Error(
-        `GitHub request failed with ${res.status} repo=${this.repo}: ${detail.slice(0, 300)}`,
+      throw await httpFailure(
+        res,
+        300,
+        (detail) =>
+          `GitHub request failed with ${res.status} repo=${this.repo}: ${detail}`,
       );
     }
     return res;
@@ -162,17 +170,17 @@ export class RealGithubRepoReader implements GithubRepoReader {
     }
     const prs: RawPr[] = repo.pullRequests.nodes.map((p) => {
       const last = p.lastCommit.nodes[0]?.commit;
+      // Status only counts when it belongs to the current head commit.
+      const status =
+        last?.oid === p.headRefOid ? last.status?.context : undefined;
       return {
         number: p.number,
         title: p.title,
         url: p.url,
         headSha: p.headRefOid,
         isCrossRepository: p.isCrossRepository,
-        // Status only counts when it belongs to the current head commit.
-        stagingState:
-          last?.oid === p.headRefOid
-            ? (last.status?.context?.state?.toLowerCase() ?? null)
-            : null,
+        stagingState: status?.state?.toLowerCase() ?? null,
+        stagingDescription: status?.description ?? null,
         issues: p.closingIssuesReferences.nodes.map((i) => ({
           number: i.number,
           title: i.title,

@@ -2,15 +2,15 @@
 // Merges drizzle migration journals of main and staged PRs and fixes up "when" values.
 // Usage: node scripts/staging/journal.mjs normalize --tree <dir> --state <state.json> --prs <prs.json> [--base <ref>]
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { sha256 } from "./migration-state.mjs";
 
 const MIGRATIONS_DIR = "packages/db/migrations";
 const JOURNAL_PATH = `${MIGRATIONS_DIR}/meta/_journal.json`;
 
-export const sha256 = (text) => createHash("sha256").update(text).digest("hex");
+export { sha256 };
 
 /**
  * Builds the merged journal for main plus the given PRs (in merge order).

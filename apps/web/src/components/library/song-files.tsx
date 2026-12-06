@@ -24,12 +24,8 @@ import {
 } from "@/components/files/file-utils";
 import { FolderPickerDialog } from "@/components/google/folder-picker-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  fileContentUrl,
-  useSetFileSongs,
-  useSongFiles,
-  useUnlinkSongFile,
-} from "@/lib/queries/drive-browse";
+import { useSongFiles, useUnlinkSongFile } from "@/lib/queries/drive-browse";
+import { filesContentUrl, useSetFileSongs } from "@/lib/queries/files";
 
 /** The slice of a file entry the viewer and type detection read. */
 function toEntry(file: SongFile): FileEntry {
@@ -110,7 +106,7 @@ function FileRow({
             href={
               isGoogleDoc(entry)
                 ? driveOpenUrl(entry)
-                : fileContentUrl(bandId, file.driveFileId)
+                : filesContentUrl(bandId, file.driveFileId)
             }
             target="_blank"
             rel="noreferrer"

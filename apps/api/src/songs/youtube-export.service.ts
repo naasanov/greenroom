@@ -15,7 +15,12 @@ import {
   youtubeVideoId,
   type YoutubeExportResult,
 } from "@greenroom/shared";
-import { YOUTUBE, type YoutubeAdapter } from "../integrations/index.js";
+import {
+  YOUTUBE,
+  YoutubeAddItemsError,
+  type YoutubeAdapter,
+  type YoutubePlaylist,
+} from "../integrations/index.js";
 import { YoutubeConnectionsService } from "../youtube-connect/index.js";
 
 export interface YoutubeExportableSong {
@@ -56,6 +61,8 @@ export class YoutubeExportService {
     }
     const videoIds = unique.slice(0, YOUTUBE_PLAYLIST_MAX) as string[];
 
+    let createdPlaylist: YoutubePlaylist | undefined;
+    let exported = 0;
     try {
       const created = await this.youtube.createPlaylist(token, {
         name,
@@ -69,16 +76,20 @@ export class YoutubeExportService {
           message: "That Google account has no YouTube channel",
         });
       }
-      if (created.status !== "ok") throw this.connections.loginRequired();
+      if (created.status !== "ok")
+        throw await this.revoked(userId, token, created);
+      createdPlaylist = created.playlist;
 
       const added = await this.youtube.addPlaylistItems(
         token,
         created.playlist.id,
         videoIds,
       );
+      exported = added.added.length;
       if (added.status === "quota-exceeded") throw this.quotaExceeded();
-      if (added.status === "unauthorized")
-        throw this.connections.loginRequired();
+      if (added.status === "unauthorized") {
+        throw await this.revoked(userId, token, added);
+      }
       if (added.status !== "ok") {
         throw new BadGatewayException(
           "YouTube could not add songs to the playlist",
@@ -89,7 +100,7 @@ export class YoutubeExportService {
         playlistId: created.playlist.id,
         playlistUrl: created.playlist.url,
         name: created.playlist.name,
-        exported: added.added.length,
+        exported,
         skipped: list
           .filter((s) => {
             const v = videoOf.get(s.id);
@@ -99,12 +110,52 @@ export class YoutubeExportService {
         leftOut: unique.length - videoIds.length,
       };
     } catch (err) {
-      if (err instanceof HttpException) throw err;
-      this.log.error(
-        `youtube export failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
-      throw new BadGatewayException("YouTube could not save the playlist");
+      if (err instanceof YoutubeAddItemsError) exported = err.added.length;
+      const failure = this.toHttpError(err);
+      throw createdPlaylist
+        ? this.withPlaylist(failure, createdPlaylist, exported)
+        : failure;
     }
+  }
+
+  /** A missing scope drops the connection; any other 401 keeps it unless the grant fails a refresh. */
+  private async revoked(
+    userId: string,
+    token: string,
+    result: { insufficientScope?: true },
+  ): Promise<HttpException> {
+    if (result.insufficientScope) {
+      await this.connections.dropInsufficientScope(userId, token);
+    } else {
+      await this.connections.confirmRevoked(userId);
+    }
+    return this.connections.loginRequired();
+  }
+
+  private toHttpError(err: unknown): HttpException {
+    if (err instanceof HttpException) return err;
+    this.log.error(
+      `youtube export failed: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return new BadGatewayException("YouTube could not save the playlist");
+  }
+
+  /** Same status and body, plus where the partly filled playlist is and how many songs it holds. */
+  private withPlaylist(
+    err: HttpException,
+    playlist: YoutubePlaylist,
+    exported: number,
+  ): HttpException {
+    const body = err.getResponse();
+    return new HttpException(
+      {
+        ...(typeof body === "string" ? { message: body } : body),
+        playlistId: playlist.id,
+        playlistUrl: playlist.url,
+        exported,
+      },
+      err.getStatus(),
+    );
   }
 
   private quotaExceeded(): ServiceUnavailableException {

@@ -153,6 +153,8 @@ export function useUpdateGig(bandId: string, gigId: string) {
       }),
     onSuccess: (gig) => {
       qc.setQueryData(keys.gig(bandId, gigId), gig);
+      // Linked setlists show the gig's title and date.
+      void qc.invalidateQueries({ queryKey: ["bands", bandId, "setlists"] });
       void qc.invalidateQueries({ queryKey: eventKeys.all(bandId) });
     },
   });
@@ -165,6 +167,8 @@ export function useDeleteGig(bandId: string, gigId: string) {
       api(`/bands/${bandId}/gigs/${gigId}`, { method: "DELETE" }),
     onSuccess: () => {
       qc.removeQueries({ queryKey: keys.gig(bandId, gigId) });
+      // Setlists linked to the gig's are unlinked by the delete.
+      void qc.invalidateQueries({ queryKey: ["bands", bandId, "setlists"] });
       return qc.invalidateQueries({ queryKey: eventKeys.all(bandId) });
     },
   });

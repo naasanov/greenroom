@@ -1,7 +1,8 @@
+import { STAGING_LABEL } from "@greenroom/shared";
 import { createHash } from "node:crypto";
 import { parseStagingLink, type StagingChangelogData } from "@greenroom/shared";
 
-export const IN_STAGING_LABEL = "factory:in-staging";
+export const IN_STAGING_LABEL = STAGING_LABEL;
 export const ON_MAIN_CAP = 30;
 
 export interface RawCommit {
@@ -19,6 +20,8 @@ export interface RawPr {
   isCrossRepository: boolean;
   /** State of the `staging` commit status on the head commit, if any. */
   stagingState: string | null;
+  /** Description of that status, e.g. why the head is not on staging. */
+  stagingDescription?: string | null;
   issues: {
     number: number;
     title: string;
@@ -76,7 +79,19 @@ export function computeLiveKey(
     .slice(0, 16);
 }
 
-/** Turns raw GitHub data into the changelog, listing only what is live on staging. */
+// A new head has no status until its deploy starts, so missing counts as settling.
+const isSettling = (state: string | null) =>
+  state === null || state === "pending";
+
+type Group = StagingChangelogData["groups"][number];
+
+const groupStatus = (state: string | null): Group["status"] =>
+  state === "success" ? "live" : isSettling(state) ? "updating" : "off";
+
+/**
+ * Turns raw GitHub data into the changelog. Every staged PR is listed with its
+ * status; `liveKey` covers only what is live on staging.
+ */
 export function buildChangelog(
   raw: RawRepoData,
   now: Date = new Date(),
@@ -86,16 +101,17 @@ export function buildChangelog(
       !p.isCrossRepository &&
       p.issues.some((i) => i.labels.includes(IN_STAGING_LABEL)),
   );
-  const staged = candidates.filter((p) => p.stagingState === "success");
-  const isSettling = (state: string | null) =>
-    state === null || state === "pending";
-  // A new head has no status until its deploy starts, so missing counts as deploying.
   const deploying =
     candidates.some((p) => isSettling(p.stagingState)) ||
     (raw.mainHistory.length > 0 && isSettling(raw.mainHistory[0].stagingState));
-  const groups = staged
+  const groups: Group[] = candidates
     .map((p) => ({
       pr: { number: p.number, title: p.title, url: p.url, headSha: p.headSha },
+      status: groupStatus(p.stagingState),
+      statusReason:
+        groupStatus(p.stagingState) === "off"
+          ? (p.stagingDescription ?? null)
+          : null,
       issues: p.issues.map(({ number, title, url, body, openPath }) => ({
         number,
         title,
@@ -116,7 +132,7 @@ export function buildChangelog(
     raw.mainHistory.find((c) => c.stagingState === "success")?.sha ?? null;
   return {
     liveKey: computeLiveKey(
-      groups.map((g) => g.pr),
+      groups.filter((g) => g.status === "live").map((g) => g.pr),
       liveMainSha,
     ),
     deploying,

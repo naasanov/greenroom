@@ -4,35 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import {
   driveStatusSchema,
-  filesFolderListingSchema,
   gigMediaSchema,
-  setFileSongsResultSchema,
   songFileSchema,
 } from "@greenroom/shared";
-import { api, getApiUrl } from "@/lib/api";
+import { api } from "@/lib/api";
+import { filesKeys, songFilesKey } from "@/lib/queries/files";
 import { googleKeys } from "@/lib/queries/google";
-
-const filesKey = (bandId: string) => ["bands", bandId, "files"] as const;
-const songFilesKey = (bandId: string, songId: string) =>
-  ["bands", bandId, "songs", songId, "files"] as const;
-
-/** Live listing of one Drive folder inside the Files root ("root" is the root itself). */
-export function useFolderListing(
-  bandId: string,
-  folderId: string | null,
-  enabled = true,
-) {
-  return useQuery({
-    queryKey: [...filesKey(bandId), "folder", folderId ?? "root"] as const,
-    enabled,
-    gcTime: 0,
-    retry: false,
-    queryFn: () =>
-      api(`/bands/${bandId}/files/folder/${folderId ?? "root"}`, {
-        schema: filesFolderListingSchema,
-      }),
-  });
-}
 
 /** Sets the gigs root to an existing folder, or creates a new "Gigs" folder. */
 export function useSetGigsFolder(bandId: string) {
@@ -46,7 +23,7 @@ export function useSetGigsFolder(bandId: string) {
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: googleKeys.all(bandId) });
-      void qc.invalidateQueries({ queryKey: filesKey(bandId) });
+      void qc.invalidateQueries({ queryKey: filesKeys.all(bandId) });
     },
   });
 }
@@ -63,7 +40,7 @@ export function useLinkGigFolder(bandId: string, gigId: string) {
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: googleKeys.media(bandId) });
-      void qc.invalidateQueries({ queryKey: filesKey(bandId) });
+      void qc.invalidateQueries({ queryKey: filesKeys.all(bandId) });
     },
   });
 }
@@ -79,23 +56,6 @@ export function useSongFiles(bandId: string, songId: string) {
   });
 }
 
-/** Replaces the full song set of a Drive file or folder. */
-export function useSetFileSongs(bandId: string, songId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ fileId, songIds }: { fileId: string; songIds: string[] }) =>
-      api(`/bands/${bandId}/files/items/${fileId}/songs`, {
-        method: "PUT",
-        body: { songIds },
-        schema: setFileSongsResultSchema,
-      }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: songFilesKey(bandId, songId) });
-      void qc.invalidateQueries({ queryKey: filesKey(bandId) });
-    },
-  });
-}
-
 /** Removes one song's link to a Drive file, available or not. */
 export function useUnlinkSongFile(bandId: string, songId: string) {
   const qc = useQueryClient();
@@ -106,14 +66,7 @@ export function useUnlinkSongFile(bandId: string, songId: string) {
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: songFilesKey(bandId, songId) });
-      void qc.invalidateQueries({ queryKey: filesKey(bandId) });
+      void qc.invalidateQueries({ queryKey: filesKeys.all(bandId) });
     },
   });
 }
-
-export const fileContentUrl = (
-  bandId: string,
-  fileId: string,
-  download = false,
-) =>
-  `${getApiUrl()}/bands/${bandId}/files/items/${fileId}/content${download ? "?download=1" : ""}`;

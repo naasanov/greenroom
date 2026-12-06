@@ -62,7 +62,7 @@ export function CollapsibleSection({
       className={className}
     >
       <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-3">
+        <div className="flex min-w-0 flex-col sm:flex-row sm:items-center sm:gap-3">
           <h3 id={hId} className={headingClassName}>
             <button
               type="button"

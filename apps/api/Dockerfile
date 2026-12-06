@@ -6,7 +6,8 @@ RUN corepack enable
 WORKDIR /repo
 
 FROM base AS pruner
-RUN npm i -g turbo@2
+# The lockfile's turbo version; scripts/staging/shared-defs.test.mjs keeps them equal.
+RUN npm i -g turbo@2.11.9
 COPY . .
 RUN turbo prune @greenroom/api --docker
 

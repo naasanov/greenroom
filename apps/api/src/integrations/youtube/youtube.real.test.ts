@@ -63,6 +63,19 @@ test("createPlaylist maps quota, missing channel and auth failures", async () =>
   });
 });
 
+test("createPlaylist treats 403 rate limits and unknown reasons as failures, not revocation", async () => {
+  const adapter = new RealYoutubeAdapter();
+  for (const reason of ["rateLimitExceeded", "somethingNew"]) {
+    stubFetch([apiError(403, reason)]);
+    await assert.rejects(adapter.createPlaylist("t", { name: "x" }));
+  }
+  stubFetch([apiError(403, "insufficientPermissions")]);
+  assert.deepEqual(await adapter.createPlaylist("t", { name: "x" }), {
+    status: "unauthorized",
+    insufficientScope: true,
+  });
+});
+
 test("createPlaylist rejects a response without a plausible playlist id", async () => {
   stubFetch([reply(200, { id: "bad id!" })]);
   await assert.rejects(
@@ -102,6 +115,25 @@ test("addPlaylistItems stops at quota exhaustion", async () => {
     "bbbbbbbbbbb",
     "ccccccccccc",
   ]);
-  assert.deepEqual(res, { status: "quota-exceeded" });
+  assert.deepEqual(res, { status: "quota-exceeded", added: ["aaaaaaaaaaa"] });
   assert.equal(seen.urls.length, 2);
+});
+
+test("playlist writes are attempted once on rate limits and server errors", async () => {
+  const adapter = new RealYoutubeAdapter();
+  for (const status of [429, 500, 502, 503, 504]) {
+    const create = stubFetch([reply(status, {})]);
+    await assert.rejects(
+      adapter.createPlaylist("t", { name: "x" }),
+      new RegExp(`playlists\\.insert failed \\(${status}\\)`),
+    );
+    assert.equal(create.urls.length, 1);
+
+    const add = stubFetch([reply(status, {})]);
+    await assert.rejects(
+      adapter.addPlaylistItems("t", "PL1", ["aaaaaaaaaaa", "bbbbbbbbbbb"]),
+      new RegExp(`playlistItems\\.insert failed \\(${status}\\)`),
+    );
+    assert.equal(add.urls.length, 1);
+  }
 });

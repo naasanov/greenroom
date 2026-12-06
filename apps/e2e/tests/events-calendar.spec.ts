@@ -248,7 +248,7 @@ test("month chips stay inside their day cell and clip long titles", async ({
   expect(bad).toEqual([]);
 });
 
-test("a month day that has events keeps a clickable strip to add another", async ({
+test("month chips reach the day cell bottom and the date area still adds an event", async ({
   page,
 }) => {
   test.skip(page.viewportSize()!.width < 768, "desktop fill layout");
@@ -258,8 +258,16 @@ test("a month day that has events keeps a clickable strip to add another", async
     .first();
   await expect(cell).toBeVisible();
   const date = await cell.getAttribute("data-date");
+  const gap = await cell.evaluate((el) => {
+    const bottom = el.getBoundingClientRect().bottom;
+    const chips = [...el.querySelectorAll(".fc-event")];
+    return (
+      bottom - Math.max(...chips.map((c) => c.getBoundingClientRect().bottom))
+    );
+  });
+  expect(gap).toBeLessThanOrEqual(4);
   const box = (await cell.boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 6);
+  await page.mouse.click(box.x + box.width - 6, box.y + 6);
   await expect(page.getByTestId("split-viewport")).toBeVisible();
   const pane = await pickSide(page, "gig");
   await expect(pane.getByLabel("Date", { exact: true })).toHaveValue(date!);

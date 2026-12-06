@@ -12,7 +12,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { isApiError } from "@/lib/api";
-import { useFolderListing, useSetGigsFolder } from "@/lib/queries/drive-browse";
+import { useSetGigsFolder } from "@/lib/queries/drive-browse";
+import { useFolderListing } from "@/lib/queries/files";
 import { useDriveStatus } from "@/lib/queries/google";
 
 const CREATE = "create";

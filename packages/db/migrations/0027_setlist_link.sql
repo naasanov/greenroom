@@ -1,0 +1,3 @@
+ALTER TABLE "setlists" ADD COLUMN "linked_to_setlist_id" uuid;--> statement-breakpoint
+ALTER TABLE "setlists" ADD CONSTRAINT "setlists_linked_to_setlist_id_setlists_id_fk" FOREIGN KEY ("linked_to_setlist_id") REFERENCES "public"."setlists"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "setlists_linked_to_setlist_id_idx" ON "setlists" USING btree ("linked_to_setlist_id");

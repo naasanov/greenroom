@@ -3,11 +3,13 @@ import {
   parseIsoDuration,
   parseYoutubeId,
   youtubePlaylistUrl,
+  YoutubeAddItemsError,
   type YoutubeAddItemsResult,
   type YoutubeAdapter,
   type YoutubeCreatePlaylistResult,
   type YoutubeVideoResult,
 } from "./youtube.adapter.js";
+import { httpRequest, type HttpOptions } from "../http.js";
 
 const log = new Logger("YoutubeAdapter");
 const OEMBED_URL = "https://www.youtube.com/oembed";
@@ -16,9 +18,30 @@ const PLAYLISTS_URL = "https://www.googleapis.com/youtube/v3/playlists";
 const PLAYLIST_ITEMS_URL =
   "https://www.googleapis.com/youtube/v3/playlistItems";
 const TIMEOUT_MS = 5000;
+// A single retry on 429/5xx, kept short so lookups stay responsive.
+const HTTP: HttpOptions = {
+  timeoutMs: TIMEOUT_MS,
+  maxRetries: 1,
+  fallbackDelayMs: 500,
+  maxDelayMs: 2000,
+};
 const WRITE_TIMEOUT_MS = 10000;
+// Playlist writes are non-idempotent POSTs: a retry could duplicate a playlist
+// or an item, so every status gets exactly one attempt.
+const WRITE_HTTP: HttpOptions = { timeoutMs: WRITE_TIMEOUT_MS, maxRetries: 0 };
 const ID_PATTERN = /^[\w-]{1,64}$/;
 const QUOTA_REASONS = new Set(["quotaExceeded", "dailyLimitExceeded"]);
+// The granted scope is missing, which a token refresh cannot fix.
+const SCOPE_REASONS = new Set([
+  "insufficientPermissions",
+  "ACCESS_TOKEN_SCOPE_INSUFFICIENT",
+]);
+// Other 403s (rate limits, unknown reasons) are not authorization failures.
+const AUTH_REASONS = new Set(["authError", ...SCOPE_REASONS]);
+const scopeFlag = (reason: string | null): { insufficientScope?: true } =>
+  reason && SCOPE_REASONS.has(reason) ? { insufficientScope: true } : {};
+const isAuthFailure = (status: number, reason: string | null): boolean =>
+  status === 401 || (status === 403 && !!reason && AUTH_REASONS.has(reason));
 const VIDEO_REJECTED_REASONS = new Set([
   "videoNotFound",
   "forbidden",
@@ -42,15 +65,18 @@ async function postJson(
   token: string,
   body: unknown,
 ): Promise<Response> {
-  return fetch(url, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      "content-type": "application/json",
+  return httpRequest(
+    url,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
     },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
-  });
+    WRITE_HTTP,
+  );
 }
 
 interface OEmbed {
@@ -66,9 +92,10 @@ export class RealYoutubeAdapter implements YoutubeAdapter {
     if (!videoId) return { status: "not-found" };
     try {
       const canonical = `https://www.youtube.com/watch?v=${videoId}`;
-      const res = await fetch(
+      const res = await httpRequest(
         `${OEMBED_URL}?url=${encodeURIComponent(canonical)}&format=json`,
-        { signal: AbortSignal.timeout(TIMEOUT_MS) },
+        {},
+        HTTP,
       );
       if (!res.ok) {
         // 401/403/404 mean private, removed or unembeddable; other statuses are upstream trouble.
@@ -125,8 +152,8 @@ export class RealYoutubeAdapter implements YoutubeAdapter {
         return { status: "quota-exceeded" };
       }
       if (reason === "youtubeSignupRequired") return { status: "no-channel" };
-      if (res.status === 401 || res.status === 403) {
-        return { status: "unauthorized" };
+      if (isAuthFailure(res.status, reason)) {
+        return { status: "unauthorized", ...scopeFlag(reason) };
       }
       throw new Error(`YouTube playlists.insert failed (${res.status})`);
     }
@@ -146,13 +173,27 @@ export class RealYoutubeAdapter implements YoutubeAdapter {
     };
   }
 
-  /** playlistItems.insert per video (50 quota units each), sequential to keep order. */
+  /** Every failure, returned or thrown, carries the ids saved before it. */
   async addPlaylistItems(
     userToken: string,
     playlistId: string,
     videoIds: string[],
   ): Promise<YoutubeAddItemsResult> {
     const added: string[] = [];
+    try {
+      return await this.insertItems(userToken, playlistId, videoIds, added);
+    } catch (err) {
+      throw new YoutubeAddItemsError(added, err);
+    }
+  }
+
+  /** playlistItems.insert per video (50 quota units each), sequential to keep order. */
+  private async insertItems(
+    userToken: string,
+    playlistId: string,
+    videoIds: string[],
+    added: string[],
+  ): Promise<YoutubeAddItemsResult> {
     const rejected: string[] = [];
     for (const videoId of videoIds) {
       const res = await postJson(
@@ -174,13 +215,13 @@ export class RealYoutubeAdapter implements YoutubeAdapter {
         log.warn(
           `playlistItems.insert quota exhausted after ${added.length} of ${videoIds.length} videos`,
         );
-        return { status: "quota-exceeded" };
+        return { status: "quota-exceeded", added };
       }
-      if (reason === "playlistNotFound") return { status: "not-found" };
+      if (reason === "playlistNotFound") return { status: "not-found", added };
       if (reason && VIDEO_REJECTED_REASONS.has(reason)) {
         rejected.push(videoId);
-      } else if (res.status === 401 || res.status === 403) {
-        return { status: "unauthorized" };
+      } else if (isAuthFailure(res.status, reason)) {
+        return { status: "unauthorized", added, ...scopeFlag(reason) };
       } else if (res.status === 404 || res.status === 400) {
         rejected.push(videoId);
       } else {
@@ -195,9 +236,10 @@ export class RealYoutubeAdapter implements YoutubeAdapter {
     const key = process.env.YOUTUBE_API_KEY;
     if (!key) return null;
     try {
-      const res = await fetch(
+      const res = await httpRequest(
         `${VIDEOS_URL}?part=contentDetails&id=${encodeURIComponent(videoId)}&key=${encodeURIComponent(key)}`,
-        { signal: AbortSignal.timeout(TIMEOUT_MS) },
+        {},
+        HTTP,
       );
       if (!res.ok) {
         log.warn(`videos.list failed videoId=${videoId} status=${res.status}`);

@@ -92,11 +92,16 @@ test("Ultimate Guitar chip adds a reference, saving auto-imports the sheet, read
   await expect(page.getByTestId("chords-reader")).toBeVisible();
   const lines = page.getByTestId("chords-line");
   await expect(lines.first()).toBeVisible();
-  const before = (await lines.allInnerTexts()).join("|");
+  const chordNames = () =>
+    lines
+      .locator("[data-chord]")
+      .evaluateAll((els) =>
+        els.map((e) => e.getAttribute("data-chord")).join("|"),
+      );
+  const before = await chordNames();
+  await page.getByTestId("chords-key-button").click();
   await page.getByTestId("chords-transpose-up").click();
-  await expect
-    .poll(async () => (await lines.allInnerTexts()).join("|"))
-    .not.toBe(before);
+  await expect.poll(chordNames).not.toBe(before);
 });
 
 test("Ultimate Guitar chip in view mode saves the reference right away", async ({
@@ -114,10 +119,45 @@ test("Ultimate Guitar chip in view mode saves the reference right away", async (
   await expect(sheet(page).getByTestId("song-chords-button")).toBeVisible();
 });
 
-test("Add chords offers the suggestion and other versions", async ({
+test("Ultimate Guitar chip orders among suggestion chips by band usage", async ({
   page,
   testApi,
 }) => {
+  const source = "https://youtu.be/chordsorder1";
+  await testApi.seedMusicLink(source, {
+    spotify: "https://open.spotify.com/track/chordsorder",
+    apple_music: "https://music.apple.com/us/song/chordsorder",
+  });
+  const { song } = await arrange(testApi);
+  // Ultimate Guitar is the band's most used label, then Apple Music; Spotify is unused.
+  for (const title of ["Used A", "Used B", "Used C"]) {
+    await song(title, [{ label: "Ultimate Guitar", value: `${FAKE}/x` }]);
+  }
+  await song("Used D", [
+    { label: "Apple Music", value: "https://music.apple.com/us/song/d" },
+  ]);
+  await song("Wonderwall", [{ label: "Chart", value: source }]);
+  await openSong(page, "Wonderwall");
+  await sheet(page).getByRole("button", { name: "Edit" }).click();
+  // Chips can sit behind the dots chip on a narrow row; reveal them when they do.
+  const more = sheet(page).getByTestId("suggestion-chips-more");
+  await expect(
+    more.or(sheet(page).getByTestId("suggestion-chip").first()),
+  ).toBeVisible();
+  if (
+    (await more.count()) > 0 &&
+    (await more.getAttribute("aria-expanded")) === "false"
+  ) {
+    await more.click();
+  }
+  await expect(
+    sheet(page).locator(
+      '[data-testid="suggestion-chip"], [data-testid="reference-chip-ultimate-guitar"]',
+    ),
+  ).toHaveText(["Ultimate Guitar", "Apple Music", "Spotify"]);
+});
+
+test("Add chords offers the suggestion", async ({ page, testApi }) => {
   const { song } = await arrange(testApi);
   await song("Wonderwall");
   await openSong(page, "Wonderwall");
@@ -125,15 +165,13 @@ test("Add chords offers the suggestion and other versions", async ({
   await expect(sheet(page).getByTestId("song-chords-suggestion")).toContainText(
     "4.8, 400 ratings",
   );
-  await sheet(page).getByTestId("song-chords-other-versions").click();
-  await expect(sheet(page).getByTestId("song-chords-version")).toHaveCount(2);
-  await sheet(page)
-    .getByTestId("song-chords-version")
-    .first()
-    .getByRole("button")
-    .click();
+  await expect(
+    sheet(page).getByTestId("song-chords-other-versions"),
+  ).toHaveCount(0);
+  await sheet(page).getByTestId("song-chords-import").click();
   await expect(sheet(page).getByTestId("song-chords-button")).toBeVisible();
-  await expect(sheet(page).getByTestId("song-chords-refresh")).toBeVisible();
+  await sheet(page).getByTestId("song-chords-menu").click();
+  await expect(page.getByTestId("song-chords-refresh")).toBeVisible();
 });
 
 test("Write my own creates a sheet", async ({ page, testApi }) => {
@@ -152,7 +190,10 @@ test("Write my own creates a sheet", async ({ page, testApi }) => {
   );
   await editor.getByTestId("chords-editor-save").click();
   await expect(sheet(page).getByTestId("song-chords-button")).toBeVisible();
-  await expect(sheet(page).getByTestId("song-chords-refresh")).toHaveCount(0);
+  await sheet(page).getByTestId("song-chords-menu").click();
+  await expect(page.getByTestId("song-chords-edit")).toBeVisible();
+  await expect(page.getByTestId("song-chords-refresh")).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   await page.goto(`/songs/${id}/chords`);
   await expect(page.getByTestId("chords-reader")).toContainText("friend");
