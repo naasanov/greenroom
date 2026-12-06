@@ -24,6 +24,7 @@ import { commitNormalized, mergeAndNormalize } from "./steps/normalize.mjs";
 import {
   handleOrphans,
   markDeploying,
+  readMainStatus,
   reportAbort,
   reportFailure,
   reportSuccess,
@@ -76,7 +77,10 @@ export function createRun(
     appliedTags: new Map(),
     stagedNow: undefined,
     mainSha: undefined,
-    mainWasLive: undefined,
+    mainStatus: undefined,
+    mainKnown: false,
+    mainWasLive: false,
+    stickyShas: new Set(),
     buildSha: undefined,
   };
 }
@@ -190,6 +194,7 @@ export async function attempt(r, attemptNo, candidates, changed, state) {
 export async function main(r) {
   try {
     r.mainSha = r.git.fetchMain();
+    await readMainStatus(r);
     const { included, statuses } = await selectStagedSet(r);
     const state0 = await readState(r);
     const changed = changedPrs(included, statuses, state0.stagedPrs);
