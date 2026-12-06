@@ -174,7 +174,6 @@ test("a horizontal swipe pages the calendar and a vertical one does not", async 
 test("a month chip fills the width and most of the height of its day", async ({
   page,
 }) => {
-  test.skip(page.viewportSize()!.width < 640, "mobile chips are thin");
   const gig = seed.gigs.upcomingClub;
   await showGigDate(page, gig.id, gig.title);
   const cell = calendar(page).locator(`td[data-date="${gig.date}"]`);
@@ -271,4 +270,40 @@ test("month chips reach the day cell bottom and the date area still adds an even
   await expect(page.getByTestId("split-viewport")).toBeVisible();
   const pane = await pickSide(page, "gig");
   await expect(pane.getByLabel("Date", { exact: true })).toHaveValue(date!);
+});
+
+test("a phone chip fills its day below the date and tapping it opens the event", async ({
+  page,
+}) => {
+  test.skip(page.viewportSize()!.width >= 640, "phone layout");
+  await page.goto("/events");
+  await expect(calendar(page).locator(".fc-event").first()).toBeVisible();
+  const date = await calendar(page)
+    .locator("td.fc-daygrid-day")
+    .evaluateAll((cells) => {
+      const one = cells.find(
+        (c) =>
+          c.querySelectorAll(".fc-event").length === 1 &&
+          !c.querySelector(".fc-daygrid-more-link"),
+      );
+      return one?.getAttribute("data-date") ?? null;
+    });
+  expect(date).not.toBeNull();
+  const cell = calendar(page).locator(`td.fc-daygrid-day[data-date="${date}"]`);
+  const chip = cell.locator(".fc-event");
+  const c = (await cell.boundingBox())!;
+  const b = (await chip.boundingBox())!;
+  // The chip sits under the date number and reaches the cell bottom (few px tolerance).
+  expect(b.y - c.y).toBeGreaterThan(20);
+  expect(c.y + c.height - (b.y + b.height)).toBeLessThanOrEqual(6);
+  expect(b.x).toBeGreaterThanOrEqual(c.x - 0.5);
+  expect(b.x + b.width).toBeLessThanOrEqual(c.x + c.width + 0.5);
+  const title = (
+    (await chip.locator(".gr-chip-title").textContent()) ?? ""
+  ).trim();
+  await chip.click();
+  await expect(
+    page.locator("[data-vaul-drawer]", { hasText: title }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/(gigs|practices)\//);
 });

@@ -258,10 +258,6 @@
   .gr-cal .gr-chip-time {
     display: none;
   }
-  .gr-cal .gr-chip {
-    gap: 0.1875rem;
-    padding: 0.0625rem 0.25rem;
-  }
 }
 
 /* Month chip: title row on top, detail lines below. Lines that do not fit wrap
@@ -324,48 +320,52 @@
   overflow: hidden;
 }
 
-/* From 640px up, month chips fill the day cell and split its height evenly.
-   Below that they keep FullCalendar's natural-height single-row layout. */
+/* At every width, month chips fill the day cell and split its height evenly. */
+.gr-cal .fc .fc-dayGridMonth-view .fc-daygrid-day-frame {
+  display: flex;
+  flex-direction: column;
+}
+.gr-cal .fc .fc-dayGridMonth-view .fc-daygrid-day-events {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+.gr-cal
+  .fc
+  .fc-dayGridMonth-view
+  .fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs) {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.gr-cal
+  .fc
+  .fc-dayGridMonth-view
+  .fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs)
+  > .fc-event {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  align-items: stretch;
+  overflow: hidden;
+}
+.gr-cal
+  .fc
+  .fc-dayGridMonth-view
+  .fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs)
+  .fc-event-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+}
 @media (min-width: 640px) {
-  .gr-cal .fc .fc-dayGridMonth-view .fc-daygrid-day-frame {
-    display: flex;
-    flex-direction: column;
-  }
-  .gr-cal .fc .fc-dayGridMonth-view .fc-daygrid-day-events {
-    display: flex;
-    flex: 1 1 0;
-    flex-direction: column;
-    min-height: 0;
-  }
   .gr-cal
     .fc
     .fc-dayGridMonth-view
     .fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs) {
-    display: flex;
-    flex: 1 1 0;
-    min-width: 0;
     min-height: 1.25rem;
-  }
-  .gr-cal
-    .fc
-    .fc-dayGridMonth-view
-    .fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs)
-    > .fc-event {
-    display: flex;
-    width: 100%;
-    min-width: 0;
-    min-height: 100%;
-    align-items: stretch;
-    overflow: hidden;
-  }
-  .gr-cal
-    .fc
-    .fc-dayGridMonth-view
-    .fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs)
-    .fc-event-main {
-    display: flex;
-    min-width: 0;
-    flex: 1;
   }
   .gr-cal
     .fc
@@ -374,6 +374,34 @@
     .gr-chip {
     width: 100%;
     padding-block: 0.1875rem 0;
+  }
+}
+
+/* Phone chips wrap and clip their title; the dot is dropped to leave the narrow
+   cell width to the text. The event stack's content minimum grows the row. */
+@media (max-width: 639px) {
+  .gr-cal .fc .fc-dayGridMonth-view .fc-daygrid-day-events {
+    min-height: auto;
+  }
+  .gr-cal
+    .fc
+    .fc-dayGridMonth-view
+    .fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs) {
+    min-height: 2rem;
+  }
+  .gr-cal .fc .fc-dayGridMonth-view .gr-chip {
+    height: auto;
+    align-items: flex-start;
+    padding: 0.1875rem 0.25rem 0;
+    font-size: 0.625rem;
+    line-height: 0.75rem;
+  }
+  .gr-cal .fc .fc-dayGridMonth-view .gr-dot {
+    display: none;
+  }
+  .gr-cal .fc .fc-dayGridMonth-view .gr-chip-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 .gr-cal .fc .fc-dayGridMonth-view .fc-daygrid-day-bottom {

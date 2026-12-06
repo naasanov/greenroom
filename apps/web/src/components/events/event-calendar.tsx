@@ -11,7 +11,13 @@ import type {
   EventContentArg,
 } from "@fullcalendar/core";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { CalendarEvent } from "@greenroom/shared";
 import { EVENT_TYPES } from "@/components/app/event-types";
 import { SegmentedToggle } from "@/components/app/segmented-toggle";
@@ -54,6 +60,22 @@ function isSelected(ev: CalendarEvent, sel: SelectedEvent | null | undefined) {
     sel.date !== null &&
     ev.seriesId === sel.seriesId &&
     ev.date === sel.date
+  );
+}
+
+const PHONE_QUERY = "(max-width: 639px)";
+/** Visible chips per month cell before "+N more"; phone chips need room to wrap. */
+const MAX_CHIPS = { phone: 2, wide: 3 } as const;
+
+function usePhoneWidth() {
+  return useSyncExternalStore(
+    (cb) => {
+      const mq = window.matchMedia(PHONE_QUERY);
+      mq.addEventListener("change", cb);
+      return () => mq.removeEventListener("change", cb);
+    },
+    () => window.matchMedia(PHONE_QUERY).matches,
+    () => false,
   );
 }
 
@@ -168,6 +190,7 @@ export function EventCalendar({
   const [title, setTitle] = useState("");
   const inputs = useMemo(() => events.map(toCalendarInput), [events]);
   const [initialDate] = useState(focusDate);
+  const phone = usePhoneWidth();
 
   useEffect(() => {
     const api = calRef.current?.getApi();
@@ -344,7 +367,7 @@ export function EventCalendar({
             headerToolbar={false}
             height={mode === "week" ? "calc(100dvh - 15rem)" : "auto"}
             fixedWeekCount={false}
-            dayMaxEvents={3}
+            dayMaxEvents={phone ? MAX_CHIPS.phone : MAX_CHIPS.wide}
             nowIndicator
             allDayText="All day"
             slotDuration="01:00:00"
