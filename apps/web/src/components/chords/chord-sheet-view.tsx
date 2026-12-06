@@ -18,7 +18,7 @@ interface Piece {
   mark?: boolean;
 }
 
-/** Splits a lyric line into words, attaching each chord to the word it starts in. */
+/** Splits a lyric line into words, attaching each chord to the word it starts in; pads the line so trailing chords keep their columns. */
 function toGroups(
   lyrics: string,
   chords: PlacedChord[],
@@ -32,6 +32,11 @@ function toGroups(
     })),
     ...marks.map((m) => ({ pos: m.pos, label: m.text, mark: true })),
   ].sort((a, b) => a.pos - b.pos);
+  const width = Math.max(
+    lyrics.length,
+    ...sorted.map((c) => c.pos + c.label.length + 1),
+  );
+  const padded = lyrics.padEnd(width);
   const pieces: Piece[] = [];
   const push = (text: string, chord: string | null, mark = false) => {
     if (text || chord) pieces.push({ text, chord, mark });
@@ -44,11 +49,11 @@ function toGroups(
     );
   };
   if (sorted.length === 0 || sorted[0].pos > 0) {
-    words(lyrics.slice(0, sorted[0]?.pos ?? lyrics.length), null);
+    words(padded.slice(0, sorted[0]?.pos ?? padded.length), null);
   }
   sorted.forEach((c, i) => {
-    const end = sorted[i + 1]?.pos ?? lyrics.length;
-    words(lyrics.slice(Math.min(c.pos, lyrics.length), end), c.label, c.mark);
+    const end = sorted[i + 1]?.pos ?? padded.length;
+    words(padded.slice(Math.min(c.pos, padded.length), end), c.label, c.mark);
   });
   const groups: Piece[][] = [];
   let current: Piece[] = [];
@@ -83,7 +88,7 @@ function ChordedLine({
       className="mb-[0.25em] break-inside-avoid leading-tight"
       data-testid="chords-line"
     >
-      {/* Chords render as ::before pills so copying a line copies only its lyrics. */}
+      {/* Chords are absolutely placed ::before labels over their column, so lyrics keep their natural spacing and copy cleanly. */}
       {groups.map((group, gi) => (
         <span key={gi} className="inline-block whitespace-nowrap align-top">
           {group.map((p, pi) => (
@@ -91,17 +96,19 @@ function ChordedLine({
               key={pi}
               data-chord={p.chord ?? ""}
               className={cn(
-                "inline-block align-top whitespace-pre",
-                "before:table before:mb-[0.15em] before:h-[1.45em] before:rounded-[0.3em] before:leading-[1.3] before:font-bold before:whitespace-pre before:content-[attr(data-chord)]",
-                p.chord && !p.mark && "before:mr-[0.4em] before:px-[0.3em]",
+                "relative inline-block align-top whitespace-pre pt-[1.55em]",
+                "before:absolute before:top-0 before:left-0 before:h-[1.4em] before:rounded-[0.3em] before:leading-[1.4em] before:font-bold before:whitespace-pre before:content-[attr(data-chord)]",
                 p.chord &&
                   !p.mark &&
-                  (theme === "dark"
-                    ? "before:bg-white/10 before:text-[oklch(0.72_0.13_160)]"
-                    : "before:bg-zinc-100 before:text-blue-700"),
+                  cn(
+                    "before:-ml-[0.25ch] before:px-[0.25ch]",
+                    theme === "dark"
+                      ? "before:bg-white/10 before:text-[oklch(0.72_0.13_160)]"
+                      : "before:bg-zinc-100 before:text-blue-700",
+                  ),
                 p.mark &&
                   cn(
-                    "before:mr-[0.4em] before:font-normal",
+                    "before:font-normal",
                     theme === "dark"
                       ? "before:text-white/70"
                       : "before:text-zinc-600",
@@ -195,7 +202,7 @@ export const ChordSheetView = memo(function ChordSheetView({
     <div
       data-testid="chords-sheet"
       className={cn(
-        "max-w-full break-words",
+        "max-w-full break-words font-mono",
         twoColumns && "columns-2 gap-10",
         theme === "dark" ? "text-white" : "text-zinc-900",
       )}
@@ -225,7 +232,7 @@ export const ChordSheetView = memo(function ChordSheetView({
           ) : (
             <div
               key={i}
-              className="break-inside-avoid whitespace-pre-wrap font-mono text-[0.85em] leading-snug opacity-80"
+              className="break-inside-avoid whitespace-pre-wrap leading-snug"
             >
               {line.text}
             </div>
