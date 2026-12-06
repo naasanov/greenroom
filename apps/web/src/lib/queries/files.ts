@@ -17,6 +17,10 @@ export const filesKeys = {
     ["bands", bandId, "files", "folder", folderId] as const,
 };
 
+/** The cache key for the Drive files linked to one song. */
+export const songFilesKey = (bandId: string, songId: string) =>
+  ["bands", bandId, "songs", songId, "files"] as const;
+
 export const filesThumbnailUrl = (bandId: string, fileId: string) =>
   `${getApiUrl()}${base(bandId)}/items/${encodeURIComponent(fileId)}/thumbnail`;
 
@@ -107,7 +111,12 @@ export function useTrashFiles(bandId: string) {
   });
 }
 
-export function useSetFileSongs(bandId: string) {
+/**
+ * Replaces the full song set of a Drive file or folder. Passing `songId` also
+ * refreshes that song's linked-files list (used by the song sheet).
+ */
+export function useSetFileSongs(bandId: string, songId?: string) {
+  const qc = useQueryClient();
   const invalidate = useInvalidateFiles(bandId);
   return useMutation({
     mutationKey: [...filesKeys.all(bandId), "set-songs"],
@@ -117,7 +126,12 @@ export function useSetFileSongs(bandId: string) {
         body: { songIds: v.songIds },
         schema: setFileSongsResultSchema,
       }),
-    onSuccess: invalidate,
+    onSuccess: () => {
+      if (songId) {
+        void qc.invalidateQueries({ queryKey: songFilesKey(bandId, songId) });
+      }
+      return invalidate();
+    },
   });
 }
 
