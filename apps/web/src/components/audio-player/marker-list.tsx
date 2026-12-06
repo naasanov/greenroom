@@ -1,6 +1,6 @@
 "use client";
 
-import { Lock } from "lucide-react";
+import { Lock, MapPinPlus } from "lucide-react";
 import type { AudioMarker } from "@greenroom/shared";
 import { cn } from "@/lib/utils";
 import { formatTime } from "./format-time";
@@ -10,24 +10,28 @@ export function MarkerList({
   markers,
   activeId,
   onSelect,
+  onAdd,
+  addDisabled,
 }: {
   markers: readonly AudioMarker[];
   activeId: string | null;
   onSelect(id: string): void;
+  onAdd(): void;
+  addDisabled: boolean;
 }) {
-  if (markers.length === 0) {
-    return (
-      <p data-testid="marker-empty" className="px-1 py-3 text-sm text-white/60">
-        No markers yet. Tap Add marker while listening to drop one at the
-        playhead.
-      </p>
-    );
-  }
   return (
     <ul
       aria-label="Markers"
       className="flex max-h-full min-h-0 flex-col gap-1 overflow-y-auto overscroll-contain"
     >
+      {markers.length === 0 && (
+        <li
+          data-testid="marker-empty"
+          className="px-1 py-1 text-sm text-white/60"
+        >
+          No markers yet
+        </li>
+      )}
       {markers.map((m) => (
         <li key={m.id}>
           <button
@@ -71,6 +75,17 @@ export function MarkerList({
           </button>
         </li>
       ))}
+      <li>
+        <button
+          type="button"
+          disabled={addDisabled}
+          onClick={onAdd}
+          className="flex min-h-12 w-full items-center gap-3 rounded-lg border border-dashed border-white/25 bg-transparent px-3 py-2 text-left text-sm font-medium text-white outline-none transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/60 disabled:pointer-events-none disabled:opacity-50"
+        >
+          <MapPinPlus className="size-4 shrink-0" aria-hidden />
+          Add marker
+        </button>
+      </li>
     </ul>
   );
 }

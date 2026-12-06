@@ -1,6 +1,7 @@
 "use client";
 
-import { Repeat, X } from "lucide-react";
+import { useState } from "react";
+import { Repeat } from "lucide-react";
 import { endOptions, type LoopPoint } from "@greenroom/shared";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,71 +11,98 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { PlayerSheet } from "./player-sheet";
 
-export function LoopPanel(props: {
+type Range = { startId: string; endId: string };
+
+/** Chip that opens the loop drawer; shows the active range in the accent color. */
+export function LoopChip({
+  active,
+  startLabel,
+  endLabel,
+  open,
+  disabled,
+  onClick,
+}: {
+  active: boolean;
+  startLabel: string;
+  endLabel: string;
   open: boolean;
-  onOpenChange(open: boolean): void;
+  disabled?: boolean;
+  onClick(): void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant={active ? "default" : "secondary"}
+      data-testid="loop-button"
+      aria-expanded={open}
+      disabled={disabled}
+      onClick={onClick}
+      className="h-11 max-w-64"
+    >
+      <Repeat />
+      {active ? (
+        <span className="truncate">
+          {startLabel} to {endLabel}
+        </span>
+      ) : (
+        "Loop"
+      )}
+    </Button>
+  );
+}
+
+/** Loop drawer: pick a range, then start it, or edit and stop the active loop. */
+export function LoopSheet({
+  points,
+  active,
+  startId,
+  endId,
+  defaultRange,
+  onChange,
+  onStart,
+  onStop,
+  onClose,
+}: {
   points: LoopPoint[];
+  active: boolean;
   startId: string;
   endId: string;
-  onChange(range: { startId: string; endId: string }): void;
+  defaultRange: Range;
+  onChange(range: Range): void;
+  onStart(range: Range): void;
+  onStop(): void;
+  onClose(): void;
 }) {
-  const { points, startId, endId, onChange } = props;
+  // The draft is captured when the sheet mounts; an active loop edits the live range.
+  const [draft, setDraft] = useState<Range>(defaultRange);
+  const cur = active ? { startId, endId } : draft;
+  const setRange = active ? onChange : setDraft;
 
-  if (!props.open) {
-    return (
-      <Button
-        type="button"
-        data-testid="loop-fab"
-        aria-expanded={false}
-        onClick={() => props.onOpenChange(true)}
-        className="absolute right-4 bottom-4 z-10 h-12 rounded-full px-5 shadow-lg"
-      >
-        <Repeat />
-        Loop
-      </Button>
-    );
-  }
-
-  const label = (id: string) => points.find((p) => p.id === id)?.label ?? "";
-  const ends = endOptions(points, startId);
+  const ends = endOptions(points, cur.startId);
   // Trigger text stays on a dark surface regardless of the app theme.
   const triggerClass =
     "w-full border-white/25 bg-white/10 text-white hover:bg-white/15 dark:bg-white/10";
 
   function changeStart(id: string) {
     const nextEnds = endOptions(points, id);
-    const keep = nextEnds.some((p) => p.id === endId);
-    onChange({ startId: id, endId: keep ? endId : (nextEnds[0]?.id ?? endId) });
+    const keep = nextEnds.some((p) => p.id === cur.endId);
+    setRange({
+      startId: id,
+      endId: keep ? cur.endId : (nextEnds[0]?.id ?? cur.endId),
+    });
   }
 
   return (
-    <div
-      data-testid="loop-panel"
-      role="group"
-      aria-label="Loop"
-      className="absolute right-4 bottom-4 z-10 w-[min(20rem,calc(100%-2rem))] rounded-2xl border border-white/15 bg-neutral-900 p-3 text-white shadow-xl"
+    <PlayerSheet
+      title="Loop"
+      closeLabel="Close loop"
+      testId="loop-sheet"
+      onClose={onClose}
     >
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <h2 className="flex min-w-0 items-center gap-2 text-sm font-medium">
-          <Repeat className="size-4 shrink-0" />
-          <span className="truncate">
-            Looping {label(startId)} to {label(endId)}
-          </span>
-        </h2>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Stop looping"
-          className="-mt-1 -mr-1 shrink-0 text-white hover:bg-white/10 hover:text-white"
-          onClick={() => props.onOpenChange(false)}
-        >
-          <X />
-        </Button>
-      </div>
       <div className="grid grid-cols-2 gap-2">
-        <Select value={startId} onValueChange={changeStart}>
+        <Select value={cur.startId} onValueChange={changeStart}>
           <SelectTrigger
             aria-label="Loop start"
             data-testid="loop-start"
@@ -93,8 +121,8 @@ export function LoopPanel(props: {
           </SelectContent>
         </Select>
         <Select
-          value={endId}
-          onValueChange={(id) => onChange({ startId, endId: id })}
+          value={cur.endId}
+          onValueChange={(id) => setRange({ startId: cur.startId, endId: id })}
         >
           <SelectTrigger
             aria-label="Loop end"
@@ -112,6 +140,26 @@ export function LoopPanel(props: {
           </SelectContent>
         </Select>
       </div>
-    </div>
+      {active ? (
+        <Button
+          type="button"
+          variant="destructive"
+          data-testid="loop-stop-button"
+          onClick={onStop}
+          className="h-11 w-full"
+        >
+          Stop loop
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          data-testid="loop-start-button"
+          onClick={() => onStart(draft)}
+          className="h-11 w-full"
+        >
+          Start loop
+        </Button>
+      )}
+    </PlayerSheet>
   );
 }

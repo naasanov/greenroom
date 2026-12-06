@@ -362,19 +362,22 @@ test("dragging the edited marker's flag moves and saves it", async ({
   ).toContainText(moved);
 });
 
-test("loop panel defaults to the playhead's stretch", async ({ page }) => {
+test("loop sheet defaults to the playhead's stretch", async ({ page }) => {
   await addMarkerVia("Intro", 2000);
   await addMarkerVia("Outro", 4000);
   const viewer = await openPlayer(page);
   await expect(viewer.getByTestId("marker-row")).toHaveCount(2);
   await seekTo(viewer, 0.5);
 
-  await viewer.getByTestId("loop-fab").click();
-  const panel = viewer.getByTestId("loop-panel");
-  await expect(panel.getByLabel("Loop start")).toHaveText("Intro");
-  await expect(panel.getByLabel("Loop end")).toHaveText("Outro");
+  const loopButton = viewer.getByTestId("loop-button");
+  await expect(loopButton).toHaveText("Loop");
+  await loopButton.click();
+  const sheet = viewer.getByTestId("loop-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByLabel("Loop start")).toHaveText("Intro");
+  await expect(sheet.getByLabel("Loop end")).toHaveText("Outro");
 
-  await panel.getByLabel("Loop end").click();
+  await sheet.getByLabel("Loop end").click();
   const list = page.getByRole("listbox");
   await expect(list.getByRole("option", { name: "Outro" })).toBeVisible();
   await expect(list.getByRole("option", { name: "End" })).toBeVisible();
@@ -382,11 +385,24 @@ test("loop panel defaults to the playhead's stretch", async ({ page }) => {
   await expect(list.getByRole("option", { name: "Intro" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(list).toBeHidden();
-  await expect(panel).toBeVisible();
+  await expect(sheet).toBeVisible();
 
-  await panel.getByRole("button", { name: "Stop looping" }).click();
-  await expect(panel).toBeHidden();
-  await expect(viewer.getByTestId("loop-fab")).toBeVisible();
+  await sheet.getByTestId("loop-start-button").click();
+  await expect(sheet).toBeHidden();
+  await expect(loopButton).toHaveText("Intro to Outro");
+
+  // Escape closes the sheet but the loop stays active.
+  await loopButton.click();
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(viewer).toBeVisible();
+  await expect(loopButton).toHaveText("Intro to Outro");
+
+  await loopButton.click();
+  await sheet.getByTestId("loop-stop-button").click();
+  await expect(sheet).toBeHidden();
+  await expect(loopButton).toHaveText("Loop");
 });
 
 test("speed and transpose are remembered per recording", async ({ page }) => {
@@ -612,27 +628,89 @@ test("the A-B loop survives a reload", async ({ page }) => {
   const viewer = await openPlayer(page);
   await expect(viewer.getByTestId("marker-row")).toHaveCount(3);
 
-  await viewer.getByTestId("loop-fab").click();
-  const panel = viewer.getByTestId("loop-panel");
-  await panel.getByLabel("Loop start").click();
+  await viewer.getByTestId("loop-button").click();
+  const sheet = viewer.getByTestId("loop-sheet");
+  await sheet.getByLabel("Loop start").click();
   await page.getByRole("option", { name: "Mid" }).click();
-  await panel.getByLabel("Loop end").click();
+  await sheet.getByLabel("Loop end").click();
   await page.getByRole("option", { name: "Outro" }).click();
-  await expect(panel.getByLabel("Loop start")).toHaveText("Mid");
-  await expect(panel.getByLabel("Loop end")).toHaveText("Outro");
+  await expect(sheet.getByLabel("Loop start")).toHaveText("Mid");
+  await expect(sheet.getByLabel("Loop end")).toHaveText("Outro");
+  await sheet.getByTestId("loop-start-button").click();
+  await expect(viewer.getByTestId("loop-button")).toHaveText("Mid to Outro");
 
   await page.reload();
   const again = await openPlayer(page);
-  const panel2 = again.getByTestId("loop-panel");
-  await expect(panel2).toBeVisible();
-  await expect(panel2.getByLabel("Loop start")).toHaveText("Mid");
-  await expect(panel2.getByLabel("Loop end")).toHaveText("Outro");
+  await expect(again.getByTestId("loop-button")).toHaveText("Mid to Outro");
+  await again.getByTestId("loop-button").click();
+  const sheet2 = again.getByTestId("loop-sheet");
+  await expect(sheet2.getByLabel("Loop start")).toHaveText("Mid");
+  await expect(sheet2.getByLabel("Loop end")).toHaveText("Outro");
 
-  await panel2.getByRole("button", { name: "Stop looping" }).click();
+  await sheet2.getByTestId("loop-stop-button").click();
   await page.reload();
   const closed = await openPlayer(page);
-  await expect(closed.getByTestId("loop-fab")).toBeVisible({
+  await expect(closed.getByTestId("loop-button")).toHaveText("Loop", {
     timeout: 30_000,
   });
-  await expect(closed.getByTestId("loop-panel")).toBeHidden();
+  await expect(closed.getByTestId("loop-sheet")).toBeHidden();
+});
+
+test("transport buttons seek like the arrow keys", async ({ page }) => {
+  const viewer = await openPlayer(page);
+  const time = viewer.getByTestId("player-time");
+  await expect(time).toHaveText("0:00 / 0:06");
+  await viewer.getByRole("button", { name: "Forward 5 seconds" }).click();
+  await expect(time).toHaveText("0:05 / 0:06");
+  await viewer.getByRole("button", { name: "Back 1 second" }).click();
+  await expect(time).toHaveText("0:04 / 0:06");
+  await expect.poll(() => positionSec(viewer)).toBe(4);
+});
+
+test("volume chip opens a slider that is remembered", async ({ page }) => {
+  const viewer = await openPlayer(page);
+  const chip = viewer.getByTestId("volume-button");
+  await expect(chip).toHaveAccessibleName("Volume 100%");
+  await chip.click();
+  await expect(viewer.getByTestId("volume-sheet")).toBeVisible();
+  await viewer.getByRole("slider", { name: "Volume" }).fill("40");
+  await expect(chip).toHaveAccessibleName("Volume 40%");
+
+  await page.reload();
+  const again = await openPlayer(page);
+  await expect(again.getByTestId("volume-button")).toHaveAccessibleName(
+    "Volume 40%",
+  );
+});
+
+test("dragging a marker's flag past a later marker keeps dragging", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "mouse drag is desktop only");
+  await addMarkerVia("Alpha", 1000);
+  await addMarkerVia("Beta", 2000);
+  const viewer = await openPlayer(page);
+  const flag = viewer
+    .getByTestId("waveform-marker")
+    .filter({ hasText: "Alpha" });
+  await viewer.getByTestId("marker-row").filter({ hasText: "Alpha" }).click();
+  const sheet = viewer.getByRole("dialog", { name: "Edit marker" });
+  await expect(sheet).toBeVisible();
+  await expect(flag).toHaveAttribute("data-draggable", "true");
+
+  const area = await viewer.getByTestId("waveform").boundingBox();
+  const box = await flag.boundingBox();
+  if (!area || !box) throw new Error("no layout");
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + area.width / 2, y, {
+    steps: 20,
+  });
+  await page.mouse.up();
+
+  await expect(sheet.getByLabel("Marker time")).not.toHaveValue("0:01.0");
+  const rows = viewer.getByTestId("marker-row");
+  await expect(rows.nth(0)).toContainText("Beta");
+  await expect(rows.nth(1)).toContainText("Alpha");
 });

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useIsMutating } from "@tanstack/react-query";
-import { Loader2, MapPinPlus, Pause, Play } from "lucide-react";
+import { Loader2, Pause, Play } from "lucide-react";
 import {
   defaultLoopRange,
   loopPoints,
@@ -23,7 +23,8 @@ import {
 } from "@/lib/queries/audio-markers";
 import { filesContentUrl } from "@/lib/queries/files";
 import { formatTime } from "./format-time";
-import { LoopPanel } from "./loop-panel";
+import { ChipRow } from "./chip-row";
+import { LoopChip, LoopSheet } from "./loop-panel";
 import { MarkerList } from "./marker-list";
 import { MarkerSheet } from "./marker-sheet";
 import {
@@ -33,6 +34,7 @@ import {
 } from "./speed-pitch";
 import { useAudioEngine } from "./engine/use-audio-engine";
 import { usePlaybackSettings } from "./use-playback-settings";
+import { TransportButtons } from "./transport-buttons";
 import { Waveform } from "./waveform";
 
 const NON_TEXT_INPUTS = new Set([
@@ -106,6 +108,7 @@ export function AudioPlayer({
     mimeType: entry.mimeType,
     rate: settings.rate,
     semitones: settings.semitones,
+    volume: settings.volume,
   });
 
   const markersQuery = useAudioMarkers(bandId, entry.id);
@@ -139,8 +142,6 @@ export function AudioPlayer({
     () => ({ startId: settings.loopStartId, endId: settings.loopEndId }),
     [settings.loopStartId, settings.loopEndId],
   );
-  const setLoopSel = (sel: { startId: string; endId: string }) =>
-    settings.setLoop({ open: loopOpen, ...sel });
   const points = useMemo(
     () => loopPoints(markers, engine.durationMs),
     [markers, engine.durationMs],
@@ -167,31 +168,23 @@ export function AudioPlayer({
     else setLoop({ startMs: loopStartMs, endMs: loopEndMs });
   }, [loopStartMs, loopEndMs, setLoop, engineStatus]);
 
-  function setLoopOpenState(open: boolean) {
-    if (open) {
-      settings.setLoop({
-        open,
-        ...defaultLoopRange(points, engine.positionMs),
-      });
-    } else {
-      settings.setLoopOpen(false);
-    }
-  }
+  const [loopSheetOpen, setLoopSheetOpen] = useState(false);
+  const defaultRange = defaultLoopRange(points, engine.positionMs);
+  const labelOf = (id: string) => points.find((p) => p.id === id)?.label ?? "";
 
   const [settingPanel, setSettingPanel] = useState<SettingPanel | null>(null);
   const openSettingPanel = (next: SettingPanel | null) => {
     if (next) {
       pickEpoch.current++;
       setSelectedId(null);
+      setLoopSheetOpen(false);
     }
     setSettingPanel(next);
   };
 
-  const setLoopOpenRef = useRef(settings.setLoopOpen);
-  const stateRef = useRef({ selectedId, loopOpen, settingPanel });
+  const stateRef = useRef({ selectedId, loopSheetOpen, settingPanel });
   useEffect(() => {
-    stateRef.current = { selectedId, loopOpen, settingPanel };
-    setLoopOpenRef.current = settings.setLoopOpen;
+    stateRef.current = { selectedId, loopSheetOpen, settingPanel };
   });
   useEffect(() => {
     escapeRef.current = () => {
@@ -204,8 +197,8 @@ export function AudioPlayer({
         setSelectedId(null);
         return true;
       }
-      if (s.loopOpen) {
-        setLoopOpenRef.current(false);
+      if (s.loopSheetOpen) {
+        setLoopSheetOpen(false);
         return true;
       }
       return false;
@@ -230,36 +223,46 @@ export function AudioPlayer({
       rate: settings.rate,
     };
   });
+  // Shared by the arrow keys and the transport buttons; read live state through keyRef.
+  const seekBy = useCallback(
+    (deltaMs: number) => {
+      const { positionMs, durationMs } = keyRef.current;
+      seek(Math.min(durationMs, Math.max(0, positionMs + deltaMs)));
+    },
+    [seek],
+  );
+  const jumpMarker = useCallback(
+    (dir: 1 | -1) => {
+      const { markers: ms, positionMs, durationMs, rate } = keyRef.current;
+      const tol = MARKER_JUMP_TOLERANCE_MS;
+      const times = ms.map((m) => m.positionMs).sort((a, b) => a - b);
+      let target: number;
+      if (dir > 0) {
+        const next = times.find((t) => t > positionMs + tol);
+        if (next === undefined) return;
+        target = next;
+      } else {
+        // Like a CD player: early in a marker's section, go to the marker before it.
+        const cur = times.findLastIndex((t) => t <= positionMs + tol);
+        if (cur === -1) target = 0;
+        else if (positionMs - times[cur]! < MARKER_BACK_WINDOW_MS * rate)
+          target = cur > 0 ? times[cur - 1]! : 0;
+        else target = times[cur]!;
+      }
+      seek(Math.min(durationMs, Math.max(0, target)));
+    },
+    [seek],
+  );
   useEffect(() => {
     // A handled Space keydown arms this so its keyup cannot click a focused button.
     let swallowKeyup = false;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         if (e.defaultPrevented || e.altKey || ownsArrows(e.target)) return;
-        const { markers: ms, positionMs, durationMs, rate } = keyRef.current;
         const dir = e.key === "ArrowRight" ? 1 : -1;
         e.preventDefault();
-        let target: number;
-        if (e.ctrlKey || e.metaKey) {
-          const tol = MARKER_JUMP_TOLERANCE_MS;
-          const times = ms.map((m) => m.positionMs).sort((a, b) => a - b);
-          if (dir > 0) {
-            const next = times.find((t) => t > positionMs + tol);
-            if (next === undefined) return;
-            target = next;
-          } else {
-            // Like a CD player: early in a marker's section, go to the marker before it.
-            const cur = times.findLastIndex((t) => t <= positionMs + tol);
-            if (cur === -1) target = 0;
-            else if (positionMs - times[cur]! < MARKER_BACK_WINDOW_MS * rate)
-              target = cur > 0 ? times[cur - 1]! : 0;
-            else target = times[cur]!;
-          }
-        } else {
-          target =
-            positionMs + dir * (e.shiftKey ? SEEK_FINE_STEP_MS : SEEK_STEP_MS);
-        }
-        seek(Math.min(durationMs, Math.max(0, target)));
+        if (e.ctrlKey || e.metaKey) jumpMarker(dir);
+        else seekBy(dir * (e.shiftKey ? SEEK_FINE_STEP_MS : SEEK_STEP_MS));
         return;
       }
       if (e.key !== " " || e.defaultPrevented) return;
@@ -280,7 +283,7 @@ export function AudioPlayer({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [toggle, seek]);
+  }, [toggle, seekBy, jumpMarker]);
 
   if (engine.status === "too-large") {
     return (
@@ -305,20 +308,17 @@ export function AudioPlayer({
     <div className="relative size-full min-h-0">
       <div
         className={cn(
-          "flex size-full flex-col gap-4 overflow-y-auto overscroll-contain p-1",
-          loopOpen
-            ? "pb-[max(10rem,var(--player-sheet-h,0px))]"
-            : "pb-[max(7rem,var(--player-sheet-h,0px))]",
+          "flex size-full flex-col gap-4 overflow-y-auto overscroll-contain p-1 pb-[max(1rem,var(--player-sheet-h,0px))]",
         )}
       >
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 sm:gap-4">
           <Button
             type="button"
             size="icon-lg"
             data-testid="player-toggle"
             aria-label={engine.playing ? "Pause" : "Play"}
             onClick={() => engine.toggle()}
-            className="size-16 shrink-0 rounded-full"
+            className="size-14 shrink-0 rounded-full sm:size-16"
           >
             {engine.playing ? (
               <Pause className="size-7" />
@@ -328,11 +328,16 @@ export function AudioPlayer({
           </Button>
           <p
             data-testid="player-time"
-            className="font-mono text-lg tabular-nums"
+            className="shrink-0 font-mono text-base tabular-nums sm:text-lg"
           >
             {formatTime(engine.positionMs)} /{" "}
             {formatTime(Math.round(engine.durationMs / 1000) * 1000)}
           </p>
+          <TransportButtons
+            disabled={!ready}
+            onSeekBy={seekBy}
+            onJumpMarker={jumpMarker}
+          />
         </div>
 
         {ready ? (
@@ -363,40 +368,32 @@ export function AudioPlayer({
           </div>
         )}
 
-        <div className="relative flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="secondary"
+        <ChipRow>
+          <LoopChip
+            active={loopOpen && loopRange !== null}
+            startLabel={labelOf(loopRange?.startId ?? "")}
+            endLabel={labelOf(loopRange?.endId ?? "")}
+            open={loopSheetOpen}
             disabled={!ready}
             onClick={() => {
-              const epoch = pickEpoch.current;
-              createMarker.mutate(
-                {
-                  positionMs: Math.round(engine.positionMs),
-                  title: `Marker ${markers.length + 1}`,
-                },
-                {
-                  onSuccess: (created) => {
-                    if (pickEpoch.current !== epoch) return;
-                    setFreshId(created.id);
-                    setSettingPanel(null);
-                    setSelectedId(created.id);
-                  },
-                },
-              );
+              if (loopSheetOpen) {
+                setLoopSheetOpen(false);
+                return;
+              }
+              pickEpoch.current++;
+              setSelectedId(null);
+              setSettingPanel(null);
+              setLoopSheetOpen(true);
             }}
-            className="h-11"
-          >
-            <MapPinPlus />
-            Add marker
-          </Button>
+          />
           <SpeedPitchButtons
             open={settingPanel}
             onOpenChange={openSettingPanel}
             rate={settings.rate}
             semitones={settings.semitones}
+            volume={settings.volume}
           />
-        </div>
+        </ChipRow>
 
         <MarkerList
           markers={markers}
@@ -405,19 +402,48 @@ export function AudioPlayer({
             if (isTempMarkerId(id)) return;
             pickEpoch.current++;
             setSettingPanel(null);
+            setLoopSheetOpen(false);
             setSelectedId(id);
+          }}
+          addDisabled={!ready}
+          onAdd={() => {
+            const epoch = pickEpoch.current;
+            createMarker.mutate(
+              {
+                positionMs: Math.round(engine.positionMs),
+                title: `Marker ${markers.length + 1}`,
+              },
+              {
+                onSuccess: (created) => {
+                  if (pickEpoch.current !== epoch) return;
+                  setFreshId(created.id);
+                  setSettingPanel(null);
+                  setLoopSheetOpen(false);
+                  setSelectedId(created.id);
+                },
+              },
+            );
           }}
         />
       </div>
 
-      {ready ? (
-        <LoopPanel
-          open={loopOpen}
-          onOpenChange={setLoopOpenState}
+      {ready && loopSheetOpen ? (
+        <LoopSheet
           points={points}
+          active={loopOpen}
           startId={loopRange?.startId ?? ""}
           endId={loopRange?.endId ?? ""}
-          onChange={setLoopSel}
+          defaultRange={defaultRange}
+          onChange={(r) => settings.setLoop({ open: true, ...r })}
+          onStart={(r) => {
+            settings.setLoop({ open: true, ...r });
+            setLoopSheetOpen(false);
+          }}
+          onStop={() => {
+            settings.setLoopOpen(false);
+            setLoopSheetOpen(false);
+          }}
+          onClose={() => setLoopSheetOpen(false)}
         />
       ) : null}
 
@@ -428,6 +454,8 @@ export function AudioPlayer({
         semitones={settings.semitones}
         onRateChange={settings.setRate}
         onSemitonesChange={settings.setSemitones}
+        volume={settings.volume}
+        onVolumeChange={settings.setVolume}
       />
 
       {selected ? (
