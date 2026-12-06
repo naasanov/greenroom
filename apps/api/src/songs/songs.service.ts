@@ -600,6 +600,7 @@ export class SongsService {
     const to = new Date(from.getTime() + 400 * 86_400_000);
     let next: {
       at: string;
+      date: string;
       seriesId: string;
       title: string;
       setlistId: string;
@@ -622,6 +623,7 @@ export class SongsService {
         if (!next || ev.startsAt < next.at)
           next = {
             at: ev.startsAt,
+            date: ev.date,
             seriesId: series.id,
             title: series.title,
             setlistId,
@@ -636,6 +638,7 @@ export class SongsService {
             seriesId: next.seriesId,
             title: next.title,
             effectiveFrom: next.at,
+            date: next.date,
           },
         ]
       : [];
