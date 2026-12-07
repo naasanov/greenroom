@@ -2,12 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
-} from "lucide-react";
-import {
   AUDIO_MARKER_NOTE_MAX,
   AUDIO_MARKER_TITLE_MAX,
   type AudioMarker,
@@ -23,30 +17,10 @@ export { parseTime };
 const PERSIST_DEBOUNCE_MS = 400;
 
 const NUDGES = [
-  {
-    label: "1s",
-    aria: "Nudge back 1 second",
-    delta: -1000,
-    Icon: ChevronsLeft,
-  },
-  {
-    label: "0.1s",
-    aria: "Nudge back 0.1 seconds",
-    delta: -100,
-    Icon: ChevronLeft,
-  },
-  {
-    label: "0.1s",
-    aria: "Nudge forward 0.1 seconds",
-    delta: 100,
-    Icon: ChevronRight,
-  },
-  {
-    label: "1s",
-    aria: "Nudge forward 1 second",
-    delta: 1000,
-    Icon: ChevronsRight,
-  },
+  { label: "−1s", aria: "Nudge back 1 second", delta: -1000 },
+  { label: "−0.1s", aria: "Nudge back 0.1 seconds", delta: -100 },
+  { label: "+0.1s", aria: "Nudge forward 0.1 seconds", delta: 100 },
+  { label: "+1s", aria: "Nudge forward 1 second", delta: 1000 },
 ] as const;
 
 const btn =
@@ -323,17 +297,7 @@ export function MarkerSheet({
             className={`${btn} gap-1 tabular-nums`}
             onClick={() => nudge(n.delta)}
           >
-            {n.delta < 0 ? (
-              <>
-                <n.Icon aria-hidden className="size-4 shrink-0" />
-                <span>{n.label}</span>
-              </>
-            ) : (
-              <>
-                <span>{n.label}</span>
-                <n.Icon aria-hidden className="size-4 shrink-0" />
-              </>
-            )}
+            <span>{n.label}</span>
           </button>
         ))}
       </div>

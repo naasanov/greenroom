@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, SkipBack, SkipForward } from "lucide-react";
+import { SkipBack, SkipForward } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const subscribeNoop = () => () => {};
@@ -75,48 +75,28 @@ export function TransportButtons({
       <Key
         label="Back 5 seconds"
         title="Back 5 seconds (←)"
-        content={
-          <>
-            <ArrowLeft className="size-4" />
-            5s
-          </>
-        }
+        content="−5s"
         disabled={disabled}
         onClick={() => onSeekBy(-5000)}
       />
       <Key
         label="Back 1 second"
         title="Back 1 second (Shift+←)"
-        content={
-          <>
-            <ArrowLeft className="size-4" />
-            1s
-          </>
-        }
+        content="−1s"
         disabled={disabled}
         onClick={() => onSeekBy(-1000)}
       />
       <Key
         label="Forward 1 second"
         title="Forward 1 second (Shift+→)"
-        content={
-          <>
-            1s
-            <ArrowRight className="size-4" />
-          </>
-        }
+        content="+1s"
         disabled={disabled}
         onClick={() => onSeekBy(1000)}
       />
       <Key
         label="Forward 5 seconds"
         title="Forward 5 seconds (→)"
-        content={
-          <>
-            5s
-            <ArrowRight className="size-4" />
-          </>
-        }
+        content="+5s"
         disabled={disabled}
         onClick={() => onSeekBy(5000)}
       />
