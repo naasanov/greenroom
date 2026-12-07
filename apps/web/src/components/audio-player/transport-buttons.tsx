@@ -12,23 +12,18 @@ const btnClass =
 function Key({
   label,
   title,
-  mod,
-  dir,
-  touch,
+  content,
   disabled,
   hideOnPhone,
   onClick,
 }: {
   label: string;
   title: string;
-  mod?: string;
-  dir: "left" | "right";
-  touch: ReactNode;
+  content: ReactNode;
   disabled: boolean;
   hideOnPhone?: boolean;
   onClick(): void;
 }) {
-  const Arrow = dir === "left" ? ArrowLeft : ArrowRight;
   return (
     <button
       type="button"
@@ -40,16 +35,9 @@ function Key({
     >
       <span
         aria-hidden
-        className="inline-flex items-center gap-0.5 pointer-coarse:hidden"
+        className="inline-flex items-center gap-0.5 tabular-nums"
       >
-        {mod ? <span>{mod}</span> : null}
-        <Arrow className="size-4" />
-      </span>
-      <span
-        aria-hidden
-        className="hidden items-center gap-0.5 tabular-nums pointer-coarse:inline-flex"
-      >
-        {touch}
+        {content}
       </span>
     </button>
   );
@@ -65,24 +53,21 @@ export function TransportButtons({
   onSeekBy(deltaMs: number): void;
   onJumpMarker(dir: 1 | -1): void;
 }) {
-  const cmd = useSyncExternalStore(
+  const ctrlName = useSyncExternalStore(
     subscribeNoop,
     () =>
       /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent)
-        ? "⌘"
+        ? "Cmd"
         : "Ctrl",
-    () => "⌘",
+    () => "Cmd",
   );
-  const ctrlName = cmd === "Ctrl" ? "Ctrl" : "Cmd";
 
   return (
     <div className="ml-auto flex shrink-0 items-center gap-1">
       <Key
         label="Previous marker"
         title={`Previous marker (${ctrlName}+←)`}
-        mod={cmd}
-        dir="left"
-        touch={<SkipBack className="size-4" />}
+        content={<SkipBack className="size-4" />}
         hideOnPhone
         disabled={disabled}
         onClick={() => onJumpMarker(-1)}
@@ -90,8 +75,7 @@ export function TransportButtons({
       <Key
         label="Back 5 seconds"
         title="Back 5 seconds (←)"
-        dir="left"
-        touch={
+        content={
           <>
             <ArrowLeft className="size-4" />
             5s
@@ -103,9 +87,7 @@ export function TransportButtons({
       <Key
         label="Back 1 second"
         title="Back 1 second (Shift+←)"
-        mod="⇧"
-        dir="left"
-        touch={
+        content={
           <>
             <ArrowLeft className="size-4" />
             1s
@@ -117,9 +99,7 @@ export function TransportButtons({
       <Key
         label="Forward 1 second"
         title="Forward 1 second (Shift+→)"
-        mod="⇧"
-        dir="right"
-        touch={
+        content={
           <>
             1s
             <ArrowRight className="size-4" />
@@ -131,8 +111,7 @@ export function TransportButtons({
       <Key
         label="Forward 5 seconds"
         title="Forward 5 seconds (→)"
-        dir="right"
-        touch={
+        content={
           <>
             5s
             <ArrowRight className="size-4" />
@@ -144,9 +123,7 @@ export function TransportButtons({
       <Key
         label="Next marker"
         title={`Next marker (${ctrlName}+→)`}
-        mod={cmd}
-        dir="right"
-        touch={<SkipForward className="size-4" />}
+        content={<SkipForward className="size-4" />}
         hideOnPhone
         disabled={disabled}
         onClick={() => onJumpMarker(1)}
