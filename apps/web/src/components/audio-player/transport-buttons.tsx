@@ -67,7 +67,7 @@ export function TransportButtons({
       <Key
         label="Previous marker"
         title={`Previous marker (${ctrlName}+←)`}
-        content={<SkipBack className="size-4" />}
+        content={<SkipBack className="size-3.5" />}
         hideOnPhone
         disabled={disabled}
         onClick={() => onJumpMarker(-1)}
@@ -103,7 +103,7 @@ export function TransportButtons({
       <Key
         label="Next marker"
         title={`Next marker (${ctrlName}+→)`}
-        content={<SkipForward className="size-4" />}
+        content={<SkipForward className="size-3.5" />}
         hideOnPhone
         disabled={disabled}
         onClick={() => onJumpMarker(1)}
