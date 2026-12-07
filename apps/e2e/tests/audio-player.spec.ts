@@ -538,8 +538,12 @@ test("Ctrl+arrow jumps between markers", async ({ page }) => {
   await expect.poll(() => positionSec(viewer)).toBe(1);
   await page.keyboard.press("Control+ArrowRight");
   await expect.poll(() => positionSec(viewer)).toBe(3);
-  // No marker ahead: nothing happens.
+  // No marker ahead: goes to the end.
   await page.keyboard.press("Control+ArrowRight");
+  await expect.poll(() => positionSec(viewer)).toBe(6);
+  await page.keyboard.press("Control+ArrowRight");
+  await expect.poll(() => positionSec(viewer)).toBe(6);
+  await page.keyboard.press("Control+ArrowLeft");
   await expect.poll(() => positionSec(viewer)).toBe(3);
   await page.keyboard.press("Control+ArrowLeft");
   await expect.poll(() => positionSec(viewer)).toBe(1);

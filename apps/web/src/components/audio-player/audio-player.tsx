@@ -240,8 +240,9 @@ export function AudioPlayer({
       let target: number;
       if (dir > 0) {
         const next = times.find((t) => t > positionMs + tol);
-        if (next === undefined) return;
-        target = next;
+        // Past the last marker, the next stop is the end of the track.
+        if (next === undefined && positionMs >= durationMs - tol) return;
+        target = next ?? durationMs;
       } else {
         // Like a CD player: early in a marker's section, go to the marker before it.
         const cur = times.findLastIndex((t) => t <= positionMs + tol);
