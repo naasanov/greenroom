@@ -77,7 +77,7 @@ export function MarkerList({
           type="button"
           disabled={addDisabled}
           onClick={onAdd}
-          className="flex min-h-12 w-full items-center gap-3 rounded-lg border border-dashed border-white/25 bg-transparent px-3 py-2 text-left text-sm font-medium text-white outline-none transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/60 disabled:pointer-events-none disabled:opacity-50"
+          className="flex h-13 w-full items-center gap-3 rounded-lg border border-dashed border-white/40 bg-transparent px-3 py-2 text-left text-sm font-medium text-white/40 outline-none transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/60 disabled:pointer-events-none disabled:opacity-50"
         >
           <MapPinPlus className="size-4 shrink-0" aria-hidden />
           Add marker
