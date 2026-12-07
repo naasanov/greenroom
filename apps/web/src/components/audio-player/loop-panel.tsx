@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, type MutableRefObject } from "react";
 import { Repeat } from "lucide-react";
 import { endOptions, type LoopPoint } from "@greenroom/shared";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { PlayerSheet } from "./player-sheet";
 
 type Range = { startId: string; endId: string };
@@ -64,6 +65,7 @@ export function LoopSheet({
   onStart,
   onStop,
   onClose,
+  pickRef,
 }: {
   points: LoopPoint[];
   active: boolean;
@@ -74,6 +76,7 @@ export function LoopSheet({
   onStart(range: Range): void;
   onStop(): void;
   onClose(): void;
+  pickRef: MutableRefObject<((id: string) => void) | null>;
 }) {
   // The draft is captured when the sheet mounts; an active loop edits the live range.
   const [draft, setDraft] = useState<Range>(defaultRange);
@@ -94,6 +97,29 @@ export function LoopSheet({
     });
   }
 
+  const [nextPick, setNextPick] = useState<"start" | "end">("start");
+
+  function pick(id: string) {
+    if (
+      nextPick === "end" &&
+      endOptions(points, cur.startId).some((p) => p.id === id)
+    ) {
+      setRange({ startId: cur.startId, endId: id });
+      setNextPick("start");
+    } else if (endOptions(points, id).length > 0) {
+      changeStart(id);
+      setNextPick("end");
+    }
+  }
+
+  // Runs every render so the waveform always calls the latest closure.
+  useEffect(() => {
+    pickRef.current = pick;
+    return () => {
+      pickRef.current = null;
+    };
+  });
+
   return (
     <PlayerSheet
       title="Loop"
@@ -101,12 +127,24 @@ export function LoopSheet({
       testId="loop-sheet"
       onClose={onClose}
     >
+      <p data-testid="loop-pick-hint" className="text-xs text-white/60">
+        Tap a marker to set the {nextPick}
+      </p>
       <div className="grid grid-cols-2 gap-2">
-        <Select value={cur.startId} onValueChange={changeStart}>
+        <Select
+          value={cur.startId}
+          onValueChange={(id) => {
+            changeStart(id);
+            setNextPick("end");
+          }}
+        >
           <SelectTrigger
             aria-label="Loop start"
             data-testid="loop-start"
-            className={triggerClass}
+            className={cn(
+              triggerClass,
+              nextPick === "start" && "ring-2 ring-white/60",
+            )}
           >
             <SelectValue />
           </SelectTrigger>
@@ -122,12 +160,18 @@ export function LoopSheet({
         </Select>
         <Select
           value={cur.endId}
-          onValueChange={(id) => setRange({ startId: cur.startId, endId: id })}
+          onValueChange={(id) => {
+            setRange({ startId: cur.startId, endId: id });
+            setNextPick("start");
+          }}
         >
           <SelectTrigger
             aria-label="Loop end"
             data-testid="loop-end"
-            className={triggerClass}
+            className={cn(
+              triggerClass,
+              nextPick === "end" && "ring-2 ring-white/60",
+            )}
           >
             <SelectValue />
           </SelectTrigger>

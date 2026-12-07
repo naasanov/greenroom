@@ -405,6 +405,41 @@ test("loop sheet defaults to the playhead's stretch", async ({ page }) => {
   await expect(loopButton).toHaveText("Loop");
 });
 
+test("tapping flags with the loop drawer open picks the loop range", async ({
+  page,
+}) => {
+  await addMarkerVia("Intro", 1000);
+  await addMarkerVia("Outro", 4000);
+  const viewer = await openPlayer(page);
+  await expect(viewer.getByTestId("marker-row")).toHaveCount(2);
+
+  const loopButton = viewer.getByTestId("loop-button");
+  await loopButton.click();
+  const sheet = viewer.getByTestId("loop-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByTestId("loop-pick-hint")).toHaveText(
+    "Tap a marker to set the start",
+  );
+
+  await viewer
+    .getByTestId("waveform-marker")
+    .filter({ hasText: "Intro" })
+    .click();
+  await expect(sheet.getByTestId("loop-start")).toHaveText("Intro");
+  await expect(sheet.getByTestId("loop-pick-hint")).toHaveText(
+    "Tap a marker to set the end",
+  );
+
+  await viewer
+    .getByTestId("waveform-marker")
+    .filter({ hasText: "Outro" })
+    .click();
+  await expect(sheet.getByTestId("loop-end")).toHaveText("Outro");
+
+  await sheet.getByTestId("loop-start-button").click();
+  await expect(loopButton).toHaveText("Intro to Outro");
+});
+
 test("speed and transpose are remembered per recording", async ({ page }) => {
   const viewer = await openPlayer(page);
   const speedBtn = viewer.getByTestId("speed-button");

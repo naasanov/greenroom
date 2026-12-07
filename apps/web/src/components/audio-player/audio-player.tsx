@@ -132,6 +132,7 @@ export function AudioPlayer({
   const markerMoveRef = useRef<((ms: number, done: boolean) => void) | null>(
     null,
   );
+  const loopPickRef = useRef<((id: string) => void) | null>(null);
   // A marker deleted by anyone drops out of the list, which closes its sheet.
   const selected = markers.find((m) => m.id === pickedId) ?? null;
   const selectedId = selected?.id ?? null;
@@ -354,6 +355,10 @@ export function AudioPlayer({
             }}
             onSeek={(ms) => engine.seek(ms)}
             onMarkerTap={(id) => {
+              if (loopPickRef.current) {
+                loopPickRef.current(id);
+                return;
+              }
               const m = markers.find((x) => x.id === id);
               if (m) engine.seek(m.positionMs);
             }}
@@ -434,6 +439,7 @@ export function AudioPlayer({
           startId={loopRange?.startId ?? ""}
           endId={loopRange?.endId ?? ""}
           defaultRange={defaultRange}
+          pickRef={loopPickRef}
           onChange={(r) => settings.setLoop({ open: true, ...r })}
           onStart={(r) => {
             settings.setLoop({ open: true, ...r });
