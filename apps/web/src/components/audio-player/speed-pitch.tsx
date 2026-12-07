@@ -258,7 +258,7 @@ export function SpeedPitchSheet(props: {
             step={1}
             value={pct}
             onChange={(e) => setPct(Number(e.target.value))}
-            className="w-full min-w-0 flex-1 cursor-pointer accent-white"
+            className="volume-slider h-11 w-full min-w-0 flex-1 cursor-pointer appearance-none bg-transparent"
           />
           <button
             type="button"
