@@ -279,11 +279,12 @@ export function SpeedPitchSheet(props: {
         </p>
         <button
           type="button"
+          aria-label="Reset volume"
           disabled={pct === 100}
           onClick={() => props.onVolumeChange(1)}
           className={resetClass}
         >
-          Reset to 100%
+          Reset
         </button>
       </PlayerSheet>
     );
