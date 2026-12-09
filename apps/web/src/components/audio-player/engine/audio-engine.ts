@@ -41,6 +41,39 @@ async function loadStretch() {
   return mod.default;
 }
 
+const DECODE_SAMPLE_RATE = 48000;
+
+function offlineCtor(): typeof OfflineAudioContext | undefined {
+  return (
+    window.OfflineAudioContext ??
+    (
+      window as unknown as {
+        webkitOfflineAudioContext?: typeof OfflineAudioContext;
+      }
+    ).webkitOfflineAudioContext
+  );
+}
+
+/** Renders the buffer at the live context's rate when the two differ. */
+async function matchSampleRate(
+  buffer: AudioBuffer,
+  ctx: AudioContext,
+): Promise<AudioBuffer> {
+  if (buffer.sampleRate === ctx.sampleRate) return buffer;
+  const Offline = offlineCtor();
+  if (!Offline) return buffer;
+  const offline = new Offline(
+    buffer.numberOfChannels,
+    Math.ceil(buffer.duration * ctx.sampleRate),
+    ctx.sampleRate,
+  );
+  const source = offline.createBufferSource();
+  source.buffer = buffer;
+  source.connect(offline.destination);
+  source.start();
+  return offline.startRendering();
+}
+
 type AudioSessionNavigator = Navigator & { audioSession?: { type: string } };
 
 /** Framework-free engine: fetch, decode, feed Signalsmith Stretch, track the playhead. */
@@ -54,6 +87,8 @@ export class AudioEngine {
   };
   private ctx: AudioContext | null = null;
   private node: StretchNode | null = null;
+  private decoded: AudioBuffer | null = null;
+  private graphPromise: Promise<void> | null = null;
   private gain: GainNode | null = null;
   private abort = new AbortController();
   private disposed = false;
@@ -104,18 +139,24 @@ export class AudioEngine {
         // Unsupported value; playback still works with the default session.
       }
     }
-    this.ctx = new Ctor();
+    const rate = this.decoded?.sampleRate;
+    try {
+      this.ctx = rate ? new Ctor({ sampleRate: rate }) : new Ctor();
+    } catch {
+      this.ctx = new Ctor();
+    }
     return this.ctx;
   }
 
+  // Decoding uses an offline context so the iOS audio session stays untouched until play.
   private async load() {
     const { sizeBytes, mimeType, src } = this.opts;
     if (exceedsDecodeBudget(sizeBytes, mimeType)) {
       this.emit({ status: "too-large" });
       return;
     }
-    const ctx = this.ensureContext();
-    if (!ctx)
+    const Offline = offlineCtor();
+    if (!Offline)
       return this.fail("Audio playback is not supported in this browser.");
 
     let data: ArrayBuffer;
@@ -145,22 +186,57 @@ export class AudioEngine {
     }
     if (this.disposed) return;
 
-    let buffer: AudioBuffer | null;
+    let buffer: AudioBuffer;
     try {
-      buffer = await ctx.decodeAudioData(data);
+      buffer = await new Offline(1, 1, DECODE_SAMPLE_RATE).decodeAudioData(
+        data,
+      );
     } catch {
       if (!this.disposed) this.fail("This audio format can't be played here.");
       return;
     }
     if (this.disposed) return;
 
+    const peaks = computePeaks(
+      Array.from({ length: buffer.numberOfChannels }, (_, i) =>
+        buffer.getChannelData(i),
+      ),
+    );
+    this.decoded = buffer;
+    this.durationS = buffer.duration;
+    // Warm the stretch module so the first play only builds the graph.
+    loadStretch().catch(() => {});
+    this.emit({ status: "ready", durationMs: this.durationS * 1000, peaks });
+    this.opts.onPosition(0);
+    if (this.wantPlay) this.startWanted();
+  }
+
+  // Must run synchronously inside the play gesture so iOS lets the context run.
+  private unlock() {
+    this.ensureContext();
+    void this.ctx?.resume();
+  }
+
+  private startWanted() {
+    this.unlock();
+    if (this.node) this.startPlayback();
+    else void this.prepareGraph();
+  }
+
+  private prepareGraph(): Promise<void> {
+    this.graphPromise ??= this.buildGraph();
+    return this.graphPromise;
+  }
+
+  private async buildGraph() {
+    const ctx = this.ensureContext();
+    const decoded = this.decoded;
+    if (!ctx || !decoded)
+      return this.fail("Audio playback is not supported in this browser.");
     try {
-      const channels = Math.min(buffer.numberOfChannels, 2);
-      const peaks = computePeaks(
-        Array.from({ length: buffer.numberOfChannels }, (_, i) =>
-          buffer!.getChannelData(i),
-        ),
-      );
+      const channels = Math.min(decoded.numberOfChannels, 2);
+      const buffer = await matchSampleRate(decoded, ctx);
+      if (this.disposed) return;
       const SignalsmithStretch = await loadStretch();
       const node = await SignalsmithStretch(ctx, {
         numberOfInputs: 0,
@@ -177,7 +253,6 @@ export class AudioEngine {
       gain.connect(ctx.destination);
       this.gain = gain;
       this.node = node;
-      this.durationS = buffer.duration;
 
       // One buffer: the worklet mis-indexes a read window that straddles two buffers.
       const chunk = Math.max(1, buffer.length);
@@ -195,11 +270,9 @@ export class AudioEngine {
         );
         if (this.disposed) return;
       }
-      buffer = null;
+      this.decoded = null;
 
       node.setUpdateInterval(UPDATE_INTERVAL_S, (t) => this.onNodeTime(t));
-      this.emit({ status: "ready", durationMs: this.durationS * 1000, peaks });
-      this.opts.onPosition(0);
       if (this.wantPlay) this.startPlayback();
     } catch {
       if (!this.disposed) this.fail("Could not prepare this audio file.");
@@ -268,6 +341,7 @@ export class AudioEngine {
     cancelAnimationFrame(this.raf);
     this.node?.schedule({ active: false });
     this.pausedAt = this.durationS;
+    this.wantPlay = false;
     this.emit({ playing: false });
     this.opts.onPosition(this.durationS * 1000);
   }
@@ -275,9 +349,9 @@ export class AudioEngine {
   // Public controls. play/playFrom/toggle resume the context synchronously for iOS.
 
   play() {
-    void this.ctx?.resume();
+    this.unlock();
     this.wantPlay = true;
-    if (this.snapshot.status === "ready") this.startPlayback();
+    if (this.snapshot.status === "ready") this.startWanted();
   }
 
   pause() {
@@ -291,11 +365,7 @@ export class AudioEngine {
   }
 
   toggle() {
-    if (
-      this.snapshot.playing ||
-      (this.wantPlay && this.snapshot.status === "loading")
-    )
-      this.pause();
+    if (this.snapshot.playing || this.wantPlay) this.pause();
     else this.play();
   }
 
@@ -314,13 +384,13 @@ export class AudioEngine {
   }
 
   playFrom(ms: number) {
-    void this.ctx?.resume();
+    this.unlock();
     this.wantPlay = true;
     if (this.snapshot.status !== "ready") return;
     if (this.snapshot.playing) this.seek(ms);
     else {
       this.pausedAt = this.clampToLoop(clamp(ms / 1000, 0, this.durationS));
-      this.startPlayback();
+      this.startWanted();
     }
   }
 
@@ -378,6 +448,7 @@ export class AudioEngine {
     }
     this.node = null;
     this.gain = null;
+    this.decoded = null;
     void this.ctx?.close().catch(() => {});
     this.ctx = null;
   }

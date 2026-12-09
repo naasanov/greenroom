@@ -117,7 +117,13 @@ async function installOutputProbe(page: Page) {
       dest: unknown,
       ...rest: unknown[]
     ) {
-      if (dest instanceof AudioDestinationNode) {
+      if (
+        dest instanceof AudioDestinationNode &&
+        !(
+          typeof OfflineAudioContext !== "undefined" &&
+          this.context instanceof OfflineAudioContext
+        )
+      ) {
         const ctx = this.context as AudioContext;
         const tap = ctx.createAnalyser();
         const mute = ctx.createGain();
@@ -162,6 +168,72 @@ test("playing emits audible output and pausing silences it", async ({
   await toggle.click();
   await expect(toggle).toHaveAccessibleName("Play");
   await expect.poll(rms, { timeout: 5_000 }).toBeLessThan(0.001);
+});
+
+test("opening the player leaves the audio session alone until Play", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "Audio context counting runs on desktop only",
+  );
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__liveAudioContexts = 0;
+    w.__audioSessionTypes = [];
+    for (const key of ["AudioContext", "webkitAudioContext"]) {
+      const Base = w[key] as typeof AudioContext | undefined;
+      if (!Base) continue;
+      w[key] = class extends Base {
+        constructor(...args: ConstructorParameters<typeof AudioContext>) {
+          super(...args);
+          (w.__liveAudioContexts as number)++;
+        }
+      };
+    }
+    const nav = navigator as unknown as { audioSession?: object };
+    if (!nav.audioSession) {
+      const stub = {};
+      Object.defineProperty(stub, "type", {
+        get: () => "auto",
+        set: (v: string) => (w.__audioSessionTypes as string[]).push(v),
+      });
+      Object.defineProperty(navigator, "audioSession", {
+        value: stub,
+        configurable: true,
+      });
+    } else {
+      const session = nav.audioSession as { type: string };
+      let current = session.type;
+      Object.defineProperty(session, "type", {
+        get: () => current,
+        set: (v: string) => {
+          (w.__audioSessionTypes as string[]).push(v);
+          current = v;
+        },
+        configurable: true,
+      });
+    }
+  });
+  const probe = () =>
+    page.evaluate(() => {
+      const w = window as unknown as {
+        __liveAudioContexts: number;
+        __audioSessionTypes: string[];
+      };
+      return { live: w.__liveAudioContexts, types: w.__audioSessionTypes };
+    });
+
+  const viewer = await openPlayer(page);
+  const toggle = viewer.getByRole("button", { name: /^(Play|Pause)$/ });
+  const time = viewer.getByTestId("player-time");
+  await expect(time).toHaveText("0:00 / 0:06");
+  expect(await probe()).toEqual({ live: 0, types: [] });
+
+  await toggle.click();
+  await expect(toggle).toHaveAccessibleName("Pause");
+  await expect(time).not.toHaveText(/^0:00 \//);
+  expect((await probe()).live).toBe(1);
 });
 
 // An 11 s file spans three 5 s chunks if the engine splits it; a seam at 5 s kills the worklet.
