@@ -1223,3 +1223,66 @@ test("the poller converges link names and mime types, trashed files included", a
     available: false,
   });
 });
+
+test("a Drive outage is a retryable 503, never not-found, and nothing is changed", async ({
+  testApi,
+}) => {
+  await testApi.seed("band");
+  const ava = await clientFor(testApi, USERS.ava.email);
+  const fake = await FakeDrive.create();
+  const status = await setupDrive(ava);
+  const root = status.folderId as string;
+  const charts = await fake.external({
+    action: "folder",
+    name: "Charts",
+    parentId: root,
+  });
+  const gone = await fake.external({
+    action: "folder",
+    name: "Gone",
+    parentId: root,
+  });
+  await fake.external({ action: "trash", fileId: gone.id });
+  const outside = await fake.external({ action: "folder", name: "Elsewhere" });
+
+  await fake.failGetFile();
+  try {
+    for (const res of [
+      await ava.get(folderUrl()),
+      await ava.get(folderUrl(charts.id)),
+      await ava.post(trashUrl, { data: { ids: [charts.id] } }),
+      await ava.post(`${FILES}/folders`, {
+        data: { parentId: charts.id, name: "Nested" },
+      }),
+    ]) {
+      expect(res.status()).toBe(503);
+      expect(await codeOf(res)).toBe("DRIVE_UNAVAILABLE");
+    }
+    // Nothing was trashed or created behind the failed lookups.
+    const during = await fake.files();
+    expect(during.find((f) => f.id === charts.id)?.trashed).toBe(false);
+    expect(during.find((f) => f.name === "Nested")).toBeUndefined();
+  } finally {
+    await fake.clearFailures();
+  }
+
+  // After the outage the same requests succeed, and missing folders still read as 404.
+  expect((await ava.get(folderUrl(charts.id))).status()).toBe(200);
+  expect((await ava.get(folderUrl(gone.id))).status()).toBe(404);
+  expect((await ava.get(folderUrl(outside.id))).status()).toBe(404);
+  expect((await ava.get(folderUrl("nope-not-an-id"))).status()).toBe(404);
+});
+
+test("a limited number of Drive failures recovers on retry", async ({
+  testApi,
+}) => {
+  await testApi.seed("band");
+  const ava = await clientFor(testApi, USERS.ava.email);
+  const fake = await FakeDrive.create();
+  const status = await setupDrive(ava);
+  const root = status.folderId as string;
+  await fake.failGetFile(root, 1);
+  const first = await ava.get(folderUrl());
+  expect(first.status()).toBe(503);
+  expect((await ava.get(folderUrl())).status()).toBe(200);
+});

@@ -4,6 +4,7 @@ import {
   Logger,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { and, eq, isNull } from "drizzle-orm";
@@ -20,6 +21,7 @@ import {
   DRIVE_FOLDER_MIME,
   DriveAncestryCache,
   GOOGLE_DRIVE,
+  isTransientDriveError,
   type DriveFile,
   type DriveFileResult,
   type GoogleDriveAdapter,
@@ -38,6 +40,14 @@ export interface DriveContext {
 export type DriveLookupMemo = Map<string, Promise<DriveFileResult>>;
 
 const MAX_ANCESTRY_DEPTH = 64;
+
+/** The 503 raised when a Drive lookup fails for a reason a retry may fix. */
+export function driveUnavailable(): ServiceUnavailableException {
+  return new ServiceUnavailableException({
+    code: MEDIA_ERROR_CODES.driveUnavailable,
+    message: "Google Drive is not responding right now. Try again shortly.",
+  });
+}
 
 export const NOT_LINKED = {
   code: "GOOGLE_NOT_LINKED",
@@ -208,7 +218,9 @@ export class DriveStructureService {
 
   /**
    * Chain of files from `fileId` up to and including `rootId` (node first), or
-   * null when the file is missing, trashed, or not under the root.
+   * null when the file is missing, trashed, or not under the root. Throws a
+   * retryable 503 when Drive itself fails (rate limit, 5xx, network), so callers
+   * never read an outage as "not found".
    */
   async ancestry(
     token: string,
@@ -234,6 +246,7 @@ export class DriveStructureService {
           this.log.warn(
             `folder lookup failed folderId=${id}: ${err instanceof Error ? err.message : String(err)}`,
           );
+          if (isTransientDriveError(err)) throw driveUnavailable();
           return { status: "not-found" } as DriveFileResult;
         });
         memo.set(id, pending);

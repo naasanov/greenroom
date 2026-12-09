@@ -167,6 +167,25 @@ test("multi-chunk upload into root and a nested folder, any mime type", async ({
   expect(await db.select().from(mediaItems)).toHaveLength(0);
 });
 
+test("a Drive outage while checking the target is a retryable 503, not 404", async ({
+  testApi,
+  db,
+}) => {
+  const { ava, fake } = await setup(testApi);
+  const data = bytes(1000);
+  await fake.failGetFile();
+  try {
+    const res = await ava.post(FILES_UPLOADS, { data: body(data) });
+    expect(res.status()).toBe(503);
+    expect((await res.json()).code).toBe("DRIVE_UNAVAILABLE");
+  } finally {
+    await fake.clearFailures();
+  }
+  expect(await db.select().from(uploadSessions)).toHaveLength(0);
+  const ok = await ava.post(FILES_UPLOADS, { data: body(data) });
+  expect(ok.status()).toBe(200);
+});
+
 test("gig folders and anything under them are 422, outside the root is 404", async ({
   testApi,
 }) => {
