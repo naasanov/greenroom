@@ -547,10 +547,16 @@ test("the gallery add control picks files after opening the full view from the d
   const drawer = page.getByRole("dialog", { name: m.gigTitle }).last();
   await drawer.getByTestId("media-view").click();
   await expect(page).toHaveURL(new RegExp(`/gigs/${m.gigId}/media$`));
+  await expect(
+    page
+      .getByTestId("media-gallery")
+      .getByRole("button", { name: "Add media" }),
+  ).toBeEnabled();
   await page
     .getByTestId("media-file-input")
     .setInputFiles(makeFile("d.png", 3000));
-  await expect(utile(page, "d.png")).toBeVisible();
+  // The tray tile leaves as soon as the file reaches the gallery, so wait on the gallery tile.
+  await expect(tile(page, "d.png")).toBeVisible();
 });
 
 for (const vp of [

@@ -1,4 +1,9 @@
 {
   "desktop": [],
-  "mobile": []
+  "mobile": [
+    {
+      "file": "media-upload.spec.ts",
+      "title": "the gallery add control picks files after opening the full view from the drawer"
+    }
+  ]
 }
