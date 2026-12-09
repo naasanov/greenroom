@@ -7,7 +7,6 @@ import { AuthModule } from "./auth/auth.module.js";
 import { BandsModule } from "./bands/bands.module.js";
 import { CalendarInviteModule } from "./calendar-invites/calendar-invite.module.js";
 import { ChordsModule } from "./chords/chords.module.js";
-import { ClockModule } from "./clock/clock.module.js";
 import { DatabaseModule } from "./db/db.module.js";
 import { EventsModule } from "./events/events.module.js";
 import { FeedbackModule } from "./feedback/feedback.module.js";
@@ -30,6 +29,7 @@ import { StagingLoginModule } from "./staging-login/staging-login.module.js";
 import { testingEnabled } from "./testing/testing.enabled.js";
 import { TestingModule } from "./testing/testing.module.js";
 import { YoutubeConnectModule } from "./youtube-connect/youtube-connect.module.js";
+import { ClockModule } from "./clock/clock.module.js";
 
 @Module({
   imports: [
