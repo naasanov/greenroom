@@ -1,6 +1,7 @@
 import { STAGING_LABEL } from "@greenroom/shared";
 import { createHash } from "node:crypto";
 import { parseStagingLink, type StagingChangelogData } from "@greenroom/shared";
+import { clock } from "../../clock/clock.js";
 
 export const IN_STAGING_LABEL = STAGING_LABEL;
 export const ON_MAIN_CAP = 30;
@@ -94,7 +95,7 @@ const groupStatus = (state: string | null): Group["status"] =>
  */
 export function buildChangelog(
   raw: RawRepoData,
-  now: Date = new Date(),
+  now: Date = clock.date(),
 ): StagingChangelogData {
   const candidates = raw.prs.filter(
     (p) =>

@@ -20,7 +20,7 @@ let startDate: string;
 let dtstart: Date;
 
 test.beforeEach(async ({ page, testApi, db, loginAs }) => {
-  seed = await seedBandFrozen(page, db);
+  seed = await seedBandFrozen(page, db, testApi);
   bandId = seed.bands.nightOwls.id;
   await loginAs(AVA);
   api = await apiAs(testApi, AVA);

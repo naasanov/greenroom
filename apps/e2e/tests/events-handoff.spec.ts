@@ -13,7 +13,7 @@ import {
 
 let seed: BandSeedResult;
 
-test.beforeEach(async ({ page, db, loginAs }) => {
+test.beforeEach(async ({ page, db, loginAs, testApi }) => {
   // Records every drawer that enters its exit slide, so the short window cannot be missed by polling.
   await page.addInitScript(() => {
     const seen = new Set<string>();
@@ -30,7 +30,7 @@ test.beforeEach(async ({ page, db, loginAs }) => {
       }),
     );
   });
-  seed = await seedBandFrozen(page, db);
+  seed = await seedBandFrozen(page, db, testApi);
   await loginAs(AVA);
 });
 

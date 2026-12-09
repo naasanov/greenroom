@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { apiPublicUrl } from "../auth/auth.constants.js";
 import { toOccurrenceKey } from "../events/time.js";
 import { inviteSecret } from "./reply-token.js";
+import { clock } from "../clock/clock.js";
 
 export const RSVP_LINK_RESPONSES = ["going", "maybe", "no"] as const;
 export type RsvpLinkResponse = (typeof RSVP_LINK_RESPONSES)[number];
@@ -29,7 +30,7 @@ const mac = (body: string): string =>
 export function signRsvpToken(
   c: Omit<RsvpLinkClaims, "exp"> & { exp?: number },
 ): string {
-  const exp = c.exp ?? Math.floor(Date.now() / 1000) + TTL_DAYS * 86_400;
+  const exp = c.exp ?? Math.floor(clock.now() / 1000) + TTL_DAYS * 86_400;
   const body = Buffer.from(
     `${c.userId}|${c.seriesId}|${c.occurrence ?? ""}|${exp}`,
   ).toString("base64url");

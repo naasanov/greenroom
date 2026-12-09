@@ -30,6 +30,7 @@ import { webUrl } from "../auth/auth.constants.js";
 import { DRIZZLE } from "../db/db.constants.js";
 import { DriveStructureService } from "./drive-structure.service.js";
 import { UploadsService, type UploadLimits } from "./uploads.service.js";
+import { clock } from "../clock/clock.js";
 
 type LinkRow = typeof publicUploadLinks.$inferSelect;
 
@@ -65,7 +66,7 @@ export class PublicLinksService {
     }
     // The window counts from the gig date, or from today for past gigs.
     const gigDay = new Date(`${gig.date}T00:00:00Z`).getTime();
-    const base = Math.max(gigDay, Date.now());
+    const base = Math.max(gigDay, clock.now());
     // Expiry is the last millisecond of the target UTC day, so it displays as that day.
     const expiresAt = new Date(base + ((days ?? 7) + 1) * DAY_MS);
     expiresAt.setUTCHours(0, 0, 0, -1);
@@ -104,7 +105,7 @@ export class PublicLinksService {
     if (row.revokedAt) return (await this.toDtos([row]))[0]!;
     const [updated] = await this.db
       .update(publicUploadLinks)
-      .set({ revokedAt: new Date() })
+      .set({ revokedAt: clock.date() })
       .where(eq(publicUploadLinks.id, linkId))
       .returning();
     return (await this.toDtos([updated!]))[0]!;
@@ -277,7 +278,7 @@ export class PublicLinksService {
 
   private invalidReason(link: LinkRow): UploadLinkInvalidReason | null {
     if (link.revokedAt) return "revoked";
-    if (link.expiresAt && link.expiresAt.getTime() <= Date.now())
+    if (link.expiresAt && link.expiresAt.getTime() <= clock.now())
       return "expired";
     return null;
   }

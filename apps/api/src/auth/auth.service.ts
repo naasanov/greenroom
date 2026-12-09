@@ -10,6 +10,7 @@ import { EMAIL, type EmailAdapter } from "../integrations/index.js";
 import { MAGIC_LINK_TTL_MS, webUrl } from "./auth.constants.js";
 import { safeRedirect } from "./redirect.js";
 import { hashToken, newToken, toUser } from "./session.service.js";
+import { clock } from "../clock/clock.js";
 
 @Injectable()
 export class AuthService {
@@ -26,7 +27,7 @@ export class AuthService {
       email,
       tokenHash: hashToken(token),
       redirectTo: safeRedirect(redirectTo),
-      expiresAt: new Date(Date.now() + MAGIC_LINK_TTL_MS),
+      expiresAt: new Date(clock.now() + MAGIC_LINK_TTL_MS),
     });
     const link = `${webUrl()}/auth/callback?token=${encodeURIComponent(token)}`;
     await this.email.sendMagicLink({ to: email, link });
@@ -38,12 +39,12 @@ export class AuthService {
   ): Promise<{ user: User; isNewUser: boolean; redirectTo: string } | null> {
     const [row] = await this.db
       .update(magicLinkTokens)
-      .set({ usedAt: new Date() })
+      .set({ usedAt: clock.date() })
       .where(
         and(
           eq(magicLinkTokens.tokenHash, hashToken(token)),
           isNull(magicLinkTokens.usedAt),
-          gt(magicLinkTokens.expiresAt, new Date()),
+          gt(magicLinkTokens.expiresAt, clock.date()),
         ),
       )
       .returning();

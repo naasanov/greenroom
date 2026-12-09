@@ -26,6 +26,7 @@ import {
 } from "./heic-backfill.service.js";
 import { UploadsService } from "./uploads.service.js";
 import { DrivePollerService, type PollResult } from "./drive-poller.service.js";
+import { clock } from "../clock/clock.js";
 
 interface ExternalBody {
   action: "add" | "folder" | "rename" | "move" | "trash" | "delete";
@@ -159,7 +160,7 @@ export class MediaTestController {
     @Param("sessionId") sessionId: string,
     @Body() b: { days: number },
   ): Promise<{ ok: true }> {
-    const at = new Date(Date.now() - b.days * 86_400_000);
+    const at = new Date(clock.now() - b.days * 86_400_000);
     await this.db.execute(
       sql`update upload_sessions set updated_at = ${at.toISOString()}, created_at = ${at.toISOString()} where id = ${sessionId}`,
     );

@@ -11,6 +11,7 @@ import {
   SPOTIFY_EXPORT_SCOPES,
   type SpotifyAdapter,
 } from "../integrations/index.js";
+import { clock } from "../clock/clock.js";
 
 const STATE_TTL_MS = 10 * 60 * 1000;
 const EXPIRY_SKEW_MS = 60 * 1000;
@@ -60,7 +61,7 @@ export class SpotifyConnectionsService {
       userId,
       provider: PROVIDER,
       redirectTo,
-      expiresAt: new Date(Date.now() + STATE_TTL_MS),
+      expiresAt: new Date(clock.now() + STATE_TTL_MS),
     });
     return this.spotify.buildAuthUrl({
       redirectUri: spotifyRedirectUri(),
@@ -110,7 +111,7 @@ export class SpotifyConnectionsService {
         ),
       )
       .returning();
-    if (!row || row.expiresAt.getTime() < Date.now()) {
+    if (!row || row.expiresAt.getTime() < clock.now()) {
       return { ok: false, redirectTo: null };
     }
     if (!code) return { ok: false, redirectTo: row.redirectTo };
@@ -136,7 +137,7 @@ export class SpotifyConnectionsService {
       .values({ userId: row.userId, provider: PROVIDER, ...values })
       .onConflictDoUpdate({
         target: [oauthConnections.userId, oauthConnections.provider],
-        set: { ...values, updatedAt: new Date() },
+        set: { ...values, updatedAt: clock.date() },
       });
     return { ok: true, redirectTo: row.redirectTo };
   }
@@ -168,7 +169,7 @@ export class SpotifyConnectionsService {
     const row = await this.find(userId);
     if (!row) return null;
     const exp = row.accessTokenExpiresAt?.getTime() ?? 0;
-    if (row.accessTokenEncrypted && exp - EXPIRY_SKEW_MS > Date.now()) {
+    if (row.accessTokenEncrypted && exp - EXPIRY_SKEW_MS > clock.now()) {
       return decryptToken(row.accessTokenEncrypted);
     }
     const res = await this.spotify.refreshAccessToken(

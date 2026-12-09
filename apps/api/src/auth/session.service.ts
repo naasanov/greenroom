@@ -6,6 +6,7 @@ import { memberships, sessions, users, type Database } from "@greenroom/db";
 import type { User } from "@greenroom/shared";
 import { DRIZZLE } from "../db/db.constants.js";
 import { SESSION_TTL_MS, sessionCookieName } from "./auth.constants.js";
+import { clock } from "../clock/clock.js";
 
 export const hashToken = (token: string): string =>
   createHash("sha256").update(token).digest("hex");
@@ -32,7 +33,7 @@ export class SessionService {
     await this.db.insert(sessions).values({
       userId,
       tokenHash: hashToken(token),
-      expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+      expiresAt: new Date(clock.now() + SESSION_TTL_MS),
     });
     return token;
   }
@@ -61,15 +62,15 @@ export class SessionService {
       .where(
         and(
           eq(sessions.tokenHash, tokenHash),
-          gt(sessions.expiresAt, new Date()),
+          gt(sessions.expiresAt, clock.date()),
         ),
       );
     if (!row) return null;
     // Refresh at most once a day to avoid a write on every request.
-    if (row.expiresAt.getTime() - Date.now() < SESSION_TTL_MS - 86_400_000) {
+    if (row.expiresAt.getTime() - clock.now() < SESSION_TTL_MS - 86_400_000) {
       await this.db
         .update(sessions)
-        .set({ expiresAt: new Date(Date.now() + SESSION_TTL_MS) })
+        .set({ expiresAt: new Date(clock.now() + SESSION_TTL_MS) })
         .where(eq(sessions.id, row.sessionId));
     }
     return toUser(this.db, row.user);

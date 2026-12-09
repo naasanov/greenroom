@@ -22,6 +22,7 @@ import { CalendarInviteQueue } from "../calendar-invites/calendar-invite.queue.j
 import { DRIZZLE } from "../db/db.constants.js";
 import { detachFollowers, lockSetlist } from "../setlists/items.js";
 import { addDays, isValidTimeZone, localTime, zonedInstant } from "./time.js";
+import { clock } from "../clock/clock.js";
 
 type GigRow = typeof gigs.$inferSelect;
 
@@ -230,7 +231,7 @@ export class GigsService {
       }
       await tx
         .update(gigs)
-        .set({ deletedAt: new Date() })
+        .set({ deletedAt: clock.date() })
         .where(eq(gigs.id, gigId));
     });
     await this.invites.gig(bandId, gigId);

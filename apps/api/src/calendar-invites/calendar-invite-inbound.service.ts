@@ -25,6 +25,7 @@ import {
   replyDomain,
   tokenFromAddress,
 } from "./reply-token.js";
+import { clock } from "../clock/clock.js";
 
 const DAY_MS = 86_400_000;
 const PARTSTAT_STATUS: Record<ReplyPartstat, RsvpStatus> = {
@@ -123,7 +124,7 @@ export class CalendarInviteInboundService {
         if (!original) {
           // A master reply answers the whole series, anchored on its next occurrence.
           if (isRecurring(series)) {
-            const now = new Date();
+            const now = clock.date();
             original = occurrencesBetween(
               series,
               now,
