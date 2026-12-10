@@ -38,8 +38,8 @@ function mergeTree(cwd, ours, theirs) {
   return { tree, files };
 }
 
-// Merging two of these has main as its base, so a branch's own conflicts with main (left as
-// markers in the tree) only conflict again where the other side changes the same lines.
+// Main plus one PR head, as staging builds it, so HEAD then merges from its real fork point. A PR's
+// own conflicts with main stay as markers, which conflict again only where HEAD changes nearby.
 function withMain(cwd, sha, mainSha) {
   const { tree, files } = mergeTree(cwd, sha, mainSha);
   const parents = ["-p", mainSha, "-p", sha];
@@ -78,8 +78,21 @@ async function check({ cwd, repo, openPrs, log, error }) {
   }
   for (const pr of others) port.fetchHead(pr);
 
-  const mine = withMain(cwd, git(cwd, "rev-parse", "HEAD"), mainSha);
-  const conflicts = mine.files.map((file) => `main: ${file}`);
+  const head = git(cwd, "rev-parse", "HEAD");
+  const regenerated = (file) =>
+    isResolvableMigrationConflict(file, (f) => port.existsAt(mainSha, f));
+  /** Labels the conflicts staging cannot resolve itself, and notes a merge that has no others. */
+  const blocking = (label, files) => {
+    const left = files.filter((f) => !regenerated(f));
+    if (files.length > 0 && left.length === 0) {
+      log(
+        `Note: ${label} conflicts only in migration files that staging regenerates: ${files.join(", ")}`,
+      );
+    }
+    return left.map((file) => `${label}: ${file}`);
+  };
+  const mainFiles = mergeTree(cwd, mainSha, head).files;
+  const conflicts = blocking("main", mainFiles);
 
   for (const pr of others) {
     const label = `#${pr.number} (${pr.headRefName})`;
@@ -89,17 +102,9 @@ async function check({ cwd, repo, openPrs, log, error }) {
         `Note: ${label} conflicts with main on its own in ${theirs.files.join(", ")}; only overlaps with HEAD's changes count.`,
       );
     }
-    const { files } = mergeTree(cwd, mine.commit, theirs.commit);
-    const blocking = files.filter(
-      (f) =>
-        !isResolvableMigrationConflict(f, (x) => port.existsAt(mainSha, x)),
-    );
-    if (files.length > 0 && blocking.length === 0) {
-      log(
-        `Note: ${label} conflicts only in migration files that staging regenerates: ${files.join(", ")}`,
-      );
-    }
-    conflicts.push(...blocking.map((file) => `${label}: ${file}`));
+    const { files } = mergeTree(cwd, theirs.commit, head);
+    const own = files.filter((f) => !mainFiles.includes(f));
+    conflicts.push(...blocking(label, own));
   }
 
   const checked = ["main", ...others.map((pr) => `#${pr.number}`)].join(", ");

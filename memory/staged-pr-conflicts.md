@@ -1,6 +1,6 @@
 ---
 name: staged-pr-conflicts
-description: staging skips a PR that conflicts with another staged PR; keep edits to shared files additive and test-merge against every open PR before pushing
+description: staging skips a PR that conflicts with another staged PR; keep edits to shared files additive and test-merge against every other staged PR before pushing
 type: feedback
 applies-to: all
 ---
@@ -9,6 +9,6 @@ The Staging workflow merges main plus every staged PR; a PR that conflicts with 
 
 **Why:** merging `origin/main` cannot fix a conflict with a sibling staged PR, and the PR stays off staging until one side changes.
 
-**How to apply:** in briefs touching files that open PRs also touch (`gh pr list` then `git diff --stat main...origin/<branch>`), tell the agent to add rather than refactor existing code there. After committing a staged unit and before pushing it, run `pnpm check:staged-conflicts` and fix every conflict it names. It refuses uncommitted tracked changes (stash local workarounds first) and needs `GH_TOKEN` (`GH_TOKEN=$(gh auth token)` where unset). Exit 1 means conflicts, 2 a GitHub or git failure, 3 a dirty tree. Related: [[migration-journal-collisions]].
+**How to apply:** in briefs touching files that open PRs also touch (`gh pr list` then `git diff --stat main...origin/<branch>`), tell the agent to add rather than refactor existing code there. After committing a staged unit and before pushing it, run `pnpm check:staged-conflicts` and fix every conflict it names. It refuses uncommitted tracked changes (stash local workarounds first) and needs `GH_TOKEN` (`GH_TOKEN=$(gh auth token)` where unset). Exit 1 means conflicts, 2 a GitHub or git failure, 3 a dirty tree. A conflict with a PR that itself conflicts with main may only clear once that PR is updated. Related: [[migration-journal-collisions]].
 
 Seen again: 2026-12-09, #221. The clock module import was added on the line right after `ChordsModule` in `apps/api/src/app.module.ts`, exactly where staged PR #157 adds `AudioMarkersModule`, so staging skipped the PR even though both edits were additive; two insertions at the same anchor conflict. The pre-push `git merge-tree` check was run on uncommitted work and passed falsely. Insert new imports and list entries away from other open PRs' anchors, and run the conflict check after committing.

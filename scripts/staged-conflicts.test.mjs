@@ -190,6 +190,41 @@ test("a conflict with the freshly fetched main is reported as main's", async (t)
   assert.doesNotMatch(out, /#7 \(/);
 });
 
+test("a PR editing lines from a squash-merged parent branch conflicts", async (t) => {
+  const x = setup(t);
+  x.mine({ "a.txt": edit("two", "draft") });
+  x.mine({ "a.txt": edit("two", "parent") });
+  x.mine({ "b.txt": edit("eight", "child") });
+  x.pushMain({ "a.txt": edit("two", "parent") });
+  x.pushPr(7, { "a.txt": edit("two", "theirs") });
+  const { code, out } = await x.check();
+  assert.equal(code, EXIT.conflicts, out);
+  assert.match(out, /#7 \(pr-7\): a\.txt/);
+  assert.doesNotMatch(out, /main: a\.txt/);
+});
+
+test("a PR editing next to a fix that HEAD and main share conflicts", async (t) => {
+  const x = setup(t);
+  x.mine({ "a.txt": edit("two", "fix"), "b.txt": edit("eight", "mine") });
+  x.pushMain({ "a.txt": edit("two", "fix") });
+  x.pushPr(7, { "a.txt": edit("two", "fix").replace("three", "theirs") });
+  const { code, out } = await x.check();
+  assert.equal(code, EXIT.conflicts, out);
+  assert.match(out, /#7 \(pr-7\): a\.txt/);
+  assert.doesNotMatch(out, /main: a\.txt/);
+});
+
+test("a file that conflicts with main is not also blamed on a PR", async (t) => {
+  const x = setup(t);
+  x.mine({ "a.txt": edit("two", "mine") });
+  x.pushPr(7, { "a.txt": edit("two", "theirs") });
+  x.pushMain({ "a.txt": edit("two", "newer main") });
+  const { code, out } = await x.check();
+  assert.equal(code, EXIT.conflicts, out);
+  assert.match(out, /main: a\.txt/);
+  assert.doesNotMatch(out, /#7 \(pr-7\): a\.txt/);
+});
+
 test("a branch stacked on a staged PR does not conflict with it", async (t) => {
   const x = setup(t);
   x.pushPr(7, { "a.txt": edit("two", "theirs") });
@@ -206,6 +241,17 @@ test("a conflict only in the migration journal is left to staging", async (t) =>
   const { code, out } = await x.check();
   assert.equal(code, EXIT.clean);
   assert.match(out, /migration files that staging regenerates/);
+});
+
+test("a migration journal conflict with main is left to staging", async (t) => {
+  const x = setup(t);
+  x.mine({ [JOURNAL]: edit("two", "mine") });
+  x.pushPr(7, { "b.txt": edit("two", "theirs") });
+  x.pushMain({ [JOURNAL]: edit("two", "newer main") });
+  const { code, out } = await x.check();
+  assert.equal(code, EXIT.clean, out);
+  assert.match(out, /main conflicts only in migration files/);
+  assert.doesNotMatch(out, /#7 \(pr-7\) conflicts only/);
 });
 
 test("a GitHub failure has its own exit code", async (t) => {
