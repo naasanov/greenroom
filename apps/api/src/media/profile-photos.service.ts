@@ -300,7 +300,12 @@ export class ProfilePhotosService {
     if (result.status !== "ok") throw new NotFoundException();
     let mimeType = mime;
     if (!mimeType) {
-      const f = await this.drive.getFile(ctx.token, fileId);
+      const f = await this.structure
+        .lookupFile(ctx.token, fileId)
+        .catch((err: unknown) => {
+          result.stream.destroy();
+          throw err;
+        });
       mimeType = f.status === "ok" ? f.file.mimeType : "image/jpeg";
     }
     if (!mimeType.startsWith("image/") || mimeType === "image/svg+xml")

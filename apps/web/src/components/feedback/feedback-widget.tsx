@@ -12,12 +12,12 @@ import {
   type FeedbackRequest,
 } from "@greenroom/shared";
 import { NAV_TABS } from "@/components/app/app-shell";
-import { RightSheet } from "@/components/app/right-sheet";
 import { NativeSelect } from "@/components/events/form-parts";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { api, isApiError } from "@/lib/api";
+import { feedbackOpenerProps } from "@/lib/feedback-window";
 import { cn } from "@/lib/utils";
 import { BUILD_SHA } from "@/components/staging/staging-flag";
 import {
@@ -28,6 +28,7 @@ import {
   ticketBuildSha,
   type TicketRequest,
 } from "./feedback-ticket";
+import { FeedbackFrame } from "./feedback-frame";
 import {
   deliverFeedback,
   isRestartFailure,
@@ -93,8 +94,9 @@ const noopSubscribe = () => () => {};
 let draft = "";
 
 /**
- * Header icon button that opens a right-hand sheet for sending feedback as a
- * GitHub issue. The sheet is non-modal and only closes via its own controls.
+ * Header icon button that opens a draggable window (a right-hand sheet on
+ * phones) for sending feedback as a GitHub issue. It is non-modal, floats above
+ * drawers and dialogs, and only closes via its own controls.
  */
 export function FeedbackWidget({ bandId }: { bandId?: string }) {
   const [open, setOpen] = useState(false);
@@ -211,6 +213,7 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
       <button
         type="button"
         aria-label="Send feedback"
+        {...feedbackOpenerProps}
         ref={openerRef}
         onClick={openSheet}
         className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -219,13 +222,7 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
       </button>
       {canPortal
         ? createPortal(
-            <RightSheet
-              open={open}
-              onOpenChange={changeOpen}
-              title="Send feedback"
-              testId="feedback-sheet"
-              className="z-[44]"
-            >
+            <FeedbackFrame open={open} onOpenChange={changeOpen}>
               <p className="mb-3 text-sm text-muted-foreground">
                 Tell us about a bug, a rough edge, or something missing.
               </p>
@@ -361,7 +358,7 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
               {keyboardGap > 0 ? (
                 <div aria-hidden style={{ height: keyboardGap }} />
               ) : null}
-            </RightSheet>,
+            </FeedbackFrame>,
             document.body,
           )
         : null}

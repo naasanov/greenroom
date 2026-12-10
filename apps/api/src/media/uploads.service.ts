@@ -40,10 +40,15 @@ import {
   type UploadSession,
 } from "@greenroom/shared";
 import { DRIZZLE } from "../db/db.constants.js";
-import { DRIVE_FOLDER_MIME, type DriveFile } from "../integrations/index.js";
+import {
+  DRIVE_FOLDER_MIME,
+  isTransientDriveError,
+  type DriveFile,
+} from "../integrations/index.js";
 import { JobsService } from "../jobs/index.js";
 import {
   DriveStructureService,
+  driveUnavailable,
   type DriveContext,
 } from "./drive-structure.service.js";
 import { HeicConversionService } from "./heic-conversion.service.js";
@@ -349,7 +354,10 @@ export class UploadsService implements OnModuleInit {
       .where(eq(uploadSessions.id, id));
   }
 
-  /** True while the completed Files upload's Drive file exists and is not trashed. */
+  /**
+   * True while the completed Files upload's Drive file exists and is not trashed.
+   * A transient Drive failure is a 503, so the session is never cancelled for it.
+   */
   private async liveDriveFile(
     row: SessionRow,
     ctx: DriveContext,
@@ -361,6 +369,7 @@ export class UploadsService implements OnModuleInit {
         this.log.warn(
           `drive file check failed session=${row.id}: ${err instanceof Error ? err.message : String(err)}`,
         );
+        if (isTransientDriveError(err)) throw driveUnavailable();
         return null;
       });
     return res?.status === "ok" && !res.file.trashed;
@@ -635,7 +644,7 @@ export class UploadsService implements OnModuleInit {
     const drive = this.structure.drive;
     let cur = file;
     if (isHeic(s.mimeType, s.fileName)) {
-      const live = await drive.getFile(ctx.token, file.id);
+      const live = await this.structure.lookupFile(ctx.token, file.id);
       if (live.status === "ok" && !live.file.trashed) cur = live.file;
     }
     const alreadyJpeg =

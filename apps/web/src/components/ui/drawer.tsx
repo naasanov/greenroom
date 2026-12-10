@@ -4,6 +4,10 @@ import * as React from "react";
 import { cn } from "cn";
 import { Drawer as DrawerPrimitive } from "vaul";
 import {
+  FEEDBACK_WINDOW_SELECTOR,
+  ignoreFeedbackWindow,
+} from "@/lib/feedback-window";
+import {
   useKeyboardViewport,
   useRevealFocusedField,
 } from "@/lib/use-visual-viewport";
@@ -70,8 +74,7 @@ function DrawerOverlay({
 }
 
 // Layers opened from inside a drawer; clicks in them are not "outside".
-const INSIDE_LAYERS =
-  '[role="menu"], [role="listbox"], [role="alertdialog"], [data-radix-popper-content-wrapper], [role="dialog"]:not([data-vaul-drawer])';
+const INSIDE_LAYERS = `[role="menu"], [role="listbox"], [role="alertdialog"], [data-radix-popper-content-wrapper], [role="dialog"]:not([data-vaul-drawer]), ${FEEDBACK_WINDOW_SELECTOR}`;
 
 /**
  * Swallows clicks outside `el` and reports them instead, so a guarded drawer
@@ -112,6 +115,7 @@ function DrawerContent({
   children,
   style,
   onOutsideClickGuard,
+  onPointerDownOutside,
   ...props
 }: React.ComponentProps<typeof DrawerPrimitive.Content> & {
   /** Set to swallow outside clicks and call this instead of letting them through. */
@@ -165,6 +169,7 @@ function DrawerContent({
       <DrawerPrimitive.Content
         ref={setEl}
         data-slot="drawer-content"
+        onPointerDownOutside={ignoreFeedbackWindow(onPointerDownOutside)}
         data-keyboard={keyboard.open ? "open" : undefined}
         // With the keyboard up, sit on its top edge and cap to the space above.
         style={
