@@ -1,4 +1,4 @@
-import { gigs, memberships, setlists } from "@greenroom/db";
+import { gigs, memberships, practiceRsvps, setlists } from "@greenroom/db";
 import { eq } from "drizzle-orm";
 import { request as pwRequest, type APIRequestContext } from "@playwright/test";
 import { API_URL } from "../src/env.js";
@@ -1024,6 +1024,39 @@ test("rsvp scope: this, this_and_following and all touch only the caller's rows"
     400,
   );
   expect((await put(0, { scope: "all" })).status()).toBe(400);
+});
+
+test("rsvp scope all reaches 365 days past the API clock", async ({
+  testApi,
+  db,
+}) => {
+  const a = await newBand(testApi);
+  const s = await createPractice(a.api, a.bandId, weekly());
+  const [first] = await listEvents(a.api, a.bandId);
+  const rows = async () =>
+    (
+      await db
+        .select()
+        .from(practiceRsvps)
+        .where(eq(practiceRsvps.seriesId, s.id))
+    ).length;
+  const rsvpAll = async () => {
+    const res = await a.api.put(
+      `${occPath(a.bandId, s.id, first!.occurrenceKey)}/rsvp`,
+      { data: { status: "going", scope: "all" } },
+    );
+    expect(res.status(), await res.text()).toBe(200);
+  };
+
+  // Tuesdays from 2026-10-27 through 2027-11-02 fit within a year of this instant.
+  await testApi.setClock(new Date("2026-11-03T12:00:00Z"));
+  await rsvpAll();
+  expect(await rows()).toBe(54);
+
+  // Four weeks later the window reaches four more Tuesdays.
+  await testApi.setClock(new Date("2026-12-01T12:00:00Z"));
+  await rsvpAll();
+  expect(await rows()).toBe(58);
 });
 
 test("rsvp scope is ignored on a non-recurring practice", async ({

@@ -95,6 +95,19 @@ export class FakeDrive {
     return res.json();
   }
 
+  /** Makes fake Drive `getFile` fail with a 503 for `fileId` (any file when omitted) until `clearFailures`. */
+  async failGetFile(fileId?: string, times?: number) {
+    const res = await this.api.post("/__test__/media/fail-get-file", {
+      data: { fileId, times },
+    });
+    expect(res.status()).toBe(200);
+  }
+
+  async clearFailures() {
+    const res = await this.api.post("/__test__/media/clear-failures");
+    expect(res.status()).toBe(200);
+  }
+
   async poll() {
     const res = await this.api.post("/__test__/media/poll");
     expect(res.status()).toBe(200);

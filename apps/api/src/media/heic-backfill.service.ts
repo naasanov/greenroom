@@ -83,6 +83,7 @@ export class HeicBackfillService {
     row: typeof mediaItems.$inferSelect,
   ): Promise<boolean> {
     try {
+      // Any Drive failure, transient included, keeps the row unchanged; a later run retries it.
       const live = await this.drive.getFile(token, row.driveFileId);
       if (live.status !== "ok" || live.file.trashed) return false;
       const res = await this.heic.convert(token, live.file);

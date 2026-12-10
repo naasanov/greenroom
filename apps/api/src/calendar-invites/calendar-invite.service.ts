@@ -41,6 +41,7 @@ import {
   type InviteKind,
 } from "./reply-token.js";
 import { rsvpLinkUrls, type RsvpLinks } from "./rsvp-link.js";
+import { clock } from "../clock/clock.js";
 
 type GigRow = typeof gigs.$inferSelect;
 type InviteRow = typeof calendarInvites.$inferSelect;
@@ -242,7 +243,7 @@ export class CalendarInviteService {
     const ctx = await this.bandContext(bandId);
     const r = ctx?.members.find((m) => m.userId === userId);
     if (!ctx || !r) return null;
-    const today = addDays(new Date().toISOString().slice(0, 10), -1);
+    const today = addDays(clock.date().toISOString().slice(0, 10), -1);
     const gigRows = await this.db
       .select()
       .from(gigs)
@@ -280,7 +281,7 @@ export class CalendarInviteService {
     return buildCalendar({
       method: "PUBLISH",
       // Hour-stable so unchanged feeds keep one ETag.
-      dtstamp: new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000),
+      dtstamp: new Date(Math.floor(clock.now() / 3_600_000) * 3_600_000),
       events,
       name: `${ctx.bandName} (Greenroom)`,
     });
@@ -312,7 +313,7 @@ export class CalendarInviteService {
   private async reconcileBand(bandId: string): Promise<void> {
     const ctx = await this.bandContext(bandId);
     if (!ctx) return;
-    const today = addDays(new Date().toISOString().slice(0, 10), -1);
+    const today = addDays(clock.date().toISOString().slice(0, 10), -1);
     const gigRows = await this.db
       .select()
       .from(gigs)
@@ -423,7 +424,7 @@ export class CalendarInviteService {
   }
 
   private gigPlan(g: GigRow, ctx: BandCtx): EventPlan | null {
-    const today = localDate(new Date(), g.timeZone);
+    const today = localDate(clock.date(), g.timeZone);
     if (g.date < today) return null;
     const base = gigInput(g, webUrl());
     const allDay = base.allDay ?? false;
@@ -475,7 +476,7 @@ export class CalendarInviteService {
     s: SeriesRow,
     ctx: BandCtx,
   ): Promise<EventPlan | null> {
-    const now = new Date();
+    const now = clock.date();
     const upcoming =
       occurrencesBetween(
         s,
@@ -721,7 +722,7 @@ export class CalendarInviteService {
     // Second line of defense: nothing is emailed or recorded for the agent band.
     if (isAgentTestBand(plan.bandId)) return;
     const sequence = row ? row.sequence + 1 : 0;
-    const now = new Date();
+    const now = clock.date();
     const ics = buildCalendar({
       method,
       dtstamp: now,

@@ -21,6 +21,7 @@ import {
   GOOGLE_OAUTH,
   type GoogleOAuthAdapter,
 } from "../integrations/index.js";
+import { clock } from "../clock/clock.js";
 
 const STATE_TTL_MS = 10 * 60 * 1000;
 const EXPIRY_SKEW_MS = 60 * 1000;
@@ -99,7 +100,7 @@ export class GoogleLinksService {
       bandId,
       purpose: service,
       redirectTo,
-      expiresAt: new Date(Date.now() + STATE_TTL_MS),
+      expiresAt: new Date(clock.now() + STATE_TTL_MS),
     });
     return this.google.buildAuthUrl({
       redirectUri: googleLinkRedirectUri(),
@@ -138,7 +139,7 @@ export class GoogleLinksService {
       !row ||
       !row.bandId ||
       service !== "drive" ||
-      row.expiresAt.getTime() < Date.now()
+      row.expiresAt.getTime() < clock.now()
     ) {
       return invalid;
     }
@@ -188,7 +189,7 @@ export class GoogleLinksService {
       .values({ bandId: row.bandId, service, ...values })
       .onConflictDoUpdate({
         target: [bandGoogleLinks.bandId, bandGoogleLinks.service],
-        set: { ...values, updatedAt: new Date() },
+        set: { ...values, updatedAt: clock.date() },
       });
     await this.db
       .update(bands)
@@ -262,7 +263,7 @@ export class GoogleLinksService {
     const row = await this.getLink(bandId, service);
     if (!row) return null;
     const exp = row.accessTokenExpiresAt?.getTime() ?? 0;
-    if (row.accessTokenEncrypted && exp - EXPIRY_SKEW_MS > Date.now()) {
+    if (row.accessTokenEncrypted && exp - EXPIRY_SKEW_MS > clock.now()) {
       return decryptToken(row.accessTokenEncrypted);
     }
     const res = await this.google.refreshAccessToken(

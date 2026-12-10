@@ -29,9 +29,11 @@ import { StagingLoginModule } from "./staging-login/staging-login.module.js";
 import { testingEnabled } from "./testing/testing.enabled.js";
 import { TestingModule } from "./testing/testing.module.js";
 import { YoutubeConnectModule } from "./youtube-connect/youtube-connect.module.js";
+import { ClockModule } from "./clock/clock.module.js";
 
 @Module({
   imports: [
+    ClockModule,
     DatabaseModule,
     IntegrationsModule,
     AuthModule,

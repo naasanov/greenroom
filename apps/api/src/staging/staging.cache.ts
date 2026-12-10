@@ -1,3 +1,5 @@
+import { clock } from "../clock/clock.js";
+
 export const FRESH_MS = 30_000;
 export const STALE_MAX_MS = 10 * 60_000;
 
@@ -8,7 +10,7 @@ export class TtlCache<T> {
 
   constructor(
     private readonly load: () => Promise<T>,
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = () => clock.now(),
   ) {}
 
   get(): Promise<T> {

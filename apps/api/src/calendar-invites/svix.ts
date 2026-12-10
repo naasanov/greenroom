@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { clock } from "../clock/clock.js";
 
 const TOLERANCE_SECONDS = 300;
 
@@ -17,7 +18,7 @@ export function verifySvix(
   secret: string | undefined,
   rawBody: Buffer | string | undefined,
   h: SvixHeaders,
-  nowSeconds = Math.floor(Date.now() / 1000),
+  nowSeconds = Math.floor(clock.now() / 1000),
 ): boolean {
   if (
     !secret ||

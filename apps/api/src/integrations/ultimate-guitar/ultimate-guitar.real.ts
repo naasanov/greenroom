@@ -12,6 +12,7 @@ import {
   parseUgTabPage,
 } from "./ultimate-guitar.parse.js";
 import { httpRequest } from "../http.js";
+import { clock } from "../../clock/clock.js";
 
 const log = new Logger("UltimateGuitarAdapter");
 const SEARCH_URL = "https://www.ultimate-guitar.com/search.php";
@@ -26,9 +27,9 @@ let lastStart = 0;
 
 function throttled<T>(task: () => Promise<T>): Promise<T> {
   const run = queue.then(async () => {
-    const wait = lastStart + MIN_GAP_MS - Date.now();
+    const wait = lastStart + MIN_GAP_MS - clock.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    lastStart = Date.now();
+    lastStart = clock.now();
     return task();
   });
   queue = run.catch(() => undefined);

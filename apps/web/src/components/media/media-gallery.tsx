@@ -97,6 +97,13 @@ import { groupMedia, type GroupedBy } from "./media-groups";
 import { MediaTile, type Density } from "./media-tile";
 import { MediaViewer } from "./media-viewer";
 import { PICKER_HINT, PickerNotice, usePickerWait } from "./picker-wait";
+import {
+  isTrayKey,
+  selectionScope,
+  selectOnly,
+  toggleAll,
+} from "./media-selection";
+import { useMediaSelection } from "./use-media-selection";
 import { UploadLinkButton } from "./upload-link-dialog";
 import { useGigUploads } from "./upload/upload-provider";
 import type { UploadEntry } from "./upload/upload-store";
@@ -104,7 +111,6 @@ import { UploadTile } from "./upload/upload-tile";
 import { BatchBar, isActive } from "./upload/upload-progress";
 import { UploadTray } from "./upload/upload-tray";
 
-const isTrayKey = (id: string) => id.startsWith("up-");
 /** Matches the `scroll-mt-28` on sections (7rem at the default font size). */
 const SECTION_OFFSET = 112;
 const ACCEPT = "image/*,.heic,.heif,video/*,audio/*,application/pdf";
@@ -384,8 +390,13 @@ export function MediaGallery({
   const deleteFolder = useDeleteMediaFolder(bandId, gigId);
   const reorder = useReorderMediaFolders(bandId, gigId);
 
-  const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const { store, entries } = useGigUploads(gigId);
+  const entryKeys = useMemo(
+    () => new Set(entries.map((e) => e.key)),
+    [entries],
+  );
+  const { selecting, setSelecting, selected, setSelected } =
+    useMediaSelection(entryKeys);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewerId, setViewerId] = useState<string | null>(null);
@@ -402,7 +413,6 @@ export function MediaGallery({
     waiting: pickerWaiting,
     dismiss: dismissPicker,
   } = usePickerWait();
-  const { store, entries } = useGigUploads(gigId);
   const mine = useMyUploads(bandId, gigId);
   const [trayHeight, setTrayHeight] = useState(0);
   const [editingKey, setEditingKey] = useState<string | null>(null);
@@ -524,22 +534,15 @@ export function MediaGallery({
     return data ? orderedItems(data) : [];
   }, [data, view, sections]);
   const byId = useMemo(() => new Map(all.map((i) => [i.id, i])), [all]);
-  const selectedIds = all.filter((i) => selected.has(i.id)).map((i) => i.id);
+  // Entries listed in the tray itself; placed uploads render in gallery sections.
+  const trayEntries = entries.filter((e) => !galleryKeys.has(e.key));
+  const trayEntryKeys = trayEntries.map((e) => e.key);
+  const galleryIds = all.map((i) => i.id);
+  const { selectedIds, scopeIds, allSelected, trayAllSelected } =
+    selectionScope(selected, trayEntryKeys, galleryIds);
   const selectedItems = selectedIds.flatMap((id) => byId.get(id) ?? []);
   const trayKeys = entries.filter((e) => selected.has(e.key)).map((e) => e.key);
   const selectedCount = selectedIds.length + trayKeys.length;
-  // Entries listed in the tray itself; placed uploads render in gallery sections.
-  const trayEntries = entries.filter((e) => !galleryKeys.has(e.key));
-  const traySelected = trayEntries.filter((e) => selected.has(e.key)).length;
-  const trayAllSelected =
-    trayEntries.length > 0 && traySelected === trayEntries.length;
-  const trayScope =
-    traySelected > 0 || (selectedIds.length === 0 && trayEntries.length > 0);
-  const scopeIds = trayScope
-    ? trayEntries.map((e) => e.key)
-    : all.map((i) => i.id);
-  const scopeSelected = trayScope ? traySelected : selectedIds.length;
-  const allSelected = scopeIds.length > 0 && scopeSelected === scopeIds.length;
   const placing = byFolder && selecting && selectedCount > 0;
   const trayOnly = trayKeys.length > 0 && selectedIds.length === 0;
   const galleryOnly = selectedIds.length > 0 && trayKeys.length === 0;
@@ -724,7 +727,7 @@ export function MediaGallery({
       key: "select-all",
       label: allSelected ? "Deselect all" : "Select all",
       icon: <CheckCheck />,
-      onSelect: () => setSelected(allSelected ? new Set() : new Set(scopeIds)),
+      onSelect: () => setSelected((prev) => toggleAll(prev, scopeIds)),
     },
     ...(trayKeys.some((k) => trayEntry(k)?.status !== "done")
       ? [
@@ -1049,12 +1052,14 @@ export function MediaGallery({
               onValueChange={setDensity}
               options={DENSITY_OPTIONS}
             />
-            {selecting && selectedIds.length === 0 ? (
+            {selecting && selectedIds.length === 0 && galleryIds.length > 0 ? (
               <Button
                 variant="outline"
                 size="sm"
                 data-testid="header-select-all"
-                onClick={() => setSelected(new Set(all.map((i) => i.id)))}
+                onClick={() =>
+                  setSelected((prev) => selectOnly(prev, galleryIds))
+                }
               >
                 <CheckCheck /> Select all
               </Button>
@@ -1243,11 +1248,7 @@ export function MediaGallery({
           allSelected={trayAllSelected}
           onSelectAll={() => {
             setSelecting(true);
-            setSelected(
-              trayAllSelected
-                ? new Set()
-                : new Set(trayEntries.map((e) => e.key)),
-            );
+            setSelected((prev) => toggleAll(prev, trayEntryKeys));
           }}
           onToggle={toggleTray}
           onStartRename={setEditingKey}
@@ -1257,10 +1258,10 @@ export function MediaGallery({
           noFolder={!byFolder}
           onPickFolder={() => {
             setSelecting(true);
-            setSelected(new Set(trayEntries.map((e) => e.key)));
+            setSelected((prev) => selectOnly(prev, trayEntryKeys));
             setMoveMenu(true);
           }}
-          onPickSong={() => setPicker(trayEntries.map((e) => e.key))}
+          onPickSong={() => setPicker(trayEntryKeys)}
           onCancelAll={() =>
             store.cancel(
               entries.filter((e) => e.status !== "done").map((e) => e.key),

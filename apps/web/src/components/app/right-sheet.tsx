@@ -1,7 +1,12 @@
 "use client";
 
 import { ChevronDown, ChevronUp, Pencil, X } from "lucide-react";
-import { useEffect, type ReactNode, type Ref } from "react";
+import {
+  useEffect,
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -25,6 +30,8 @@ export function RightSheet({
   headerActions,
   placement = "fixed",
   testId = "right-sheet",
+  closeOnEscape = true,
+  asideProps,
   bodyRef,
   bodyClassName,
   children,
@@ -51,6 +58,10 @@ export function RightSheet({
   placement?: "fixed" | "contained";
   /** Test id of the panel, for pages that can show two sheets at once. */
   testId?: string;
+  /** Closes on any Escape press; callers that scope Escape themselves turn this off. */
+  closeOnEscape?: boolean;
+  /** Extra attributes and handlers for the aside element. */
+  asideProps?: ComponentProps<"aside">;
   /** The scrolling body element, for callers that control scroll position. */
   bodyRef?: Ref<HTMLDivElement>;
   bodyClassName?: string;
@@ -59,18 +70,19 @@ export function RightSheet({
   className?: string;
 }) {
   useEffect(() => {
-    if (!open) return;
+    if (!open || !closeOnEscape) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onOpenChange(false);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, onOpenChange]);
+  }, [open, closeOnEscape, onOpenChange]);
 
   const hasNav = onPrevious || onNext;
 
   return (
     <aside
+      {...asideProps}
       role="dialog"
       aria-label={title}
       aria-hidden={!open}

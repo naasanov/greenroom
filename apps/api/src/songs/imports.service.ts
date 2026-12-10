@@ -28,6 +28,7 @@ import { JobsService } from "../jobs/index.js";
 import { SpotifyConnectionsService } from "../spotify-connect/index.js";
 import { SongIndex } from "./song-match.js";
 import { SongsService } from "./songs.service.js";
+import { clock } from "../clock/clock.js";
 
 export const PLAYLIST_IMPORT_QUEUE = "songs-playlist-import";
 
@@ -216,7 +217,7 @@ export class ImportsService implements OnModuleInit {
       progress.error = err instanceof Error ? err.message : "Import failed";
       throw err;
     } finally {
-      this.live.get(importId)!.expires = Date.now() + MEMORY_TTL_MS;
+      this.live.get(importId)!.expires = clock.now() + MEMORY_TTL_MS;
     }
   }
 
@@ -309,7 +310,7 @@ export class ImportsService implements OnModuleInit {
     bandId: string,
     progress: ImportProgress,
   ): void {
-    const now = Date.now();
+    const now = clock.now();
     for (const [id, v] of this.live) if (v.expires < now) this.live.delete(id);
     this.live.set(importId, {
       bandId,

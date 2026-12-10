@@ -8,6 +8,7 @@ import {
   AGENT_SESSION_PREFIX,
   AGENT_SESSION_TTL_MS,
 } from "./agent.constants.js";
+import { clock } from "../clock/clock.js";
 
 const sha256 = (v: string): Buffer => createHash("sha256").update(v).digest();
 
@@ -36,7 +37,7 @@ export const isAgentSessionValue = (value: string): boolean =>
 /** Mints a session value that expires exactly one hour after `now`. */
 export function signAgentSession(
   token: string,
-  now = Date.now(),
+  now = clock.now(),
 ): { value: string; expiresAt: number } {
   const expiresAt = now + AGENT_SESSION_TTL_MS;
   const nonce = randomBytes(16).toString("base64url");
@@ -50,7 +51,7 @@ export function signAgentSession(
 export function verifyAgentSession(
   value: string,
   token: string,
-  now = Date.now(),
+  now = clock.now(),
 ): boolean {
   const parts = value.split(".");
   if (parts.length !== 4 || parts[0] !== AGENT_SESSION_PREFIX) return false;

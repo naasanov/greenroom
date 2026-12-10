@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { DriveFile } from "./google-drive.adapter.js";
+import { clock } from "../../clock/clock.js";
 
 const ttlMs = (): number =>
   Number(process.env.DRIVE_ANCESTRY_CACHE_TTL_MS ?? 60_000);
@@ -28,7 +29,7 @@ export class DriveAncestryCache {
     const k = this.key(token, rootId, id);
     const hit = this.entries.get(k);
     if (!hit) return null;
-    if (hit.expires <= Date.now()) {
+    if (hit.expires <= clock.now()) {
       this.entries.delete(k);
       return null;
     }
@@ -45,7 +46,7 @@ export class DriveAncestryCache {
     if (this.entries.size >= MAX_ENTRIES) this.entries.clear();
     this.entries.set(this.key(token, rootId, chain[0]!.id), {
       chain,
-      expires: Date.now() + ttlMs(),
+      expires: clock.now() + ttlMs(),
     });
   }
 

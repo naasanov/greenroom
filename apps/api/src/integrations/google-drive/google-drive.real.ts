@@ -277,6 +277,7 @@ export class RealGoogleDriveAdapter implements GoogleDriveAdapter {
     fileId: string,
     range?: DriveByteRange,
   ): Promise<DriveDownloadResult> {
+    // A failed lookup throws the raw error: adapters do not raise HTTP errors.
     const meta = await this.getFile(accessToken, fileId);
     if (meta.status === "not-found" || meta.file.mimeType === DRIVE_FOLDER_MIME)
       return { status: "not-found" };
@@ -336,6 +337,7 @@ export class RealGoogleDriveAdapter implements GoogleDriveAdapter {
     accessToken: string,
     fileId: string,
   ): Promise<DriveDownloadResult> {
+    // A failed lookup throws the raw error: adapters do not raise HTTP errors.
     const meta = await this.getFile(accessToken, fileId);
     if (meta.status === "not-found" || !meta.file.thumbnailLink)
       return { status: "not-found" };

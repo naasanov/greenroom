@@ -64,6 +64,7 @@ import {
   type ReferenceLinks,
 } from "./reference-links.js";
 import { SongIndex } from "./song-match.js";
+import { clock } from "../clock/clock.js";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type SongRow = typeof songs.$inferSelect;
@@ -295,7 +296,7 @@ export class SongsService {
     await this.db.transaction(async (tx) => {
       await tx
         .update(songs)
-        .set({ ...patch, updatedAt: new Date() })
+        .set({ ...patch, updatedAt: clock.date() })
         .where(eq(songs.id, songId));
       if (references) {
         await tx.delete(songLinks).where(eq(songLinks.songId, songId));
@@ -352,7 +353,7 @@ export class SongsService {
       await detachBeforeSongDelete(tx, songId);
       await tx
         .update(songs)
-        .set({ deletedAt: new Date() })
+        .set({ deletedAt: clock.date() })
         .where(eq(songs.id, songId));
     });
     return { id: songId, setlistCount };
@@ -594,7 +595,7 @@ export class SongsService {
         .from(practiceOccurrenceOverrides)
         .where(inArray(practiceOccurrenceOverrides.seriesId, hit)),
     ]);
-    const now = new Date();
+    const now = clock.date();
     const from = new Date(now);
     from.setUTCHours(0, 0, 0, 0);
     const to = new Date(from.getTime() + 400 * 86_400_000);

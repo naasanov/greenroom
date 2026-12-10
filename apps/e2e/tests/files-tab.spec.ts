@@ -708,6 +708,35 @@ test("a 409 that persists beside a ready status offers Retry, not the Drive prom
   await expect(row(page, "chart.txt")).toBeVisible();
 });
 
+test("a Drive outage shows a retryable error, not Folder not found", async ({
+  page,
+}) => {
+  await m.fake.failGetFile();
+  try {
+    await page.goto(`/files/${notesId}`);
+    // The listing query retries twice before it settles on the error.
+    const error = page.getByText("Could not load files").filter({
+      visible: true,
+    });
+    await expect(error).toBeVisible({ timeout: 20_000 });
+    await expect(
+      page
+        .getByText("Google Drive is not responding right now")
+        .filter({ visible: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Folder not found").filter({ visible: true }),
+    ).toHaveCount(0);
+  } finally {
+    await m.fake.clearFailures();
+  }
+  await page
+    .getByRole("button", { name: "Retry" })
+    .filter({ visible: true })
+    .click();
+  await expect(row(page, "Old Takes")).toBeVisible();
+});
+
 test("without a Drive status the 409 prompt holds, then clears once Drive is linked", async ({
   page,
   isMobile,

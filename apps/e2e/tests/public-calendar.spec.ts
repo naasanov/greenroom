@@ -79,8 +79,9 @@ test("gig form toggle is on by default and hides the gig from the public page", 
   browser,
   loginAs,
   db,
+  testApi,
 }) => {
-  await seedBandFrozen(page, db);
+  await seedBandFrozen(page, db, testApi);
   await loginAs(AVA);
   await page.goto("/events");
   await page.getByRole("button", { name: "Add event" }).click();

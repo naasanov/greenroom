@@ -14,6 +14,7 @@ import {
   type SetlistItem,
 } from "@greenroom/shared";
 import { referenceLinks } from "../songs/reference-links.js";
+import { clock } from "../clock/clock.js";
 
 export type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Db = Database | Tx;
@@ -156,7 +157,7 @@ export function setlistLinkedError(): ConflictException {
 async function touch(tx: Tx, setlistId: string): Promise<void> {
   await tx
     .update(setlists)
-    .set({ updatedAt: new Date() })
+    .set({ updatedAt: clock.date() })
     .where(eq(setlists.id, setlistId));
 }
 
@@ -214,7 +215,7 @@ async function setLink(
 ): Promise<void> {
   await tx
     .update(setlists)
-    .set({ linkedToSetlistId: sourceId, updatedAt: new Date() })
+    .set({ linkedToSetlistId: sourceId, updatedAt: clock.date() })
     .where(eq(setlists.id, setlistId));
 }
 

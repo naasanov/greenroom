@@ -14,6 +14,7 @@ import {
   GOOGLE_OAUTH,
   type GoogleOAuthAdapter,
 } from "../integrations/index.js";
+import { clock } from "../clock/clock.js";
 
 const STATE_TTL_MS = 10 * 60 * 1000;
 const EXPIRY_SKEW_MS = 60 * 1000;
@@ -56,7 +57,7 @@ export class YoutubeConnectionsService {
       userId,
       provider: PROVIDER,
       redirectTo,
-      expiresAt: new Date(Date.now() + STATE_TTL_MS),
+      expiresAt: new Date(clock.now() + STATE_TTL_MS),
     });
     return this.google.buildAuthUrl({
       redirectUri: youtubeRedirectUri(),
@@ -126,7 +127,7 @@ export class YoutubeConnectionsService {
         ),
       )
       .returning();
-    if (!row || row.expiresAt.getTime() < Date.now()) {
+    if (!row || row.expiresAt.getTime() < clock.now()) {
       return { ok: false, redirectTo: null };
     }
     const fail = { ok: false, redirectTo: row.redirectTo } as const;
@@ -172,7 +173,7 @@ export class YoutubeConnectionsService {
       .values({ userId: row.userId, provider: PROVIDER, ...values })
       .onConflictDoUpdate({
         target: [oauthConnections.userId, oauthConnections.provider],
-        set: { ...values, updatedAt: new Date() },
+        set: { ...values, updatedAt: clock.date() },
       });
     return { ok: true, redirectTo: row.redirectTo };
   }
@@ -216,7 +217,7 @@ export class YoutubeConnectionsService {
     if (
       !force &&
       row.accessTokenEncrypted &&
-      exp - EXPIRY_SKEW_MS > Date.now()
+      exp - EXPIRY_SKEW_MS > clock.now()
     ) {
       return decryptToken(row.accessTokenEncrypted);
     }

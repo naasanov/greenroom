@@ -6,6 +6,7 @@ import type {
   MusicLinkLookup,
 } from "./musiclink.adapter.js";
 import { httpRequest, parseRetryAfterSeconds } from "../http.js";
+import { clock } from "../../clock/clock.js";
 
 const log = new Logger("MusicLinkAdapter");
 const RESOLVE_URL = "https://api.musiclink.one/v2/resolve";
@@ -25,7 +26,7 @@ const MAX_RETRY_AFTER_SECONDS = 24 * 60 * 60;
 /** Seconds from a Retry-After header, in delta-seconds or HTTP-date form, capped at 24h. */
 export const retryAfterOf = (
   res: Pick<Response, "headers">,
-  now = Date.now(),
+  now = clock.now(),
 ): number | undefined => {
   const seconds = parseRetryAfterSeconds(res.headers.get("retry-after"), now);
   if (!seconds) return undefined;

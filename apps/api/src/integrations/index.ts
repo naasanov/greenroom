@@ -6,6 +6,7 @@ export * from "./google-oauth/google-oauth.fake.js";
 export * from "./google-oauth/google-oauth.real.js";
 export * from "./google-drive/drive-ancestry-cache.js";
 export * from "./google-drive/google-drive.adapter.js";
+export * from "./google-drive/google-drive.errors.js";
 export * from "./google-drive/google-drive.fake.js";
 export * from "./google-drive/google-drive.real.js";
 export * from "./google-places/google-places.adapter.js";
