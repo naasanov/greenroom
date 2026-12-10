@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { mediaFolders, mediaItems, type Database } from "@greenroom/db";
 import type { DriveFile } from "../integrations/index.js";
 import { heicMime, isHeic, jpegName } from "./heic-util.js";
+import { clock } from "../clock/clock.js";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 export type MediaItemRow = typeof mediaItems.$inferSelect;
@@ -26,7 +27,7 @@ export async function upsertDriveItem(
   f: DriveFile,
   existing: MediaItemRow | undefined,
 ): Promise<void> {
-  const now = new Date();
+  const now = clock.date();
   await tx
     .insert(mediaItems)
     .values({
@@ -75,7 +76,7 @@ export async function applyConvertedFile(
       mimeType: f.mimeType,
       sizeBytes: f.size,
       thumbnailUrl: f.thumbnailLink,
-      updatedAt: new Date(),
+      updatedAt: clock.date(),
     })
     .where(
       and(eq(mediaItems.bandId, bandId), eq(mediaItems.driveFileId, f.id)),

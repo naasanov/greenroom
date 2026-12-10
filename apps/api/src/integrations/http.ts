@@ -1,3 +1,5 @@
+import { clock } from "../clock/clock.js";
+
 /** Statuses worth another attempt: rate limiting and transient upstream errors. */
 export const DEFAULT_RETRY_STATUSES: readonly number[] = [
   429, 500, 502, 503, 504,
@@ -30,7 +32,7 @@ const sleepFor = (ms: number): Promise<void> =>
 /** Seconds from a Retry-After value in delta-seconds or HTTP-date form; undefined when unusable. */
 export function parseRetryAfterSeconds(
   raw: string | null | undefined,
-  now: number = Date.now(),
+  now: number = clock.now(),
 ): number | undefined {
   const value = raw?.trim();
   if (!value) return undefined;
@@ -57,7 +59,7 @@ export async function httpRequest(
   const maxDelayMs = opts.maxDelayMs ?? 5000;
   const doFetch = opts.fetchImpl ?? fetch;
   const sleep = opts.sleep ?? sleepFor;
-  const now = opts.now ?? Date.now;
+  const now = opts.now ?? (() => clock.now());
   let retries = 0;
   let reauthed = false;
   for (;;) {

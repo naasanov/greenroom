@@ -105,3 +105,18 @@ test("a failing listing does not break the read", async () => {
   assert.equal(live.get("y"), null);
   assert.deepEqual(failed, ["F"]);
 });
+
+test("a transient ancestry failure rejects instead of reading as unavailable", async () => {
+  const lookup: LiveLookup = {
+    async ancestry() {
+      throw new Error("drive unavailable");
+    },
+    async listChildren() {
+      return [];
+    },
+  };
+  await assert.rejects(
+    resolveLiveFiles([{ driveFileId: "h", sourceFolderId: null }], lookup),
+    /drive unavailable/,
+  );
+});

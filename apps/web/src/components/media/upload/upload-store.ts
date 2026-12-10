@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import {
   FILES_ERROR_CODES,
+  MEDIA_ERROR_CODES,
   UPLOAD_ERROR_CODES,
   type MediaItem,
   type UploadSession,
@@ -72,6 +73,12 @@ function describeError(e: unknown): { message: string; retryable: boolean } {
       return {
         message: "Upload gig files from the gig's media page",
         retryable: false,
+      };
+    }
+    if (e.code === MEDIA_ERROR_CODES.driveUnavailable) {
+      return {
+        message: "Google Drive is not responding. Try again shortly.",
+        retryable: true,
       };
     }
     if (e.code === "GOOGLE_NOT_LINKED") {

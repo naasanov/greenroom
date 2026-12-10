@@ -3,6 +3,7 @@ import type {
   EmailAdapter,
   ReceivedEmail,
 } from "./email.adapter.js";
+import { clock } from "../../clock/clock.js";
 
 export interface SentMagicLink {
   to: string;
@@ -17,7 +18,7 @@ export class FakeEmailAdapter implements EmailAdapter {
   private received = new Map<string, ReceivedEmail>();
 
   async sendCalendarInvite(input: CalendarInviteInput): Promise<void> {
-    this.invites.push({ ...input, sentAt: new Date().toISOString() });
+    this.invites.push({ ...input, sentAt: clock.date().toISOString() });
   }
 
   async fetchReceivedEmail(emailId: string): Promise<ReceivedEmail | null> {

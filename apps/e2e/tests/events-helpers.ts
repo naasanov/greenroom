@@ -6,23 +6,22 @@ import {
 } from "@greenroom/db";
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "../src/fixtures.js";
-import { anchorFrom } from "../src/fixed-now.js";
+import { FIXED_NOW } from "../src/fixed-now.js";
+import type { TestApi } from "../src/test-api.js";
 
-/**
- * The instant calendar specs treat as "now". Computed from the real date only to stay within
- * the API's real-clock windows (lineup locks, RSVP horizon); see `anchorFrom` for the layout.
- */
-export const FIXED_NOW = anchorFrom(new Date());
+export { FIXED_NOW };
 
 /** Pins the browser's `Date` to FIXED_NOW; call before navigating. */
 export const freezeClock = (page: Page) => page.clock.setFixedTime(FIXED_NOW);
 
-/** Seeds the "band" scenario with dates relative to FIXED_NOW and pins the browser clock to it. */
+/** Seeds the "band" scenario relative to FIXED_NOW and pins the browser and API clocks to it. */
 export async function seedBandFrozen(
   page: Page,
   db: Database,
+  testApi: TestApi,
 ): Promise<BandSeedResult> {
   await freezeClock(page);
+  await testApi.setClock(FIXED_NOW);
   return (await seedScenario(db, "band", FIXED_NOW)) as BandSeedResult;
 }
 

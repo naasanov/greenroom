@@ -12,8 +12,8 @@ import {
 
 let seed: BandSeedResult;
 
-test.beforeEach(async ({ page, db, loginAs }) => {
-  seed = await seedBandFrozen(page, db);
+test.beforeEach(async ({ page, db, loginAs, testApi }) => {
+  seed = await seedBandFrozen(page, db, testApi);
   await loginAs(AVA);
 });
 
@@ -135,10 +135,13 @@ test("email invites turn on with an optional address and can be turned off", asy
     .getByLabel("Use a different email (optional)")
     .fill("ava@outlook.test");
   await dialog.getByTestId("calendar-invites-save").click();
+  // The API writes the enabled flag and the address in two statements, so wait on both.
   await expect
-    .poll(async () => (await stored(db)())?.calendarInvitesEnabled)
-    .toBe(true);
-  expect((await stored(db)())?.calendarEmail).toBe("ava@outlook.test");
+    .poll(async () => {
+      const u = await stored(db)();
+      return [u?.calendarInvitesEnabled, u?.calendarEmail];
+    })
+    .toEqual([true, "ava@outlook.test"]);
   await expect(dialog.getByTestId("calendar-invites-on")).toBeVisible({ timeout: 40_000 });
 
   // With invites on, reopening lands on the email step; Back switches methods.

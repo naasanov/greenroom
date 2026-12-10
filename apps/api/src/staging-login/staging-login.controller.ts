@@ -21,6 +21,7 @@ import { googleLinkRedirectUri } from "../google-connect/google-links.service.js
 import { renderFakeGoogleLinkPage } from "./fake-google-link.page.js";
 import { renderFakeSpotifyPage } from "./fake-spotify.page.js";
 import { renderLoginPage } from "./staging-login.page.js";
+import { clock } from "../clock/clock.js";
 
 const MAX_FAILURES = 10;
 const WINDOW_MS = 15 * 60 * 1000;
@@ -107,7 +108,7 @@ export class StagingLoginController {
       expected !== "" &&
       timingSafeEqual(digest(passcode), digest(expected));
     if (!ok) {
-      this.failures.set(ip, [...this.recentFailures(ip), Date.now()]);
+      this.failures.set(ip, [...this.recentFailures(ip), clock.now()]);
       return page("Wrong passcode.");
     }
     if (!EMAIL_PATTERN.test(normalized)) return page("Enter a valid email.");
@@ -145,7 +146,7 @@ export class StagingLoginController {
 
   private recentFailures(ip: string): number[] {
     const recent = (this.failures.get(ip) ?? []).filter(
-      (t) => Date.now() - t < WINDOW_MS,
+      (t) => clock.now() - t < WINDOW_MS,
     );
     if (recent.length) this.failures.set(ip, recent);
     else this.failures.delete(ip);

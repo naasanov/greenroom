@@ -33,6 +33,7 @@ import {
   upsertDriveItem,
 } from "./media-ingest.js";
 import { FOLDER_MIME } from "./media-util.js";
+import { clock } from "../clock/clock.js";
 
 export const DRIVE_POLL_QUEUE = "drive-changes-poll";
 
@@ -120,7 +121,7 @@ export class DrivePollerService implements OnModuleInit {
       }
       await tx
         .update(driveSyncCursors)
-        .set({ pageToken: newStartPageToken, lastPolledAt: new Date() })
+        .set({ pageToken: newStartPageToken, lastPolledAt: clock.date() })
         .where(eq(driveSyncCursors.bandId, bandId));
       return { bandId, status: "polled" as const, changes: changes.length };
     });
@@ -194,7 +195,7 @@ export class DrivePollerService implements OnModuleInit {
     change: DriveChange,
   ): Promise<DriveFile | null> {
     const { gigByFolder, subByDriveId } = state;
-    const now = new Date();
+    const now = clock.date();
 
     if (change.removed || !change.file) {
       const folder = subByDriveId.get(change.fileId);
@@ -295,7 +296,7 @@ export class DrivePollerService implements OnModuleInit {
     folder: FolderRow,
     reason: "trashed" | "missing" | "removed",
   ): Promise<void> {
-    const now = new Date();
+    const now = clock.date();
     const inFolder = and(
       eq(mediaItems.folderId, folder.id),
       isNull(mediaItems.deletedAt),

@@ -83,6 +83,16 @@ export class TestApi {
     await this.call("post", "reset");
   }
 
+  /** Sets the API clock to this instant; time keeps flowing from it. `reset` restores real time. */
+  async setClock(date: Date): Promise<void> {
+    await this.call("post", "clock", { data: { now: date.toISOString() } });
+  }
+
+  /** Returns the API clock to real time. */
+  async clearClock(): Promise<void> {
+    await this.call("post", "clock/clear");
+  }
+
   /** Resets, then loads a scenario. Returns the fixture ids and handles. */
   seed<S extends Scenario>(scenario: S): Promise<SeedFor<S>> {
     return this.call("post", "seed", { data: { scenario } });

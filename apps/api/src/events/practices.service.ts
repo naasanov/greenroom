@@ -60,6 +60,7 @@ import {
   toOccurrenceKey,
   zonedInstant,
 } from "./time.js";
+import { clock } from "../clock/clock.js";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -642,7 +643,7 @@ export class PracticesService {
     if (scope === "all" || original.getTime() === series.dtstart.getTime()) {
       await this.db
         .update(practiceSeries)
-        .set({ deletedAt: new Date() })
+        .set({ deletedAt: clock.date() })
         .where(eq(practiceSeries.id, seriesId));
       await this.invites.series(bandId, seriesId);
       return;
@@ -751,7 +752,7 @@ export class PracticesService {
     original: Date,
     scope: EditScope,
   ): Promise<Date[]> {
-    const horizon = new Date(Date.now() + RSVP_HORIZON_DAYS * DAY_MS);
+    const horizon = new Date(clock.now() + RSVP_HORIZON_DAYS * DAY_MS);
     const from = scope === "all" ? series.dtstart : original;
     const cancelled = await this.db
       .select({ at: overridesTable.originalStart })
