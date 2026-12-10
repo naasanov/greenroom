@@ -1,7 +1,7 @@
 // Git port: main's checkout and the merged worktree built from it.
 import { run } from "./exec.mjs";
 
-const IDENTITY = [
+export const IDENTITY = [
   "-c",
   "user.name=staging",
   "-c",

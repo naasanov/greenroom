@@ -19,9 +19,10 @@
     "db:migrate": "pnpm --filter @greenroom/db migrate",
     "db:seed": "turbo run build --filter=@greenroom/db && pnpm --filter @greenroom/db seed",
     "test:unit": "turbo run test:unit",
-    "test:scripts": "node --test scripts/check-migration-journal.test.mjs scripts/check-migration-snapshots.test.mjs scripts/staging/*.test.mjs apps/e2e/scripts/e2e-guard.test.mjs",
+    "test:scripts": "node --test scripts/check-migration-journal.test.mjs scripts/check-migration-snapshots.test.mjs scripts/staged-conflicts.test.mjs scripts/staging/*.test.mjs apps/e2e/scripts/e2e-guard.test.mjs",
     "check:migration-journal": "node scripts/check-migration-journal.mjs",
     "check:migration-snapshots": "node scripts/check-migration-snapshots.mjs",
+    "check:staged-conflicts": "node scripts/staged-conflicts.mjs",
     "test:e2e": "node apps/e2e/scripts/run-e2e.mjs --root",
     "deploy:staging": "fly deploy . --config infra/fly/staging.api.toml --dockerfile apps/api/Dockerfile --remote-only && fly deploy . --config infra/fly/staging.web.toml --dockerfile apps/web/Dockerfile --remote-only"
   },
