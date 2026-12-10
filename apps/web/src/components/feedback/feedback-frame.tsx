@@ -65,7 +65,8 @@ export function FeedbackFrame({
         testId={TEST_ID}
         closeOnEscape={false}
         asideProps={feedbackWindowProps}
-        className={LAYER}
+        // Visibility transitions only on the way out: a hidden sheet refuses focus on open.
+        className={cn(LAYER, open && "transition-[translate]")}
       >
         {children}
       </RightSheet>

@@ -15,9 +15,10 @@ const drawerWith = (page: Page, title: string) =>
 async function openGigDrawer(
   page: Page,
   db: Parameters<typeof seedBandFrozen>[1],
+  testApi: Parameters<typeof seedBandFrozen>[2],
   loginAs: (email: string) => Promise<unknown>,
 ) {
-  const seed = await seedBandFrozen(page, db);
+  const seed = await seedBandFrozen(page, db, testApi);
   await loginAs(AVA);
   const gig = seed.gigs.upcomingClub;
   await page.goto(`/gigs/${gig.id}`);
@@ -33,9 +34,10 @@ const place = async (page: Page) => {
 test("opens over a gig drawer, takes typing, and leaves the drawer open", async ({
   page,
   db,
+  testApi,
   loginAs,
 }) => {
-  const gig = await openGigDrawer(page, db, loginAs);
+  const gig = await openGigDrawer(page, db, testApi, loginAs);
   await opener(page).click();
   const sheet = feedback(page);
   await expect(sheet).toBeVisible();
@@ -59,11 +61,12 @@ test("opens over a gig drawer, takes typing, and leaves the drawer open", async 
 test("Escape closes only the layer it is pressed in", async ({
   page,
   db,
+  testApi,
   loginAs,
   isMobile,
 }) => {
   test.skip(isMobile, "needs a hardware keyboard");
-  const gig = await openGigDrawer(page, db, loginAs);
+  const gig = await openGigDrawer(page, db, testApi, loginAs);
   await opener(page).click();
   const sheet = feedback(page);
   await sheet.getByLabel("Message").click();
