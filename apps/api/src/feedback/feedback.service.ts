@@ -29,6 +29,7 @@ import {
 import { IN_STAGING_LABEL } from "../integrations/github/github-repo.mapping.js";
 import { readBuild } from "../staging/staging.build.js";
 import { isTicketFeedbackOwner } from "../staging/staging.ticket-owner.js";
+import { clock } from "../clock/clock.js";
 
 const WINDOW_MS = 60 * 60 * 1000;
 const MAX_PER_WINDOW = 5;
@@ -72,7 +73,7 @@ export class FeedbackService {
 
   /** Records an attempt for the user or throws 429 past the hourly cap. */
   private checkRate(userId: string): void {
-    const now = Date.now();
+    const now = clock.now();
     const recent = (this.sent.get(userId) ?? []).filter(
       (t) => now - t < WINDOW_MS,
     );
@@ -125,7 +126,7 @@ export class FeedbackService {
         (await this.github.hasCommentWith(
           input.ticket,
           feedbackIdMarker(input.submissionId),
-          new Date(Date.now() - RETRY_LOOKBACK_MS),
+          new Date(clock.now() - RETRY_LOOKBACK_MS),
         ))
       ) {
         return { ok: true };
@@ -174,7 +175,7 @@ export class FeedbackService {
    */
   submit(user: User, input: FeedbackInput): Promise<FeedbackResult> {
     if (!input.submissionId) return this.deliver(user, input);
-    const now = Date.now();
+    const now = clock.now();
     for (const [k, d] of this.deliveries) {
       if (now - d.at >= WINDOW_MS) this.deliveries.delete(k);
     }

@@ -50,6 +50,7 @@ import { HeicConversionService } from "./heic-conversion.service.js";
 import { heicMime, isHeic } from "./heic-util.js";
 import { toItemDto } from "./media-util.js";
 import { MediaService } from "./media.service.js";
+import { clock } from "../clock/clock.js";
 
 export const UPLOAD_CLEANUP_QUEUE = "upload-sessions-cleanup";
 const STALE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -110,7 +111,7 @@ export class UploadsService implements OnModuleInit {
   }
 
   /** Marks sessions untouched for 7 days as failed. Returns the count. */
-  async cleanup(now = new Date()): Promise<number> {
+  async cleanup(now = clock.date()): Promise<number> {
     const rows = await this.db
       .update(uploadSessions)
       .set({ status: "failed" })
@@ -708,7 +709,7 @@ export class UploadsService implements OnModuleInit {
           eq(uploadSessions.gigId, gigId),
           eq(uploadSessions.uploadedByUserId, userId),
           ne(uploadSessions.status, "cancelled"),
-          gt(uploadSessions.createdAt, new Date(Date.now() - STALE_MS)),
+          gt(uploadSessions.createdAt, new Date(clock.now() - STALE_MS)),
         ),
       )
       .orderBy(desc(uploadSessions.createdAt), desc(uploadSessions.id));
@@ -728,7 +729,7 @@ export class UploadsService implements OnModuleInit {
           isNull(uploadSessions.gigId),
           eq(uploadSessions.uploadedByUserId, userId),
           ne(uploadSessions.status, "cancelled"),
-          gt(uploadSessions.createdAt, new Date(Date.now() - STALE_MS)),
+          gt(uploadSessions.createdAt, new Date(clock.now() - STALE_MS)),
         ),
       )
       .orderBy(desc(uploadSessions.createdAt), desc(uploadSessions.id));

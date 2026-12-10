@@ -6,6 +6,7 @@ import type {
   RefreshResult,
 } from "./google-oauth.adapter.js";
 import { httpRequest } from "../http.js";
+import { clock } from "../../clock/clock.js";
 
 const log = new Logger("GoogleOAuthAdapter");
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -42,7 +43,7 @@ const clientSecret = (): string => {
 };
 
 const expiry = (expiresIn: number | undefined): string =>
-  new Date(Date.now() + (expiresIn ?? 3600) * 1000).toISOString();
+  new Date(clock.now() + (expiresIn ?? 3600) * 1000).toISOString();
 
 async function postToken(
   params: Record<string, string>,

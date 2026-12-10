@@ -19,7 +19,7 @@ Put it in `tests/*.spec.ts` and import from `../src/fixtures.js`:
 - `loginAs(email)` creates the user + session and adds the session cookie to the browser `context`; `testApi.login(email)` returns the raw cookie for API-level `request` use.
 - `db` is a Drizzle handle on the test DB for assertions.
 - An auto fixture resets DB and fakes before every test, so start from `empty` and seed what you need.
-- Calendar specs pin the clock: `seedBandFrozen(page, db)` from `tests/events-helpers.ts` seeds the band relative to `FIXED_NOW` and calls `page.clock.setFixedTime`, so the month grid never depends on the host date.
+- Calendar specs pin the clock: `seedBandFrozen(page, db, testApi)` from `tests/events-helpers.ts` seeds the band relative to the constant `FIXED_NOW`, calls `page.clock.setFixedTime` and `testApi.setClock(FIXED_NOW)`, so the month grid and the API's lineup locks and RSVP horizon never depend on the host date. `testApi.reset()` restores the API's real time (`testApi.clearClock()` does it mid-test); the offset keeps time flowing, it never freezes it.
 
 ## Add a fake-control endpoint
 1. Add the method to `apps/api/src/testing/testing.controller.ts` (read or mutate `this.registry.<fake>`, return JSON).

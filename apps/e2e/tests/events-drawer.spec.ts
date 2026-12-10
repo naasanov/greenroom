@@ -21,8 +21,8 @@ import {
 
 let seed: BandSeedResult;
 
-test.beforeEach(async ({ page, db, loginAs }) => {
-  seed = await seedBandFrozen(page, db);
+test.beforeEach(async ({ page, db, loginAs, testApi }) => {
+  seed = await seedBandFrozen(page, db, testApi);
   await loginAs(AVA);
 });
 

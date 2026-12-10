@@ -34,6 +34,7 @@ import { toOccurrenceKey } from "../events/time.js";
 import { CalendarInviteInboundService } from "./calendar-invite-inbound.service.js";
 import { RSVP_LINK_RESPONSES, verifyRsvpToken } from "./rsvp-link.js";
 import { verifySvix } from "./svix.js";
+import { clock } from "../clock/clock.js";
 
 /** Resend inbound webhook. Authorized only by the Svix signature over the raw body. */
 @Public()
@@ -133,7 +134,7 @@ export class RsvpLinkController {
         webUrl(),
       );
     }
-    if (claims.exp * 1000 < Date.now()) {
+    if (claims.exp * 1000 < clock.now()) {
       return page(
         res,
         410,
@@ -192,7 +193,7 @@ export class RsvpLinkController {
             )
         ).map((c) => c.at.getTime()),
       );
-      const now = new Date();
+      const now = clock.date();
       original = occurrencesBetween(
         series,
         now,

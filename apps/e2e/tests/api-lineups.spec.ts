@@ -235,3 +235,50 @@ test("lineup copy: replaces the target with the source gig's members", async ({
     ),
   ).toEqual([b.user.id]);
 });
+
+test("lineup lock and history follow the API clock", async ({
+  testApi,
+  db,
+}) => {
+  const a = await newBand(testApi);
+  const b = await addMember(testApi, db, a.bandId, "b@example.com");
+  const [aMem] = await db
+    .select()
+    .from(memberships)
+    .where(eq(memberships.userId, a.user.id));
+  // The clock moves only days ahead, so the sessions created above stay valid.
+  const inDays = (n: number) => new Date(Date.now() + n * 86_400_000);
+  const gig = await mkGig(a.api, a.bandId, {
+    date: inDays(10).toISOString().slice(0, 10),
+  });
+  const url = `/bands/${a.bandId}/gigs/${gig.id}/lineup`;
+  const put = async (ids: string[]) => {
+    const res = await a.api.put(url, { data: { membershipIds: ids } });
+    expect(res.status(), await res.text()).toBe(200);
+    return ((await res.json()).members as Json[]).map((m) => m.membershipId);
+  };
+  const historyIds = async () =>
+    (
+      (await (
+        await a.api.get(`/bands/${a.bandId}/lineups/history`)
+      ).json()) as Json[]
+    ).map((e) => e.gigId);
+
+  await put([aMem!.id, b.membershipId]);
+  await db
+    .update(memberships)
+    .set({ leftAt: new Date() })
+    .where(eq(memberships.id, b.membershipId));
+
+  // Past gig (clock after the gig date): a former member stays in the lineup and the gig is history.
+  await testApi.setClock(inDays(12));
+  expect(await historyIds()).toEqual([gig.id]);
+  expect((await put([aMem!.id])).sort()).toEqual(
+    [aMem!.id, b.membershipId].sort(),
+  );
+
+  // Real time: the gig is upcoming, so the former member is dropped and it is not history.
+  await testApi.clearClock();
+  expect(await historyIds()).toEqual([]);
+  expect(await put([aMem!.id])).toEqual([aMem!.id]);
+});

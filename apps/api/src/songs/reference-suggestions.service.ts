@@ -14,6 +14,7 @@ import {
   type MusicLinkLinks,
 } from "../integrations/index.js";
 import { normalizeSourceUrl } from "./source-url.js";
+import { clock } from "../clock/clock.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Rows with links stay fresh for 30 days; no-match rows for 7. */
@@ -25,7 +26,7 @@ const log = new Logger("ReferenceSuggestions");
 export function isFresh(
   links: MusicLinkLinks,
   fetchedAt: Date,
-  now = Date.now(),
+  now = clock.now(),
 ): boolean {
   const ttl = Object.keys(links).length > 0 ? HIT_TTL_MS : EMPTY_TTL_MS;
   return now - fetchedAt.getTime() < ttl;
@@ -106,10 +107,10 @@ export class ReferenceSuggestionsService {
     try {
       await this.db
         .insert(songLinkCache)
-        .values({ sourceUrl: key, links, fetchedAt: new Date() })
+        .values({ sourceUrl: key, links, fetchedAt: clock.date() })
         .onConflictDoUpdate({
           target: songLinkCache.sourceUrl,
-          set: { links, fetchedAt: new Date() },
+          set: { links, fetchedAt: clock.date() },
         });
     } catch (err) {
       log.warn(`link cache write failed: ${String(err)}`);

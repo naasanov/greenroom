@@ -34,6 +34,7 @@ import {
   type MediaItemRow,
   type OkDownload,
 } from "./media-util.js";
+import { clock } from "../clock/clock.js";
 
 type FolderRow = typeof mediaFolders.$inferSelect;
 
@@ -340,7 +341,7 @@ export class MediaService {
     }
     await this.db
       .update(mediaItems)
-      .set({ trashedAt: new Date() })
+      .set({ trashedAt: clock.date() })
       .where(
         inArray(
           mediaItems.id,
@@ -476,7 +477,7 @@ export class MediaService {
       else if (file.file.trashed)
         await this.db
           .update(mediaItems)
-          .set({ trashedAt: new Date() })
+          .set({ trashedAt: clock.date() })
           .where(eq(mediaItems.id, item.id));
       throw new NotFoundException("File is no longer in Drive");
     }
