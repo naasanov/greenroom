@@ -108,6 +108,8 @@ export class DriveStructureService {
       band.drivePhotosFolderId
     );
     let folderName: string | null = null;
+    // The name is display only, so a failed lookup (transient included) leaves it unknown.
+    // A 503 here would also fail folder changes that have already been saved.
     if (link && band.driveRootFolderId) {
       const token = await this.links.getAccessToken(bandId, "drive");
       const found = token
@@ -154,7 +156,7 @@ export class DriveStructureService {
   ): Promise<DriveStatus> {
     const token = await this.links.getAccessToken(bandId, "drive");
     if (!token) throw new ConflictException(NOT_LINKED);
-    const found = await this.drive.getFile(token, folderId);
+    const found = await this.lookupFile(token, folderId);
     if (
       found.status !== "ok" ||
       found.file.mimeType !== DRIVE_FOLDER_MIME ||
@@ -214,6 +216,19 @@ export class DriveStructureService {
         });
     }
     return this.status(bandId);
+  }
+
+  /** `getFile` that turns a transient Drive failure into a retryable 503; other errors rethrow. */
+  async lookupFile(token: string, fileId: string): Promise<DriveFileResult> {
+    try {
+      return await this.drive.getFile(token, fileId);
+    } catch (err) {
+      this.log.warn(
+        `file lookup failed fileId=${fileId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      if (isTransientDriveError(err)) throw driveUnavailable();
+      throw err;
+    }
   }
 
   /**
