@@ -56,6 +56,7 @@ export class HeicConversionService {
     const unchanged = { file, converted: false };
     try {
       // Re-read so a file another pass already converted (or removed) is left alone.
+      // A failure, transient included, skips rather than 503s: uploads are already committed.
       const live = await this.drive.getFile(token, file.id);
       if (live.status !== "ok" || live.file.trashed) return unchanged;
       const cur = live.file;

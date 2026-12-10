@@ -472,7 +472,7 @@ export class MediaService {
         ? await this.drive.getThumbnail(ctx.token, item.driveFileId)
         : await this.drive.download(ctx.token, item.driveFileId, range);
     if (result.status === "not-found") {
-      const file = await this.drive.getFile(ctx.token, item.driveFileId);
+      const file = await this.structure.lookupFile(ctx.token, item.driveFileId);
       if (file.status === "not-found") await this.markMissing(item.id);
       else if (file.file.trashed)
         await this.db
