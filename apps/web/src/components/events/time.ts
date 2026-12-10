@@ -108,6 +108,25 @@ export function toCalendarInput(e: CalendarEvent) {
   };
 }
 
+/** True when FullCalendar places the event on `date` (`YYYY-MM-DD`). */
+export function occursOn(e: CalendarEvent, date: string): boolean {
+  const input = toCalendarInput(e);
+  const { start } = input;
+  const first = start.slice(0, 10);
+  if (date === first) return true;
+  if (!("end" in input) || date < first) return false;
+  // FullCalendar gives a timed event with no later end a one hour duration.
+  const end =
+    input.end && input.end > start
+      ? input.end
+      : new Date(Date.parse(`${start}Z`) + 3_600_000)
+          .toISOString()
+          .slice(0, 19);
+  // An end at exactly midnight does not reach into that day.
+  const last = end.slice(0, 10);
+  return date < last || (date === last && !end.endsWith("T00:00:00"));
+}
+
 /** Minutes between two `HH:mm` values on the same day. */
 export function addMinutes(hhmm: string, minutes: number): string {
   const [h, m] = hhmm.split(":").map(Number);

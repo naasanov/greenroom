@@ -60,6 +60,29 @@ export async function expectDaysShown(page: Page, ...dates: string[]) {
 export const eventIn = (page: Page, title: string): Locator =>
   calendar(page).locator(".fc-event", { hasText: title });
 
+/** The open day list that tapping a month day shows below 640px. */
+export const dayDrawer = (page: Page): Locator =>
+  page
+    .locator("[data-vaul-drawer]:not([data-exiting])")
+    .filter({ has: page.getByTestId("day-list") });
+
+/** Opens an event from the month grid: its chip from 640px up, its day's list below. */
+export async function openFromMonth(page: Page, title: string) {
+  const chip = eventIn(page, title).first();
+  if (page.viewportSize()!.width >= 640) return chip.click();
+  await calendar(page)
+    .locator("td.fc-daygrid-day")
+    .filter({ has: page.locator(".fc-event", { hasText: title }) })
+    .first()
+    .locator(".fc-daygrid-day-top")
+    .click();
+  await dayDrawer(page)
+    .getByTestId("agenda-card")
+    .filter({ hasText: title })
+    .click();
+  await expect(page.getByTestId("day-list")).toHaveCount(0);
+}
+
 /** Opens a gig deep link, waits for the drawer, and closes it, leaving the calendar on its date. */
 export async function showGigDate(page: Page, gigId: string, title: string) {
   await page.goto(`/gigs/${gigId}`);

@@ -11,13 +11,7 @@ import type {
   EventContentArg,
 } from "@fullcalendar/core";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CalendarEvent } from "@greenroom/shared";
 import { EVENT_TYPES } from "@/components/app/event-types";
 import { SegmentedToggle } from "@/components/app/segmented-toggle";
@@ -63,44 +57,11 @@ function isSelected(ev: CalendarEvent, sel: SelectedEvent | null | undefined) {
   );
 }
 
-const PHONE_QUERY = "(max-width: 639px)";
-/** Visible chips per month cell before "+N more"; phone chips need room to wrap. */
-const MAX_CHIPS = { phone: 2, wide: 3 } as const;
-
-function usePhoneWidth() {
-  return useSyncExternalStore(
-    (cb) => {
-      const mq = window.matchMedia(PHONE_QUERY);
-      mq.addEventListener("change", cb);
-      return () => mq.removeEventListener("change", cb);
-    },
-    () => window.matchMedia(PHONE_QUERY).matches,
-    () => false,
-  );
-}
-
 const SLIDE_MS = 250;
 const SWIPE_MIN_PX = 50;
 
 function reducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-/** Extra chip lines in priority order; the chip clips whatever does not fit. */
-function chipDetails(ev: CalendarEvent): string[] {
-  const lines: string[] = [];
-  if (ev.type === "practice" && ev.cancelled) lines.push("Cancelled");
-  const range = timeRange(ev);
-  if (range) lines.push(range);
-  if (ev.type === "gig") {
-    if (ev.venueName) lines.push(ev.venueName);
-    const n = ev.lineupUserIds.length;
-    if (n > 0) lines.push(`${n} in lineup`);
-  } else {
-    lines.push(ev.location ? ev.location : "Practice");
-    if (ev.location) lines.push("Practice");
-  }
-  return lines;
 }
 
 function renderEvent(
@@ -116,23 +77,11 @@ function renderEvent(
       ? timeShort(wallClock(ev.startsAt, ev.timeZone).time)
       : null;
   if (month) {
-    const details = chipDetails(ev);
     return (
       <div className="gr-chip" data-selected={selected}>
-        <div className="gr-chip-head">
-          <span aria-hidden="true" className={`gr-dot ${style.solid}`} />
-          {time ? <span className="gr-chip-time">{time}</span> : null}
-          <span className="gr-chip-title">{ev.title}</span>
-        </div>
-        {details.length > 0 ? (
-          <div className="gr-chip-details" data-testid="chip-details">
-            {details.map((d) => (
-              <span key={d} className="gr-chip-detail">
-                {d}
-              </span>
-            ))}
-          </div>
-        ) : null}
+        <span aria-hidden="true" className={`gr-dot ${style.solid}`} />
+        {time ? <span className="gr-chip-time">{time}</span> : null}
+        <span className="gr-chip-title">{ev.title}</span>
       </div>
     );
   }
@@ -190,7 +139,6 @@ export function EventCalendar({
   const [title, setTitle] = useState("");
   const inputs = useMemo(() => events.map(toCalendarInput), [events]);
   const [initialDate] = useState(focusDate);
-  const phone = usePhoneWidth();
 
   useEffect(() => {
     const api = calRef.current?.getApi();
@@ -367,7 +315,7 @@ export function EventCalendar({
             headerToolbar={false}
             height={mode === "week" ? "calc(100dvh - 15rem)" : "auto"}
             fixedWeekCount={false}
-            dayMaxEvents={phone ? MAX_CHIPS.phone : MAX_CHIPS.wide}
+            dayMaxEvents={3}
             nowIndicator
             allDayText="All day"
             slotDuration="01:00:00"

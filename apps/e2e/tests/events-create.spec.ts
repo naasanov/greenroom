@@ -5,6 +5,7 @@ import { apiAs } from "./library-helpers.js";
 import {
   AVA,
   calendar,
+  dayDrawer,
   eventIn,
   isoDay,
   pickSide,
@@ -96,6 +97,9 @@ test("clicking a day pre-fills the date", async ({ page }) => {
     .first();
   const date = await cell.getAttribute("data-date");
   await cell.click({ position: { x: 10, y: 60 } });
+  // Below 640px the day opens its list first, which holds the add button.
+  if (page.viewportSize()!.width < 640)
+    await dayDrawer(page).getByRole("button", { name: "Add event" }).click();
   const pane = await pickSide(page, "gig");
   await expect(pane.getByLabel("Date", { exact: true })).toHaveValue(date!);
 });

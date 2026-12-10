@@ -7,6 +7,7 @@ import {
   calendar,
   eventIn,
   expectDaysShown,
+  openFromMonth,
   seedBandFrozen,
   showGigDate,
 } from "./events-helpers.js";
@@ -18,10 +19,14 @@ test.beforeEach(async ({ page, db, loginAs, testApi }) => {
   await page.addInitScript(() => {
     const seen = new Set<string>();
     (window as unknown as { __exited: Set<string> }).__exited = seen;
+    // Day lists name their events too, so they are not counted as event drawers.
     const scan = () =>
       document
         .querySelectorAll("[data-vaul-drawer][data-exiting]")
-        .forEach((el) => seen.add(el.textContent ?? ""));
+        .forEach((el) => {
+          if (!el.querySelector('[data-testid="day-list"]'))
+            seen.add(el.textContent ?? "");
+        });
     document.addEventListener("DOMContentLoaded", () =>
       new MutationObserver(scan).observe(document.body, {
         subtree: true,
@@ -100,7 +105,7 @@ test("tapping another gig slides the first drawer down while the second slides u
   const b = seed.gigs.hidden;
   await showGigDate(page, a.id, a.title);
   await expectDaysShown(page, a.date, b.date);
-  await eventIn(page, a.title).click();
+  await openFromMonth(page, a.title);
   await expect(live(page, a.title)).toBeVisible();
   await tap(eventIn(page, b.title));
 
@@ -122,7 +127,7 @@ test("switching from a gig to a practice occurrence overlaps the two drawers", a
   const gig = seed.gigs.upcomingClub;
   const practiceTitle = seed.practice.title;
   await showGigDate(page, gig.id, gig.title);
-  await eventIn(page, gig.title).click();
+  await openFromMonth(page, gig.title);
   await expect(live(page, gig.title)).toBeVisible();
   await tap(
     calendar(page).locator(".fc-event", { hasText: practiceTitle }).first(),
@@ -141,7 +146,7 @@ test("rapid taps across three events end on the last one with no stuck drawers",
   const b = seed.gigs.hidden;
   await showGigDate(page, a.id, a.title);
   await expectDaysShown(page, a.date, b.date);
-  await eventIn(page, a.title).click();
+  await openFromMonth(page, a.title);
   await expect(live(page, a.title)).toBeVisible();
   await tap(eventIn(page, b.title));
   await tap(eventIn(page, seed.practice.title).first());
@@ -158,7 +163,7 @@ test("tapping a day while a gig is open hands off to the create drawer", async (
   test.skip(isMobile, "The gig drawer covers the whole calendar on phones");
   const a = seed.gigs.upcomingClub;
   await showGigDate(page, a.id, a.title);
-  await eventIn(page, a.title).click();
+  await openFromMonth(page, a.title);
   await expect(live(page, a.title)).toBeVisible();
   await tapUncoveredDay(page, isMobile);
   await sawExiting(page, a.title);
@@ -190,7 +195,7 @@ test("closing with the X slides the drawer down before removing it", async ({
 }) => {
   const a = seed.gigs.upcomingClub;
   await showGigDate(page, a.id, a.title);
-  await eventIn(page, a.title).click();
+  await openFromMonth(page, a.title);
   const open = live(page, a.title);
   await expect(open).toBeVisible();
   await open.getByRole("button", { name: "Close" }).click();
