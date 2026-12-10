@@ -68,3 +68,5 @@ Before adding an entry, check for an existing one that covers it and update that
 - [OAuth 401 expiry vs revoked](oauth-401-expiry-vs-revoked.md) — a 401 on a write can be an expired access token; confirm with a forced refresh, only invalid_grant drops the connection
 - [Calendar CSS specificity](calendar-css-specificity.md) — calendar.css overrides use 5-class selectors; a shorter override silently loses
 - [Staged PR conflicts](staged-pr-conflicts.md) — staging skips a PR conflicting with another staged PR; edit shared files additively, run `pnpm check:staged-conflicts` after committing and before pushing
+- [Month day tap target](calendar-month-day-tap.md) — chips stay thin at every width; on phones the whole day opens that day's list
+- [Event day span](calendar-event-day-span.md) — timed events without an end last an hour and can cross midnight; overnight chips clip to day one
