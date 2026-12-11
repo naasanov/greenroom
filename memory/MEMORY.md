@@ -57,6 +57,9 @@ Before adding an entry, check for an existing one that covers it and update that
 - [Migration journal collisions](migration-journal-collisions.md) — parallel branches claim the same migration number; rebuild _journal.json in ascending when order, never rename an applied migration
 - [Factory DATABASE_URL is staging](factory-database-url-is-staging.md) — resolved 2026-12-03: box env is localhost; staging only via STAGING_DATABASE_URL; keep the export line as belt and braces
 - [Legacy column fallback and deletes](legacy-column-fallback-delete.md) — deleting a source reference must clear the fallback column or the derived value returns
+- [Audio worklet bundling](audio-worklet-bundling.md) — worklet libraries built from Function#toString break when bundled; serve from public/, verify in a browser
+- [WebKit audio e2e](webkit-audio-e2e.md) — assert play state not the audio clock; WebKit decodes durations short, round for display; small test WAVs
+- [Public assets and the proxy](public-assets-proxy-matcher.md) — new public/ file extensions need the proxy matcher exclusion or they redirect to sign-in
 - [Identical-behavior refactors](identical-behavior-refactors.md) — name the old edge cases in the brief, pin them with tests, use opt-in flags not a normalized default
 - [Escalate unexplained test failures](escalate-unexplained-test-failures.md) — Sonnet cannot explain a failing or flaky spec: hand it to an Opus agent, do not quarantine
 - [Submit button double fire](submit-button-double-fire.md) — one trigger path per form action, in-flight guard, assert created-resource count before destructuring
