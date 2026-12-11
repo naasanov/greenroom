@@ -10,3 +10,5 @@ applies-to: apps/web/src/components/setlists/**, apps/web/src/components/app/**,
 - A portaled viewer opened from a sheet shares document-level Escape listeners with it: one Escape closes both unless the viewer stops the event (2026-11-16, #69).
 **Why:** each caused a blocking review finding or CI failure on a shipped unit.
 **How to apply:** paste these into briefs for drawer, aside, sheet and viewer work, and ask the reviewer to check them. Related: [[drawer-nonmodal-gotchas]].
+
+Seen again: 2026-12-10, #268. The phone feedback sheet opened with `visibility` still transitioning from hidden, so the focus handoff did nothing (WebKit CI caught it). `RightSheet` still delays visibility on open for every other consumer; structural fix tracked in #299.

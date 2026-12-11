@@ -72,6 +72,7 @@ export class FakeGoogleDriveAdapter implements GoogleDriveAdapter {
   async getFile(accessToken: string, fileId: string): Promise<DriveFileResult> {
     this.lastAccessToken = accessToken;
     await this.latency("getFile");
+    this.maybeFailGetFile(fileId);
     return this.result(fileId);
   }
 
@@ -269,6 +270,29 @@ export class FakeGoogleDriveAdapter implements GoogleDriveAdapter {
     if (ms > 0) await new Promise((r) => setTimeout(r, ms));
   }
 
+  private getFileFailures: { fileId: string | null; remaining: number }[] = [];
+
+  /** Makes `getFile` throw a 503 for `fileId` (any file when null) the next `times` calls. */
+  failGetFile(fileId: string | null, times = Number.POSITIVE_INFINITY): void {
+    this.getFileFailures.push({ fileId, remaining: times });
+  }
+
+  /** Stops injected `getFile` failures. */
+  clearFailures(): void {
+    this.getFileFailures = [];
+  }
+
+  private maybeFailGetFile(fileId: string): void {
+    const hit = this.getFileFailures.find(
+      (f) => f.remaining > 0 && (f.fileId === null || f.fileId === fileId),
+    );
+    if (!hit) return;
+    hit.remaining--;
+    throw Object.assign(new Error("Fake Drive: backend error"), {
+      status: 503,
+    });
+  }
+
   /** Access token passed to the most recent adapter call. */
   lastAccessToken: string | null = null;
 
@@ -345,6 +369,7 @@ export class FakeGoogleDriveAdapter implements GoogleDriveAdapter {
     this.clock = 0;
     this.lastAccessToken = null;
     this.callLog = [];
+    this.getFileFailures = [];
     this.files.set(FAKE_DRIVE_ROOT_ID, {
       id: FAKE_DRIVE_ROOT_ID,
       name: "My Drive",

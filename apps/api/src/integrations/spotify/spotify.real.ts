@@ -12,6 +12,7 @@ import {
   type SpotifyWriteResult,
 } from "./spotify.adapter.js";
 import { httpFailure, httpRequest, type HttpOptions } from "../http.js";
+import { clock } from "../../clock/clock.js";
 
 const AUTHORIZE_URL = "https://accounts.spotify.com/authorize";
 const TOKEN_URL = "https://accounts.spotify.com/api/token";
@@ -105,7 +106,7 @@ function mapTrack(raw: unknown): SpotifyTrack | null {
 
 const expiryFrom = (expiresIn: unknown): string =>
   new Date(
-    Date.now() + (typeof expiresIn === "number" ? expiresIn : 3600) * 1000,
+    clock.now() + (typeof expiresIn === "number" ? expiresIn : 3600) * 1000,
   ).toISOString();
 
 function playlistMiss(status: number): SpotifyPlaylistResult | null {
@@ -188,12 +189,12 @@ export class RealSpotifyAdapter implements SpotifyAdapter {
   private async followShortLink(url: string): Promise<string | null> {
     let current = safeShortLinkUrl(url);
     // One deadline covers the whole redirect chain.
-    const deadline = Date.now() + SHORT_LINK_TIMEOUT_MS;
+    const deadline = clock.now() + SHORT_LINK_TIMEOUT_MS;
     for (let hop = 0; current && hop <= SHORT_LINK_MAX_REDIRECTS; hop++) {
       const id = spotifyTrackIdFromUrl(current.toString());
       if (id) return id;
       if (current.hostname.toLowerCase() !== "spotify.link") return null;
-      const timeoutMs = deadline - Date.now();
+      const timeoutMs = deadline - clock.now();
       if (timeoutMs <= 0) return null;
       const res = await httpRequest(
         current.toString(),
@@ -503,7 +504,7 @@ export class RealSpotifyAdapter implements SpotifyAdapter {
   }
 
   private getToken(): Promise<string> {
-    if (this.token && Date.now() < this.token.expiresAt) {
+    if (this.token && clock.now() < this.token.expiresAt) {
       return Promise.resolve(this.token.value);
     }
     this.tokenPending ??= this.fetchToken().finally(() => {
@@ -546,7 +547,7 @@ export class RealSpotifyAdapter implements SpotifyAdapter {
         : 3600;
     this.token = {
       value,
-      expiresAt: Date.now() + Math.max(0, ttl * 1000 - TOKEN_SKEW_MS),
+      expiresAt: clock.now() + Math.max(0, ttl * 1000 - TOKEN_SKEW_MS),
     };
     return value;
   }

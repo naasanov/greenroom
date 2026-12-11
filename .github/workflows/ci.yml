@@ -31,7 +31,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - name: Migration journal and staging script unit tests
-        run: node --test scripts/check-migration-journal.test.mjs scripts/check-migration-snapshots.test.mjs scripts/staging/*.test.mjs apps/e2e/scripts/e2e-guard.test.mjs
+        run: node --test scripts/check-migration-journal.test.mjs scripts/check-migration-snapshots.test.mjs scripts/staged-conflicts.test.mjs scripts/staging/*.test.mjs apps/e2e/scripts/e2e-guard.test.mjs
       - name: Check migration journal against base branch
         if: github.event_name == 'pull_request'
         env:
@@ -121,6 +121,65 @@ jobs:
         if: failure()
         with:
           name: playwright-report-${{ matrix.project }}-${{ matrix.shard }}
+          path: |
+            apps/e2e/playwright-report
+            apps/e2e/test-results
+          retention-days: 7
+
+  # Specs that need a staging web build. The e2e shards build without the flag and skip them.
+  e2e-staging:
+    name: e2e staging build (desktop)
+    runs-on: ubuntu-latest
+    # Image tag must match the installed @playwright/test version.
+    container: mcr.microsoft.com/playwright:v1.64.1-noble
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: greenroom
+          POSTGRES_PASSWORD: greenroom
+          POSTGRES_DB: greenroom_test
+        options: >-
+          --health-cmd "pg_isready -U greenroom -d greenroom_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://greenroom:greenroom@postgres:5432/greenroom_test
+      # The service container host is `postgres`, not localhost.
+      ALLOW_REMOTE_DB: 1
+      E2E_WORKERS: 2
+      # Inlined into the web bundle by the build that test:e2e runs.
+      NEXT_PUBLIC_STAGING: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run staging build specs
+        shell: bash
+        run: |
+          FILES=$(node apps/e2e/scripts/run-shard.mjs --staging-build=files)
+          pnpm test:e2e -- --project=desktop $FILES --reporter=github,html,json
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/staging-results.json
+      # A skip here means the flag did not reach the tests, which would otherwise pass silently.
+      - name: Require every staging spec to have run
+        shell: bash
+        run: |
+          node -e '
+            const { expected, flaky, skipped } = require("./staging-results.json").stats;
+            console.log(`passed ${expected}, flaky ${flaky}, skipped ${skipped}`);
+            process.exit(skipped === 0 && expected + flaky > 0 ? 0 : 1);
+          '
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-staging
           path: |
             apps/e2e/playwright-report
             apps/e2e/test-results

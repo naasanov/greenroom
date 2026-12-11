@@ -22,6 +22,7 @@ import {
   type DriveContext,
 } from "./drive-structure.service.js";
 import { bandPhotoUrl, userPhotoUrl, UUID_RE } from "./media-util.js";
+import { clock } from "../clock/clock.js";
 
 export interface UploadedImage {
   buffer: Buffer;
@@ -86,7 +87,7 @@ export class ProfilePhotosService {
     file: UploadedImage,
   ): Promise<string> {
     const ext = EXT[file.mimetype] ?? "img";
-    const name = `${prefix}-${Date.now()}.${ext}`;
+    const name = `${prefix}-${clock.now()}.${ext}`;
     const { sessionUri } = await this.drive.startResumableUpload(ctx.token, {
       name,
       parentId: ctx.photosFolderId,
@@ -176,10 +177,10 @@ export class ProfilePhotosService {
         set: {
           data: img.buffer,
           mimeType: img.mimetype,
-          updatedAt: new Date(),
+          updatedAt: clock.date(),
         },
       });
-    const photoUrl = userPhotoUrl(userId, Date.now());
+    const photoUrl = userPhotoUrl(userId, clock.now());
     await this.db
       .update(users)
       .set({ avatarUrl: photoUrl })
@@ -299,7 +300,12 @@ export class ProfilePhotosService {
     if (result.status !== "ok") throw new NotFoundException();
     let mimeType = mime;
     if (!mimeType) {
-      const f = await this.drive.getFile(ctx.token, fileId);
+      const f = await this.structure
+        .lookupFile(ctx.token, fileId)
+        .catch((err: unknown) => {
+          result.stream.destroy();
+          throw err;
+        });
       mimeType = f.status === "ok" ? f.file.mimeType : "image/jpeg";
     }
     if (!mimeType.startsWith("image/") || mimeType === "image/svg+xml")

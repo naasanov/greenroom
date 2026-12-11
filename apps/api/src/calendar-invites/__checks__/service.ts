@@ -15,6 +15,7 @@ import {
 import { FakeEmailAdapter } from "../../integrations/email/email.fake.js";
 import { CalendarInviteQueue } from "../calendar-invite.queue.js";
 import { CalendarInviteService } from "../calendar-invite.service.js";
+import { clock } from "../../clock/clock.js";
 
 const url = process.env.CHECK_DATABASE_URL;
 if (!url) throw new Error("CHECK_DATABASE_URL is required");
@@ -58,7 +59,7 @@ const ben = await mk("Ben@Example.com");
 await mk("rick@example.com", { isPlaceholder: true });
 
 const day = (n: number): string =>
-  new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  new Date(clock.now() + n * 86_400_000).toISOString().slice(0, 10);
 const [gig] = await db
   .insert(gigs)
   .values({
@@ -156,7 +157,7 @@ await svc.flush(bandId);
 assert.equal(take().length, 0, "re-enable with nothing missed sends nothing");
 await db
   .update(memberships)
-  .set({ leftAt: new Date() })
+  .set({ leftAt: clock.date() })
   .where((await import("drizzle-orm")).eq(memberships.userId, ben.id));
 await queue.band(bandId);
 await svc.flush(bandId);

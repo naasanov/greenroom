@@ -42,6 +42,7 @@ import {
 import { webUrl } from "../auth/auth.constants.js";
 import { CalendarInviteQueue } from "../calendar-invites/calendar-invite.queue.js";
 import { DRIZZLE } from "../db/db.constants.js";
+import { clock } from "../clock/clock.js";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -272,7 +273,7 @@ export class BandsService {
 
   /** Drops a departing member from lineups of gigs after today; past gigs keep the name. */
   private async dropFutureLineups(tx: Tx, membershipId: string): Promise<void> {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = clock.date().toISOString().slice(0, 10);
     const future = tx
       .select({ id: gigs.id })
       .from(gigs)
@@ -297,7 +298,7 @@ export class BandsService {
       }
       await tx
         .update(memberships)
-        .set({ leftAt: new Date() })
+        .set({ leftAt: clock.date() })
         .where(eq(memberships.id, m.id));
       await this.dropFutureLineups(tx, m.id);
     });
@@ -352,7 +353,7 @@ export class BandsService {
     }
     await tx
       .update(memberships)
-      .set({ leftAt: new Date() })
+      .set({ leftAt: clock.date() })
       .where(eq(memberships.id, m.id));
     await this.dropFutureLineups(tx, m.id);
     return false;
@@ -482,7 +483,7 @@ export class BandsService {
       await this.lockBand(tx, bandId);
       await tx
         .update(inviteLinks)
-        .set({ revokedAt: new Date() })
+        .set({ revokedAt: clock.date() })
         .where(
           and(eq(inviteLinks.bandId, bandId), isNull(inviteLinks.revokedAt)),
         );

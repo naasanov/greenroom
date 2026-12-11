@@ -3,6 +3,8 @@ import { z } from "zod";
 export const MEDIA_ERROR_CODES = {
   folderNotEmpty: "MEDIA_FOLDER_NOT_EMPTY",
   notAFolder: "DRIVE_NOT_A_FOLDER",
+  /** 503: Drive rate-limited, errored or was unreachable; retrying may succeed. */
+  driveUnavailable: "DRIVE_UNAVAILABLE",
 } as const;
 
 export const MAX_BAND_PHOTO_BYTES = 10 * 1024 * 1024;

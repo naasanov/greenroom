@@ -16,6 +16,7 @@ import {
   type Database,
 } from "@greenroom/db";
 import { DRIZZLE } from "../db/db.constants.js";
+import { clock } from "../clock/clock.js";
 
 const DAY_MS = 86_400_000;
 const MEMBERS = [
@@ -66,7 +67,7 @@ export class DemoBandService {
 
   private async build(db: Database, userId: string): Promise<void> {
     const tag = randomBytes(4).toString("hex");
-    const today = new Date();
+    const today = clock.date();
     today.setUTCHours(0, 0, 0, 0);
     const at = (offset: number, hour = 0) =>
       new Date(today.getTime() + offset * DAY_MS + hour * 3_600_000);

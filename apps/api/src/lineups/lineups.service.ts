@@ -32,6 +32,7 @@ import {
   type LineupMember,
 } from "@greenroom/shared";
 import { DRIZZLE } from "../db/db.constants.js";
+import { clock } from "../clock/clock.js";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Db = Database | Tx;
@@ -136,7 +137,7 @@ export class LineupsService {
       }
 
       const keep = new Set(wanted);
-      if (gig.date <= new Date().toISOString().slice(0, 10)) {
+      if (gig.date <= clock.date().toISOString().slice(0, 10)) {
         const former = inLineup.size
           ? await tx
               .select({ id: memberships.id })
@@ -217,7 +218,7 @@ export class LineupsService {
     bandId: string,
     query: LineupHistoryQuery,
   ): Promise<LineupHistoryEntry[]> {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = clock.date().toISOString().slice(0, 10);
     const text = query.q
       ? `%${query.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
       : null;

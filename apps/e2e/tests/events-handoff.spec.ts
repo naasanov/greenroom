@@ -13,7 +13,7 @@ import {
 
 let seed: BandSeedResult;
 
-test.beforeEach(async ({ page, db, loginAs }) => {
+test.beforeEach(async ({ page, db, loginAs, testApi }) => {
   // Records every drawer that enters its exit slide, so the short window cannot be missed by polling.
   await page.addInitScript(() => {
     const seen = new Set<string>();
@@ -30,7 +30,7 @@ test.beforeEach(async ({ page, db, loginAs }) => {
       }),
     );
   });
-  seed = await seedBandFrozen(page, db);
+  seed = await seedBandFrozen(page, db, testApi);
   await loginAs(AVA);
 });
 
@@ -46,19 +46,30 @@ async function tap(target: Locator) {
 
 /** Taps the first calendar day cell no drawer covers, with a real pointer or touch tap. */
 async function tapUncoveredDay(page: Page, isMobile: boolean) {
-  const point = await calendar(page)
-    .locator("td.fc-daygrid-day")
-    .evaluateAll((cells) => {
-      for (const cell of cells) {
-        const r = cell.getBoundingClientRect();
-        const x = r.left + 8;
-        const y = r.top + Math.min(50, r.height - 4);
-        const hit = document.elementFromPoint(x, y);
-        if (cell.contains(hit) && !hit?.closest(".fc-event")) return { x, y };
-      }
-      return null;
-    });
-  expect(point).not.toBeNull();
+  // The probe is polled until two reads agree, so a drawer still sliding in cannot move the point.
+  let point: { x: number; y: number } | null = null;
+  let last = "";
+  await expect
+    .poll(async () => {
+      const found = await calendar(page)
+        .locator("td.fc-daygrid-day")
+        .evaluateAll((cells) => {
+          for (const cell of cells) {
+            const r = cell.getBoundingClientRect();
+            const x = r.left + 8;
+            const y = r.top + Math.min(50, r.height - 4);
+            const hit = document.elementFromPoint(x, y);
+            if (cell.contains(hit) && !hit?.closest(".fc-event"))
+              return { x, y };
+          }
+          return null;
+        });
+      const key = JSON.stringify(found);
+      point = key === last ? found : null;
+      last = key;
+      return point;
+    })
+    .not.toBeNull();
   if (isMobile) await page.touchscreen.tap(point!.x, point!.y);
   else await page.mouse.click(point!.x, point!.y);
 }

@@ -33,6 +33,7 @@ import { sessionCookieName } from "../auth/auth.constants.js";
 import { CalendarInviteInboundService } from "../calendar-invites/calendar-invite-inbound.service.js";
 import { CalendarInviteQueue } from "../calendar-invites/calendar-invite.queue.js";
 import { CalendarInviteService } from "../calendar-invites/calendar-invite.service.js";
+import { Clock } from "../clock/clock.js";
 import { DRIZZLE } from "../db/db.constants.js";
 import { normalizeSourceUrl } from "../songs/source-url.js";
 import {
@@ -67,6 +68,7 @@ export class TestingController {
     private readonly inbound: CalendarInviteInboundService,
     private readonly staging: StagingService,
     private readonly adapterHost: HttpAdapterHost,
+    private readonly clock: Clock,
   ) {
     // The postgres.js debug hook sees every statement this process sends.
     this.db.$client.options.debug = (_conn: number, query: string) => {
@@ -92,6 +94,31 @@ export class TestingController {
     this.driveCache.clear();
     this.lookupState.reset();
     this.inviteQueue.reset();
+    this.clock.reset();
+    return { ok: true };
+  }
+
+  /** Sets the API clock to an ISO string or epoch ms; time keeps flowing from that instant. */
+  @Post("clock")
+  @HttpCode(200)
+  setClock(@Body() body: { now?: unknown }): { ok: true } {
+    const raw = body?.now;
+    const ms =
+      typeof raw === "number" || typeof raw === "string"
+        ? new Date(raw).getTime()
+        : NaN;
+    if (!Number.isFinite(ms)) {
+      throw new BadRequestException("now must be an ISO string or epoch ms");
+    }
+    this.clock.setNow(ms);
+    return { ok: true };
+  }
+
+  /** Returns the API clock to real time. */
+  @Post("clock/clear")
+  @HttpCode(200)
+  clearClock(): { ok: true } {
+    this.clock.reset();
     return { ok: true };
   }
 

@@ -36,6 +36,7 @@ import {
 } from "../integrations/index.js";
 import { normalizeText, titleArtistKey } from "../songs/song-match.js";
 import { chordsEnabledFor } from "./chords.flag.js";
+import { clock } from "../clock/clock.js";
 
 type SheetRow = typeof songChordSheets.$inferSelect;
 
@@ -152,17 +153,17 @@ export class ChordsService {
       .from(ugSearchCache)
       .where(eq(ugSearchCache.queryKey, key))
       .limit(1);
-    if (cached && Date.now() - cached.fetchedAt.getTime() < CACHE_TTL_MS) {
+    if (cached && clock.now() - cached.fetchedAt.getTime() < CACHE_TTL_MS) {
       return cached.results;
     }
     const results = await this.ug.search(`${title} ${artist ?? ""}`.trim());
     try {
       await this.db
         .insert(ugSearchCache)
-        .values({ queryKey: key, results, fetchedAt: new Date() })
+        .values({ queryKey: key, results, fetchedAt: clock.date() })
         .onConflictDoUpdate({
           target: ugSearchCache.queryKey,
-          set: { results, fetchedAt: new Date() },
+          set: { results, fetchedAt: clock.date() },
         });
     } catch {
       // A cache write failure must not discard a good result.
@@ -246,7 +247,7 @@ export class ChordsService {
     );
     if (!hasChords(sheet)) throw failed("No chords found on this page");
 
-    const now = new Date();
+    const now = clock.date();
     const values = {
       sheet,
       source: "ultimate-guitar",
@@ -280,7 +281,7 @@ export class ChordsService {
         message: "The chord sheet is empty",
       });
     }
-    const now = new Date();
+    const now = clock.date();
     // Single upsert: a manual sheet on first save, else replace and mark UG sheets edited.
     const [row] = await this.db
       .insert(songChordSheets)
@@ -306,7 +307,7 @@ export class ChordsService {
     await this.requireSong(bandId, songId);
     const [row] = await this.db
       .update(songChordSheets)
-      .set({ bandTranspose: semitones, updatedAt: new Date() })
+      .set({ bandTranspose: semitones, updatedAt: clock.date() })
       .where(eq(songChordSheets.songId, songId))
       .returning();
     if (!row) throw this.noSheet();

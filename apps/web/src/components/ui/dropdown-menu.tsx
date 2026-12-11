@@ -5,6 +5,8 @@ import { cn } from "cn";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import { CheckIcon, ChevronRightIcon } from "lucide-react";
 
+import { ignoreFeedbackWindow } from "@/lib/feedback-window";
+
 function DropdownMenu({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
@@ -35,12 +37,14 @@ function DropdownMenuContent({
   className,
   align = "start",
   sideOffset = 4,
+  onPointerDownOutside,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
+        onPointerDownOutside={ignoreFeedbackWindow(onPointerDownOutside)}
         sideOffset={sideOffset}
         align={align}
         className={cn(

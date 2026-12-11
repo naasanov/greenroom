@@ -6,8 +6,8 @@ import { cards, openLibrary, sheet } from "./library-helpers.js";
 // Route stubs cannot intercept requests from a page controlled by the service worker (WebKit).
 test.use({ serviceWorkers: "block" });
 
-test.beforeEach(async ({ page, db, loginAs }) => {
-  await seedBandFrozen(page, db);
+test.beforeEach(async ({ page, db, loginAs, testApi }) => {
+  await seedBandFrozen(page, db, testApi);
   await loginAs(USERS.ava.email);
 });
 

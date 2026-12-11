@@ -2,6 +2,7 @@
 // Prints the spec file filters for one shard, space separated, for use as playwright args.
 //   run-shard.mjs --project=desktop --shard=2/3   -> "tests/a.spec.ts tests/b.spec.ts ..."
 //   run-shard.mjs --project=desktop --quarantined=files|grep  -> quarantined spec files, or a title regex
+//   run-shard.mjs --staging-build=files           -> spec files that need a staging web build
 //   run-shard.mjs --verify                        -> exits 1 unless every project's shards cover all specs once
 import console from "node:console";
 import process from "node:process";
@@ -15,6 +16,7 @@ import {
   quarantineFiles,
   quarantineGrep,
   resolveShards,
+  stagingBuildSpecs,
 } from "./shard-lib.mjs";
 
 const flag = (name) =>
@@ -70,6 +72,14 @@ if (process.argv.includes("--verify")) {
   process.exit(bad ? 1 : 0);
 }
 
+if (flag("staging-build") === "files") {
+  const files = stagingBuildSpecs(specs);
+  // An empty list would make test:e2e run the whole suite in CI.
+  if (files.length === 0) fail("no spec references NEXT_PUBLIC_STAGING");
+  console.log(files.map((f) => `tests/${f}`).join(" "));
+  process.exit(0);
+}
+
 const project = flag("project");
 const quarantined = flag("quarantined");
 if (project && quarantined) {
@@ -87,7 +97,7 @@ if (project && quarantined) {
 const m = /^(\d+)\/(\d+)$/.exec(flag("shard") ?? "");
 if (!project || !m)
   fail(
-    "usage: run-shard.mjs --project=<name> --shard=<i>/<n> | --project=<name> --quarantined=files|grep | --verify",
+    "usage: run-shard.mjs --project=<name> --shard=<i>/<n> | --project=<name> --quarantined=files|grep | --staging-build=files | --verify",
   );
 const [i, n] = [Number(m[1]), Number(m[2])];
 const shards = resolveShards(plan, project, specs);

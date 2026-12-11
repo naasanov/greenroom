@@ -10,6 +10,7 @@ import {
 import { webUrl } from "../auth/auth.constants.js";
 import { DRIZZLE } from "../db/db.constants.js";
 import { localTime } from "../events/time.js";
+import { clock } from "../clock/clock.js";
 
 const MAX_GIGS = 200;
 
@@ -56,7 +57,7 @@ export class PublicCalendarService {
       .from(bands)
       .where(eq(bands.publicCalendarToken, token));
     if (!band) throw this.notFound();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = clock.date().toISOString().slice(0, 10);
     // Explicit column list: nothing else of a gig can reach the response.
     const rows = await this.db
       .select({

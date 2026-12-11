@@ -24,3 +24,6 @@ Seen again: 2026-11-23, epic #148 (Postgres down again; same `~/pgdata-dev` work
 Seen again: 2026-11-27 (box memory ran critically low with other sessions running `npm ci`, eslint and tsc, which killed a combined build, typecheck and lint command; run them one at a time. Locally 5s expect timeouts hit most UI specs for #167 while api specs passed; CI is the signal for UI specs, rerun a failing spec alone once and do not edit the shared config).
 Seen again: 2026-11-30 (CPU steal again: a single implementer run took 4.5 hours, and gig and practice deep-link specs failed locally even when untouched by the diff, so the RSVP and drawer specs could only be confirmed in CI; do not wait on local deep-link specs, push and let CI decide).
 Seen again: 2026-12-02, #212 (CPU steal: a drawer took about 35s to open, so UI specs failed at default timeouts and one implementer run took about 90 minutes; CI is the signal).
+Seen again: 2026-12-09, #284 and #268 (WebKit still bus-errors on the factory, so mobile-project specs were written and reasoned about but never run; CI is the only mobile signal).
+
+Seen again: 2026-12-10, #250 (load average 20 to 33 from other sessions; a phone-viewport Chromium run took 2 hours and was inconclusive). Run only the changed specs locally and leave the mobile project to CI.
