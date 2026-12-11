@@ -1,8 +1,10 @@
-import type { BandSeedResult } from "@greenroom/db";
+import { gigs, type BandSeedResult } from "@greenroom/db";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../src/fixtures.js";
 import {
   AVA,
   calendar,
+  dayDrawer,
   eventIn,
   pickSide,
   seedBandFrozen,
@@ -11,6 +13,59 @@ import {
 } from "./events-helpers.js";
 
 let seed: BandSeedResult;
+
+const SHOWN_HARNESS =
+  ".fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs)";
+
+/** Vertical space between each pair of stacked chips in a day cell, top to bottom. */
+const chipGaps = (cell: Locator) =>
+  cell.locator(".fc-daygrid-event-harness .fc-event").evaluateAll((chips) =>
+    chips
+      .filter((c) => c.checkVisibility({ visibilityProperty: true }))
+      .map((c) => c.getBoundingClientRect())
+      .sort((a, b) => a.top - b.top)
+      .flatMap((r, i, all) => (i ? [r.top - all[i - 1]!.bottom] : [])),
+  );
+
+const shiftIso = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T12:00:00Z`) + days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+
+/**
+ * A synthetic one-finger gesture on `target`. A leftward one starts at the right
+ * edge so a short one can end inside the same element; no travel is a tap.
+ */
+const swipeAcross = (target: Locator, dx: number, dy = 0) =>
+  target.evaluate(
+    (el, d) => {
+      const box = el.getBoundingClientRect();
+      const x = d.dx < 0 ? box.right - 1 : box.left + box.width / 2;
+      const y = box.top + Math.min(60, box.height / 2);
+      const touch = (px: number, py: number) =>
+        new Touch({
+          identifier: 1,
+          target: el,
+          clientX: px,
+          clientY: py,
+          pageX: px + window.scrollX,
+          pageY: py + window.scrollY,
+        });
+      const fire = (type: string, t: Touch, list: Touch[]) =>
+        el.dispatchEvent(
+          new TouchEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            touches: list,
+            changedTouches: [t],
+          }),
+        );
+      const a = touch(x, y);
+      fire("touchstart", a, [a]);
+      fire("touchend", touch(x + d.dx, y + d.dy), []);
+    },
+    { dx, dy },
+  );
 
 test.beforeEach(async ({ page, db, loginAs, testApi }) => {
   seed = await seedBandFrozen(page, db, testApi);
@@ -127,38 +182,8 @@ test("a horizontal swipe pages the calendar and a vertical one does not", async 
   await page.goto("/events");
   const title = page.getByTestId("calendar-title");
   const start = (await title.textContent()) ?? "";
-  const swipe = (dx: number, dy: number) =>
-    calendar(page)
-      .locator(".fc-view-harness")
-      .first()
-      .evaluate(
-        (el, d) => {
-          const box = el.getBoundingClientRect();
-          const x = box.left + box.width / 2;
-          const y = box.top + 60;
-          const touch = (px: number, py: number) =>
-            new Touch({
-              identifier: 1,
-              target: el,
-              clientX: px,
-              clientY: py,
-            });
-          const fire = (type: string, t: Touch, list: Touch[]) =>
-            el.dispatchEvent(
-              new TouchEvent(type, {
-                bubbles: true,
-                cancelable: true,
-                touches: list,
-                changedTouches: [t],
-              }),
-            );
-          const a = touch(x, y);
-          fire("touchstart", a, [a]);
-          const b = touch(x + d.dx, y + d.dy);
-          fire("touchend", b, []);
-        },
-        { dx, dy },
-      );
+  const harness = calendar(page).locator(".fc-view-harness").first();
+  const swipe = (dx: number, dy: number) => swipeAcross(harness, dx, dy);
   await swipe(-30, 0);
   await expect(title).toHaveText(start);
   await swipe(-120, 150);
@@ -171,41 +196,67 @@ test("a horizontal swipe pages the calendar and a vertical one does not", async 
   expect(next).not.toBe(start);
 });
 
-test("a month chip fills the width and most of the height of its day", async ({
+test("month chips are thin single rows however many events a day has", async ({
   page,
+  db,
 }) => {
-  test.skip(page.viewportSize()!.width < 640, "mobile chips are thin");
-  const gig = seed.gigs.upcomingClub;
-  await showGigDate(page, gig.id, gig.title);
-  const cell = calendar(page).locator(`td[data-date="${gig.date}"]`);
-  const chips = cell.locator(".fc-event");
-  const n = await chips.count();
-  const c = (await cell.boundingBox())!;
-  const boxes = await Promise.all(
-    Array.from({ length: n }, (_, i) => chips.nth(i).boundingBox()),
+  const one = seed.gigs.upcomingClub;
+  const day = (n: number) => shiftIso(one.date, n);
+  const long = "A very long gig title that cannot fit inside one day cell";
+  await db.insert(gigs).values(
+    [1, 1, 2, 2, 2, 2, 2].map((offset, i) => ({
+      bandId: seed.bands.nightOwls.id,
+      title: `${long} ${i}`,
+      date: day(offset),
+    })),
   );
-  const filled = boxes.reduce((sum, b) => sum + b!.height, 0);
-  expect(filled).toBeGreaterThan(c.height * 0.5);
-  expect(boxes[0]!.width).toBeGreaterThan(c.width - 12);
-});
-
-test("a month chip shows its time range under the title", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, "Phone chips show the title only");
-  const gig = seed.gigs.upcomingClub;
-  await showGigDate(page, gig.id, gig.title);
-  const chip = calendar(page)
-    .locator(`td[data-date="${gig.date}"] .fc-event`, { hasText: gig.title })
-    .first();
-  await expect(chip.getByTestId("chip-details")).toContainText("8:00 PM");
-  const head = (await chip.locator(".gr-chip-head").boundingBox())!;
-  const box = (await chip.boundingBox())!;
-  const details = (await chip.getByTestId("chip-details").boundingBox())!;
-  // The title row sits near the chip top (phone chips pad more) and the range below it.
-  expect(head.y - box.y).toBeLessThan(16);
-  expect(details.y).toBeGreaterThanOrEqual(head.y);
+  await showGigDate(page, one.id, one.title);
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const [date, shown] of [
+      [day(0), 1],
+      [day(1), 2],
+      [day(2), 3],
+    ] as const) {
+      const cell = calendar(page).locator(`td[data-date="${date}"]`);
+      await expect(
+        cell.locator(`${SHOWN_HARNESS} .fc-event`),
+        `${width}px ${date}`,
+      ).toHaveCount(shown);
+      await expect
+        .poll(() =>
+          cell.evaluate((el, sel) => {
+            const c = el.getBoundingClientRect();
+            const chips = [...el.querySelectorAll(`${sel} .fc-event`)];
+            const rows = [
+              ...chips,
+              ...el.querySelectorAll(".fc-daygrid-more-link"),
+            ].map((n) => n.getBoundingClientRect());
+            return chips.every((chip) => {
+              const r = chip.getBoundingClientRect();
+              const title = chip.querySelector<HTMLElement>(".gr-chip-title")!;
+              return (
+                r.height <= 20 &&
+                r.width > c.width - 12 &&
+                r.left >= c.left - 0.5 &&
+                r.right <= c.right + 0.5 &&
+                getComputedStyle(title).textOverflow === "ellipsis" &&
+                title.getBoundingClientRect().right <= r.right + 0.5
+              );
+            })
+              ? rows.every((r) => r.bottom <= c.bottom + 0.5)
+              : false;
+          }, SHOWN_HARNESS),
+        )
+        .toBe(true);
+      const gaps = await chipGaps(cell);
+      expect(gaps, `${width}px ${date}`).toHaveLength(shown - 1);
+      for (const gap of gaps) {
+        expect(gap, `${width}px ${date}`).toBeGreaterThanOrEqual(1);
+        expect(gap, `${width}px ${date}`).toBeLessThanOrEqual(2);
+      }
+    }
+  }
 });
 
 test("Month to Week keeps the paged-to month instead of snapping to today", async ({
@@ -248,27 +299,271 @@ test("month chips stay inside their day cell and clip long titles", async ({
   expect(bad).toEqual([]);
 });
 
-test("month chips reach the day cell bottom and the date area still adds an event", async ({
+test("from 640px up a chip opens its event, +N more lists the rest and empty space adds", async ({
   page,
+  db,
 }) => {
-  test.skip(page.viewportSize()!.width < 768, "desktop fill layout");
-  await page.goto("/events");
-  const cell = calendar(page)
-    .locator("td.fc-daygrid-day:has(.fc-event)")
-    .first();
-  await expect(cell).toBeVisible();
-  const date = await cell.getAttribute("data-date");
-  const gap = await cell.evaluate((el) => {
-    const bottom = el.getBoundingClientRect().bottom;
-    const chips = [...el.querySelectorAll(".fc-event")];
-    return (
-      bottom - Math.max(...chips.map((c) => c.getBoundingClientRect().bottom))
-    );
-  });
-  expect(gap).toBeLessThanOrEqual(4);
-  const box = (await cell.boundingBox())!;
-  await page.mouse.click(box.x + box.width - 6, box.y + 6);
-  await expect(page.getByTestId("split-viewport")).toBeVisible();
+  test.skip(page.viewportSize()!.width < 640, "wide layout");
+  const gig = seed.gigs.upcomingClub;
+  await db.insert(gigs).values(
+    ["Second", "Third", "Fourth"].map((title) => ({
+      bandId: seed.bands.nightOwls.id,
+      title,
+      date: gig.date,
+    })),
+  );
+  await showGigDate(page, gig.id, gig.title);
+  const cell = calendar(page).locator(`td[data-date="${gig.date}"]`);
+  await cell.locator(".fc-daygrid-more-link").click();
+  const popover = calendar(page).locator(".fc-popover");
+  await expect(popover.locator(".fc-event")).toHaveCount(4);
+  await popover.locator(".fc-popover-close").click();
+  await expect(popover).toHaveCount(0);
+
+  // "Second" is untimed, so it sorts ahead of the seeded gig into a shown row.
+  await cell
+    .locator(`${SHOWN_HARNESS} .fc-event`, { hasText: "Second" })
+    .click();
+  const drawer = page.getByRole("dialog", { name: "Second" });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Close" }).click();
+  await expect(drawer).toBeHidden();
+
+  const empty = shiftIso(gig.date, 1);
+  const free = calendar(page).locator(`td[data-date="${empty}"]`);
+  const box = (await free.boundingBox())!;
+  await free.click({ position: { x: 10, y: box.height - 6 } });
   const pane = await pickSide(page, "gig");
-  await expect(pane.getByLabel("Date", { exact: true })).toHaveValue(date!);
+  await expect(pane.getByLabel("Date", { exact: true })).toHaveValue(empty);
+  await expect(page.getByTestId("day-list")).toHaveCount(0);
+});
+
+test.describe("phone month view", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  const cellOf = (page: Page, date: string) =>
+    calendar(page).locator(`td.fc-daygrid-day[data-date="${date}"]`);
+
+  /** A real touch tap on a point of `target`, chips and links included. */
+  async function tap(page: Page, target: Locator, edge?: "bottom") {
+    await target.scrollIntoViewIfNeeded();
+    const b = (await target.boundingBox())!;
+    await page.touchscreen.tap(
+      b.x + b.width / 2,
+      edge ? b.y + b.height - 4 : b.y + b.height / 2,
+    );
+  }
+
+  const cards = (page: Page) => dayDrawer(page).getByTestId("agenda-card");
+
+  async function closeList(page: Page) {
+    await dayDrawer(page).getByRole("button", { name: "Close" }).click();
+    await expect(page.getByTestId("day-list")).toHaveCount(0);
+  }
+
+  test("a tap anywhere in a day box lists all of that day's events", async ({
+    page,
+    db,
+  }) => {
+    const gig = seed.gigs.upcomingClub;
+    const extra = ["Second", "Third", "Fourth", "Fifth"];
+    await db.insert(gigs).values(
+      extra.map((title) => ({
+        bandId: seed.bands.nightOwls.id,
+        title,
+        date: gig.date,
+      })),
+    );
+    await showGigDate(page, gig.id, gig.title);
+    const cell = cellOf(page, gig.date);
+    for (const [target, edge] of [
+      [cell.locator(`${SHOWN_HARNESS} .fc-event`).first()],
+      [cell.locator(".fc-daygrid-more-link")],
+      [cell.locator(".fc-daygrid-day-number")],
+      [cell, "bottom"],
+    ] as const) {
+      await tap(page, target, edge);
+      await expect(cards(page)).toHaveCount(extra.length + 1);
+      for (const title of [gig.title, ...extra])
+        await expect(cards(page).filter({ hasText: title })).toHaveCount(1);
+      await expect(page.getByTestId("split-viewport")).toHaveCount(0);
+      await expect(page).toHaveURL(/\/events$/);
+      await closeList(page);
+    }
+  });
+
+  test("an empty day lists only the add button, which starts an event there", async ({
+    page,
+  }) => {
+    const gig = seed.gigs.upcomingClub;
+    const empty = shiftIso(gig.date, 1);
+    await showGigDate(page, gig.id, gig.title);
+    await tap(page, cellOf(page, empty), "bottom");
+    const add = dayDrawer(page).getByRole("button", { name: "Add event" });
+    await expect(add).toBeVisible();
+    await expect(cards(page)).toHaveCount(0);
+    await expect(page.getByTestId("split-viewport")).toHaveCount(0);
+    await add.click();
+    await expect(page.getByTestId("day-list")).toHaveCount(0);
+    const pane = await pickSide(page, "gig");
+    await expect(pane.getByLabel("Date", { exact: true })).toHaveValue(empty);
+  });
+
+  test("tapping a listed event opens it", async ({ page }) => {
+    const gig = seed.gigs.upcomingClub;
+    await showGigDate(page, gig.id, gig.title);
+    await tap(page, cellOf(page, gig.date).locator(".fc-event"));
+    await cards(page).filter({ hasText: gig.title }).click();
+    await expect(page.getByTestId("day-list")).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: gig.title })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/gigs/(.*-)?${gig.id}$`));
+  });
+
+  test("an overnight gig is listed on both days it spans", async ({
+    page,
+    db,
+  }) => {
+    const gig = seed.gigs.upcomingClub;
+    const [first, second] = [shiftIso(gig.date, 1), shiftIso(gig.date, 2)];
+    await db.insert(gigs).values({
+      bandId: seed.bands.nightOwls.id,
+      title: "Overnight set",
+      date: first,
+      startsAt: new Date(`${first}T22:00:00Z`),
+      endsAt: new Date(`${second}T02:00:00Z`),
+      timeZone: "UTC",
+    });
+    await showGigDate(page, gig.id, gig.title);
+    for (const date of [first, second]) {
+      await tap(page, cellOf(page, date), "bottom");
+      await expect(cards(page)).toHaveCount(1);
+      await expect(cards(page)).toContainText("Overnight set");
+      await closeList(page);
+    }
+  });
+
+  test("a late gig with no later end is listed on the next day too", async ({
+    page,
+    db,
+  }) => {
+    const gig = seed.gigs.upcomingClub;
+    const [first, second] = [shiftIso(gig.date, 1), shiftIso(gig.date, 2)];
+    const startsAt = new Date(`${first}T23:30:00Z`);
+    await db.insert(gigs).values(
+      [null, startsAt].map((endsAt, i) => ({
+        bandId: seed.bands.nightOwls.id,
+        title: `Late set ${i}`,
+        date: first,
+        startsAt,
+        endsAt,
+        timeZone: "UTC",
+      })),
+    );
+    await showGigDate(page, gig.id, gig.title);
+    await expect(cellOf(page, first).locator(".fc-event")).toHaveCount(2);
+    // Chips that run into the next day use FullCalendar's absolute harness.
+    for (const gap of await chipGaps(cellOf(page, first))) {
+      expect(gap).toBeGreaterThanOrEqual(1);
+      expect(gap).toBeLessThanOrEqual(2);
+    }
+    for (const date of [first, second]) {
+      await tap(page, cellOf(page, date), "bottom");
+      await expect(cards(page)).toHaveCount(2);
+      await closeList(page);
+    }
+  });
+
+  for (const kind of ["gig", "practice"] as const) {
+    test(`a day tap asks before dropping unsaved ${kind} edits`, async ({
+      page,
+    }) => {
+      // The drawer covers the grid at phone heights; this one leaves it tappable.
+      await page.setViewportSize({ width: 390, height: 3600 });
+      const [path, name] =
+        kind === "gig"
+          ? [`/gigs/${seed.gigs.upcomingClub.id}`, seed.gigs.upcomingClub.title]
+          : [
+              `/practices/${seed.practice.seriesId}?date=${seed.practice.moved.startsAt.slice(0, 10)}`,
+              seed.practice.title,
+            ];
+      await page.goto(path);
+      const drawer = page.getByRole("dialog", { name });
+      await drawer.getByRole("button", { name: "Edit details" }).click();
+      const field = drawer.getByLabel("Title");
+      await field.fill("Unsaved title");
+      const day = calendar(page)
+        .locator("[data-grid] td.fc-daygrid-day")
+        .nth(1);
+      const prompt = page.getByRole("alertdialog");
+
+      await tap(page, day.locator(".fc-daygrid-day-top"));
+      await expect(prompt).toContainText("Discard changes?");
+      await prompt.getByRole("button", { name: "Keep editing" }).click();
+      await expect(prompt).toHaveCount(0);
+      await expect(field).toHaveValue("Unsaved title");
+      await expect(page.getByTestId("day-list")).toHaveCount(0);
+
+      await tap(page, day.locator(".fc-daygrid-day-top"));
+      await prompt.getByRole("button", { name: "Discard" }).click();
+      await expect(dayDrawer(page)).toBeVisible();
+      await expect(drawer).toHaveCount(0);
+      await expect(page).toHaveURL(/\/events$/);
+    });
+  }
+
+  test("another day switches the open list and the listed day closes it", async ({
+    page,
+  }) => {
+    const gig = seed.gigs.upcomingClub;
+    await showGigDate(page, gig.id, gig.title);
+    // The first week sits above the short list of an empty day.
+    const days = calendar(page).locator("td.fc-daygrid-day");
+    await tap(page, days.nth(1));
+    const first = await dayDrawer(page)
+      .locator("[data-slot=drawer-title]")
+      .textContent();
+    await tap(page, days.nth(2));
+    await expect(page.locator("[data-vaul-drawer]")).toHaveCount(1);
+    await expect(
+      dayDrawer(page).locator("[data-slot=drawer-title]"),
+    ).not.toHaveText(first!);
+    await tap(page, days.nth(2));
+    await expect(page.locator("[data-vaul-drawer]")).toHaveCount(0);
+  });
+
+  test("swiping between months does not open the day list", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(
+      browserName === "webkit",
+      "WebKit cannot construct synthetic touches",
+    );
+    // Wide enough that a swipe can start and end inside one day cell.
+    await page.setViewportSize({ width: 430, height: 844 });
+    await page.goto("/events");
+    const title = page.getByTestId("calendar-title");
+    const cell = calendar(page).locator("[data-grid] td.fc-daygrid-day").nth(9);
+    await expect(cell).toBeVisible();
+    const start = (await title.textContent())!;
+    const width = (await cell.boundingBox())!.width;
+    await swipeAcross(cell, 0);
+    await expect(dayDrawer(page)).toBeVisible();
+    await closeList(page);
+    await swipeAcross(cell, -(width - 2));
+    await expect(title).not.toHaveText(start);
+    await expect(page.getByTestId("day-list")).toHaveCount(0);
+  });
+
+  test("a week view slot still starts a new event", async ({ page }) => {
+    await page.goto("/events");
+    await page.getByRole("radio", { name: "Week" }).click();
+    await expect(calendar(page)).toHaveAttribute("data-view", "week");
+    await tap(
+      page,
+      calendar(page).locator(".fc-timegrid-slot-lane[data-time='19:00:00']"),
+    );
+    await expect(page.getByTestId("split-viewport")).toBeVisible();
+    await expect(page.getByTestId("day-list")).toHaveCount(0);
+  });
 });

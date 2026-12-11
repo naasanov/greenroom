@@ -12,6 +12,7 @@ import {
   AVA,
   calendar,
   eventIn,
+  openFromMonth,
   isoDay,
   expectDaysShown,
   seedBandFrozen,
@@ -41,7 +42,7 @@ test("opening an event updates the URL without remounting the calendar", async (
       }
     ).__mark = 1;
   });
-  await eventIn(page, gig.title).click();
+  await openFromMonth(page, gig.title);
   await expect(page).toHaveURL(new RegExp(`/gigs/(.*-)?${gig.id}$`));
   const drawer = dialog(page, gig.title);
   await expect(drawer).toContainText("8:00 PM");
@@ -65,7 +66,7 @@ test("opening a gig puts its title slug in the URL and the plain uuid URL still 
 }) => {
   const gig = seed.gigs.upcomingClub;
   await showGigDate(page, gig.id, gig.title);
-  await eventIn(page, gig.title).click();
+  await openFromMonth(page, gig.title);
   const slug = gig.title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -100,7 +101,7 @@ test("tapping another event while one is open switches to it", async ({
   const b = seed.gigs.upcomingClub;
   await showGigDate(page, a.id, a.title);
   await expectDaysShown(page, a.date, b.date);
-  await eventIn(page, a.title).click();
+  await openFromMonth(page, a.title);
   await expect(dialog(page, a.title)).toBeVisible();
   await eventIn(page, b.title).dispatchEvent("click");
   await expect(dialog(page, b.title)).toBeVisible();
@@ -718,7 +719,7 @@ test("the view state toggles Show on public calendar and saves immediately", asy
 }) => {
   const gig = seed.gigs.upcomingClub;
   await showGigDate(page, gig.id, gig.title);
-  await eventIn(page, gig.title).click();
+  await openFromMonth(page, gig.title);
   const drawer = dialog(page, gig.title);
   const toggle = drawer.getByRole("switch", {
     name: "Show on public calendar",

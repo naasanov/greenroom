@@ -267,8 +267,8 @@ export function GigDrawer({
   /** Sits left of the agenda sheet on wide screens instead of left of the FAB column. */
   beside?: boolean;
   onClose: () => void;
-  /** Receives a function that closes the drawer, asking first when it has unsaved edits. */
-  registerClose?: (close: (() => void) | null) => void;
+  /** Receives a closer that asks first about unsaved edits, then runs `then` once closed. */
+  registerClose?: (close: ((then?: () => void) => void) | null) => void;
 }) {
   const update = useUpdateGig(bandId, gigId);
   const remove = useDeleteGig(bandId, gigId);
@@ -305,14 +305,21 @@ export function GigDrawer({
     }
   }, [setlistAsideOpen, setRosterOpen, setMemberSheetId]);
 
-  const requestClose = () => (dirty ? setDiscard("close") : onClose());
+  const afterClose = useRef<(() => void) | undefined>(undefined);
+  const requestClose = (then?: () => void) => {
+    // A bare repeat request keeps the follow-up of the prompt already open.
+    if (then) afterClose.current = then;
+    if (dirty) return setDiscard("close");
+    onClose();
+    then?.();
+  };
   const requestCloseRef = useRef(requestClose);
   useEffect(() => {
     requestCloseRef.current = requestClose;
   });
   useEffect(() => {
     if (!open || !registerClose) return;
-    registerClose(() => requestCloseRef.current());
+    registerClose((then) => requestCloseRef.current(then));
     return () => registerClose(null);
   }, [open, registerClose]);
   const cancelEdit = () => (dirty ? setDiscard("cancel") : setEditing(false));
@@ -391,13 +398,19 @@ export function GigDrawer({
 
       <DiscardChangesDialog
         open={discard !== null}
-        onOpenChange={(open) => !open && setDiscard(null)}
+        onOpenChange={(open) => {
+          if (open) return;
+          afterClose.current = undefined;
+          setDiscard(null);
+        }}
         onDiscard={() => {
           const action = discard;
+          const then = afterClose.current;
           setDiscard(null);
           setDirty(false);
-          if (action === "close") onClose();
-          else setEditing(false);
+          if (action !== "close") return setEditing(false);
+          onClose();
+          then?.();
         }}
       />
       <ConfirmDialog

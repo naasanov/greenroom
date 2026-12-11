@@ -14,6 +14,7 @@ import type {
 import { Fab } from "@/components/app/fab";
 import { AgendaButton, AgendaSheet } from "@/components/events/agenda-sheet";
 import type { CreatedEvent } from "@/components/events/create-drawer";
+import { DayDrawer } from "@/components/events/day-drawer";
 import {
   EventCalendar,
   type CalendarMode,
@@ -265,11 +266,12 @@ export function EventsTab({
   // Calendar data.
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
   const events = useEvents(bandId, range);
-  const onRangeChange = useCallback(
-    (next: { from: string; to: string }) =>
-      setRange((r) => (r?.from === next.from && r.to === next.to ? r : next)),
-    [],
-  );
+  // The day whose event list is open; phone month view only.
+  const [day, setDay] = useState<string | null>(null);
+  const onRangeChange = useCallback((next: { from: string; to: string }) => {
+    setDay(null);
+    setRange((r) => (r?.from === next.from && r.to === next.to ? r : next));
+  }, []);
   const eventList = useMemo(() => events.data ?? [], [events.data]);
   const fallbackTitle = useMemo(() => {
     if (!sel) return undefined;
@@ -292,6 +294,11 @@ export function EventsTab({
     },
     [],
   );
+  /** Closes any open event and starts a fresh create form on `date`. */
+  const startCreate = (date: string) => {
+    if (selRef.current) go(null, "replace");
+    setCreate((c) => ({ open: true, date, nonce: c.nonce + 1 }));
+  };
   const openCreate = (date: string) => {
     // The outside pointerdown already closed (or guarded) the drawer for the
     // day it shows, so the click that follows must not reopen it.
@@ -299,24 +306,45 @@ export function EventsTab({
     if (date && create.date === date) {
       if (create.open || (closed && performance.now() - closed < 600)) return;
     }
-    const reopen = () => {
-      if (selRef.current) go(null, "replace");
-      setCreate((c) => ({ open: true, date, nonce: c.nonce + 1 }));
-    };
     // A different day while the form holds input asks before replacing it.
-    if (create.open && createGuard.current?.(reopen)) return;
-    reopen();
+    if (create.open && createGuard.current?.(() => startCreate(date))) return;
+    startCreate(date);
   };
+  // The day list replaces any open event or create drawer.
+  const phone = useMediaQuery("(max-width: 639px)");
+  // Tapping the listed day closes its list, whether the outside-tap dismissal
+  // (deferred to click by Radix) lands before or after the day click.
+  const dayAtPress = useRef<string | null>(null);
+  const openDay = (date: string) => {
+    if (date === dayAtPress.current) return setDay(null);
+    const show = () => {
+      if (selRef.current) go(null, "replace");
+      setCreate((c) => ({ ...c, open: false }));
+      setDay(date);
+    };
+    if (create.open && createGuard.current?.(show)) return;
+    // An open event closes first, asking if it has unsaved edits.
+    if (selRef.current && eventClose.current) return eventClose.current(show);
+    show();
+  };
+  if (day && (!active || !phone || mode !== "month" || sel || create.open))
+    setDay(null);
+  const dayEntries = useDrawerStack<{ date: string }>(
+    day ? { key: day, data: { date: day } } : null,
+  );
   // Close functions the open drawers register, so the FAB closes them through
   // their own unsaved-changes prompts.
   const createClose = useRef<(() => void) | null>(null);
-  const eventClose = useRef<(() => void) | null>(null);
+  const eventClose = useRef<((then?: () => void) => void) | null>(null);
   const registerCreateClose = useCallback((fn: (() => void) | null) => {
     createClose.current = fn;
   }, []);
-  const registerEventClose = useCallback((fn: (() => void) | null) => {
-    eventClose.current = fn;
-  }, []);
+  const registerEventClose = useCallback(
+    (fn: ((then?: () => void) => void) | null) => {
+      eventClose.current = fn;
+    },
+    [],
+  );
   // A press on the FAB first lands as an outside press that closes whatever is
   // open, so the click must know a drawer was open when the press began.
   const fabHadDrawer = useRef(false);
@@ -492,30 +520,32 @@ export function EventsTab({
           </p>
         ) : null}
 
-        <EventCalendar
-          mode={mode}
-          onModeChange={setMode}
-          focusDate={focusDate}
-          events={eventList}
-          onRangeChange={onRangeChange}
-          onDayClick={openCreate}
-          onEventClick={selectFromCalendar}
-          headerAction={
-            bandId ? (
-              <div className="flex items-center gap-1">
-                <AddToCalendarButton onClick={openInvites} />
-                <PublicCalendarExport bandId={bandId} />
-              </div>
-            ) : null
-          }
-          selectedEvent={
-            sel?.kind === "gig"
-              ? { type: "gig", id: sel.gigId }
-              : sel
-                ? { type: "practice", seriesId: sel.seriesId, date: sel.date }
-                : null
-          }
-        />
+        <div onPointerDownCapture={() => (dayAtPress.current = day)}>
+          <EventCalendar
+            mode={mode}
+            onModeChange={setMode}
+            focusDate={focusDate}
+            events={eventList}
+            onRangeChange={onRangeChange}
+            onDayClick={phone && mode === "month" ? openDay : openCreate}
+            onEventClick={selectFromCalendar}
+            headerAction={
+              bandId ? (
+                <div className="flex items-center gap-1">
+                  <AddToCalendarButton onClick={openInvites} />
+                  <PublicCalendarExport bandId={bandId} />
+                </div>
+              ) : null
+            }
+            selectedEvent={
+              sel?.kind === "gig"
+                ? { type: "gig", id: sel.gigId }
+                : sel
+                  ? { type: "practice", seriesId: sel.seriesId, date: sel.date }
+                  : null
+            }
+          />
+        </div>
 
         {bandId ? (
           <CalendarInvitesDialog
@@ -563,6 +593,29 @@ export function EventsTab({
             onCreated={openCreated}
           />
         ) : null}
+
+        {dayEntries.map((entry) => {
+          const { date } = entry.data;
+          // A late outside-tap close only applies to the day it was shown for.
+          const closeDay = () => setDay((d) => (d === date ? null : d));
+          return (
+            <DayDrawer
+              key={entry.id}
+              open={entry.open}
+              date={date}
+              events={eventList}
+              onClose={closeDay}
+              onSelect={(ev) => {
+                closeDay();
+                selectFromCalendar(ev);
+              }}
+              onAdd={() => {
+                closeDay();
+                startCreate(date);
+              }}
+            />
+          );
+        })}
 
         {drawerEntries.map((entry) => {
           const { sel: target, bandId: drawerBand } = entry.data;

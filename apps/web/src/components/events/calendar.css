@@ -104,12 +104,10 @@
   margin: 0;
   padding: 0 0.125rem 0.125rem;
 }
-/* Whole-pixel row heights and gaps keep stacked chips from overlapping. */
-.gr-cal .fc .fc-daygrid-event-harness {
-  margin-top: 2px;
-}
+/* The gap between stacked chips sits inside each harness, where FullCalendar's
+   height measurement includes it; it sets the harness margin-top inline. */
 .gr-cal .fc .fc-daygrid-event {
-  margin: 0;
+  margin: 1px 0 0;
 }
 .gr-cal .fc .fc-daygrid-more-link {
   margin: 0 0.25rem;
@@ -264,45 +262,6 @@
   }
 }
 
-/* Month chip: title row on top, detail lines below. Lines that do not fit wrap
-   into a clipped second column, so a short chip shows only its title row. */
-.gr-cal .gr-chip-head {
-  display: flex;
-  min-width: 0;
-  flex: none;
-  align-items: center;
-  gap: 0.25rem;
-}
-.gr-cal .gr-chip-details {
-  display: none;
-}
-@media (min-width: 640px) {
-  .gr-cal .fc .fc-dayGridMonth-view .gr-chip {
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: flex-start;
-    gap: 0;
-  }
-  .gr-cal .fc .fc-dayGridMonth-view .gr-chip-details {
-    display: flex;
-    min-height: 0;
-    flex: 1 1 0;
-    flex-flow: column wrap;
-    overflow: hidden;
-    padding-left: 0.625rem;
-    font-size: 0.625rem;
-    line-height: 0.875rem;
-    opacity: 0.8;
-  }
-  .gr-cal .gr-chip-detail {
-    width: 100%;
-    flex: none;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-}
-
 /* At every width the chip ancestors are width-bound and clip, so a long title
    ellipsizes inside its day cell instead of bleeding into the next one. */
 .gr-cal .fc .fc-dayGridMonth-view .fc-daygrid-event-harness {
@@ -317,65 +276,17 @@
   min-width: 0;
   overflow: hidden;
 }
-.gr-cal .fc .fc-dayGridMonth-view .fc-daygrid-event-harness .gr-chip,
-.gr-cal .fc .fc-dayGridMonth-view .gr-chip-head {
+.gr-cal .fc .fc-dayGridMonth-view .fc-daygrid-event-harness .gr-chip {
   width: 100%;
   min-width: 0;
   overflow: hidden;
 }
 
-/* From 640px up, month chips fill the day cell and split its height evenly.
-   Below that they keep FullCalendar's natural-height single-row layout. */
-@media (min-width: 640px) {
-  .gr-cal .fc .fc-dayGridMonth-view .fc-daygrid-day-frame {
-    display: flex;
-    flex-direction: column;
+/* Below 640px a tap anywhere in a month day, chips included, lands on the day
+   itself, which lists that day's events. */
+@media (max-width: 639px) {
+  .gr-cal .fc .fc-dayGridMonth-view .fc-event.gr-event,
+  .gr-cal .fc .fc-dayGridMonth-view .fc-daygrid-more-link {
+    pointer-events: none;
   }
-  .gr-cal .fc .fc-dayGridMonth-view .fc-daygrid-day-events {
-    display: flex;
-    flex: 1 1 0;
-    flex-direction: column;
-    min-height: 0;
-  }
-  .gr-cal
-    .fc
-    .fc-dayGridMonth-view
-    .fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs) {
-    display: flex;
-    flex: 1 1 0;
-    min-width: 0;
-    min-height: 1.25rem;
-  }
-  .gr-cal
-    .fc
-    .fc-dayGridMonth-view
-    .fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs)
-    > .fc-event {
-    display: flex;
-    width: 100%;
-    min-width: 0;
-    min-height: 100%;
-    align-items: stretch;
-    overflow: hidden;
-  }
-  .gr-cal
-    .fc
-    .fc-dayGridMonth-view
-    .fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs)
-    .fc-event-main {
-    display: flex;
-    min-width: 0;
-    flex: 1;
-  }
-  .gr-cal
-    .fc
-    .fc-dayGridMonth-view
-    .fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs)
-    .gr-chip {
-    width: 100%;
-    padding-block: 0.1875rem 0;
-  }
-}
-.gr-cal .fc .fc-dayGridMonth-view .fc-daygrid-day-bottom {
-  flex: none;
 }
