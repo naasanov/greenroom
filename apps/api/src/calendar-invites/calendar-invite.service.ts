@@ -176,15 +176,6 @@ export class CalendarInviteService {
     });
   }
 
-  /** Turns invites on or off for a user; turning them on catches up on upcoming events. */
-  async setEnabled(userId: string, enabled: boolean): Promise<void> {
-    await this.db
-      .update(users)
-      .set({ calendarInvitesEnabled: enabled })
-      .where(eq(users.id, userId));
-    await this.queue.user(userId);
-  }
-
   /**
    * Runs an RSVP change that came from the member's own calendar. When the member's
    * invite was current before the change, its stored hash moves to the new state without
