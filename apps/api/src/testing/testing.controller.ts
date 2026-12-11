@@ -232,7 +232,9 @@ export class TestingController {
     ) {
       throw new BadRequestException("userId and enabled are required");
     }
-    await this.invites.setEnabled(body.userId, body.enabled);
+    await this.auth.updateProfile(body.userId, {
+      calendarInvitesEnabled: body.enabled,
+    });
     return { ok: true };
   }
 
