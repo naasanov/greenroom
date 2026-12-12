@@ -108,6 +108,13 @@ export class TestApi {
     return links;
   }
 
+  /** SQL statements the API issued since the last clear; `clear` empties the log after reading. */
+  async dbQueries(clear = false): Promise<string[]> {
+    return this.call<string[]>("get", "db/queries", {
+      params: clear ? { clear: "1" } : {},
+    });
+  }
+
   /** Calendar invite emails the fake captured (optionally for one address); `clear` empties the log. */
   async calendarInvitesFor(
     to?: string,

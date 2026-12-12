@@ -3,7 +3,7 @@
 import { ExternalLink } from "lucide-react";
 import { useMemo, useState } from "react";
 import { BottomDrawer } from "@/components/app/bottom-drawer";
-import { parseLink } from "@/components/app/link-list";
+import { parseLink } from "@/components/app/parse-link";
 import { Button } from "@/components/ui/button";
 import { useSongReferences } from "@/lib/queries/songs";
 import { cn } from "@/lib/utils";

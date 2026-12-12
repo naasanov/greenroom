@@ -3,7 +3,6 @@ import { Inject, Injectable } from "@nestjs/common";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { magicLinkTokens, users, type Database } from "@greenroom/db";
 import type { User } from "@greenroom/shared";
-import { CalendarInviteService } from "../calendar-invites/calendar-invite.service.js";
 import { CalendarInviteQueue } from "../calendar-invites/calendar-invite.queue.js";
 import { DRIZZLE } from "../db/db.constants.js";
 import { EMAIL, type EmailAdapter } from "../integrations/index.js";
@@ -18,7 +17,6 @@ export class AuthService {
     @Inject(DRIZZLE) private readonly db: Database,
     @Inject(EMAIL) private readonly email: EmailAdapter,
     private readonly invites: CalendarInviteQueue,
-    private readonly inviteService: CalendarInviteService,
   ) {}
 
   async sendMagicLink(email: string, redirectTo?: string): Promise<void> {
@@ -132,9 +130,8 @@ export class AuthService {
     if (patch.avatarUrl !== undefined) set.avatarUrl = patch.avatarUrl;
     if (patch.calendarEmail !== undefined)
       set.calendarEmail = patch.calendarEmail;
-    // setEnabled writes the flag itself and queues the catch-up reconcile.
     if (patch.calendarInvitesEnabled !== undefined)
-      await this.inviteService.setEnabled(userId, patch.calendarInvitesEnabled);
+      set.calendarInvitesEnabled = patch.calendarInvitesEnabled;
     if (Object.keys(set).length === 0) {
       const [u] = await this.db
         .select()
@@ -147,7 +144,12 @@ export class AuthService {
       .set(set)
       .where(eq(users.id, userId))
       .returning();
-    if (patch.calendarEmail !== undefined) {
+    // Queued after the single write, so a reconcile reads the flag and address together.
+    // Unchanged values queue too; turning invites on catches up on upcoming events.
+    if (
+      patch.calendarEmail !== undefined ||
+      patch.calendarInvitesEnabled !== undefined
+    ) {
       await this.invites.user(userId);
     }
     return await toUser(this.db, updated!);

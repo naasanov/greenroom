@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../src/fixtures.js";
 
 test.beforeEach(async ({ page }) => {
@@ -86,6 +86,64 @@ test("right sheet slides in and out", async ({ page }) => {
     .not.toBe("0px");
 });
 
+/**
+ * Clicks `trigger`, then in the same task as the sheet's commit to `state`
+ * (before any frame) reads its visibility and tries to focus its Close button.
+ */
+async function focusOnCommit(trigger: Locator, state: "open" | "closed") {
+  return trigger.evaluate(
+    (el: HTMLElement, state) =>
+      new Promise<{ visibility: string; focused: boolean }>((resolve) => {
+        const sheet = document.querySelector<HTMLElement>(
+          '[data-testid="right-sheet"]',
+        )!;
+        new MutationObserver((_, observer) => {
+          if (sheet.dataset.state !== state) return;
+          observer.disconnect();
+          const close = sheet.querySelector<HTMLElement>(
+            '[aria-label="Close"]',
+          );
+          (document.activeElement as HTMLElement | null)?.blur();
+          close!.focus();
+          resolve({
+            visibility: getComputedStyle(sheet).visibility,
+            focused: document.activeElement === close,
+          });
+        }).observe(sheet, { attributes: true });
+        el.click();
+      }),
+    state,
+  );
+}
+
+test("right sheet takes focus on open and hides after sliding out", async ({
+  page,
+}) => {
+  const sheet = page.getByTestId("right-sheet");
+  const close = sheet.locator('[aria-label="Close"]');
+  await sheet.waitFor({ state: "attached" });
+
+  const row = page
+    .locator("#sheet")
+    .getByRole("button", { name: /Midnight City/ });
+  expect(await focusOnCommit(row, "open")).toEqual({
+    visibility: "visible",
+    focused: true,
+  });
+  await expect(close).toBeFocused();
+
+  // Still visible as the slide-out starts, hidden once it ends. `inert` blocks
+  // focus from the start of the close.
+  expect(await focusOnCommit(close, "closed")).toEqual({
+    visibility: "visible",
+    focused: false,
+  });
+  await expect(sheet).toHaveCSS("visibility", "hidden");
+  await expect(sheet).toBeHidden();
+  await close.evaluate((el: HTMLElement) => el.focus());
+  await expect(close).not.toBeFocused();
+});
+
 test("right sheet does not animate with reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const sheet = page.getByTestId("right-sheet");
@@ -120,29 +178,23 @@ test("reference values render as links only when they are URLs", async ({
   await expect(section.getByText("Nothing here yet.")).toBeVisible();
 });
 
-test("parseLink accepts real hosts and rejects look-alikes", async ({
+test("an edited reference renders as a link only when its value is one", async ({
   page,
 }) => {
   const section = page.locator("#links");
   await section.scrollIntoViewIfNeeded();
-  await section.getByRole("button", { name: "Edit reference" }).click();
   const value = section.getByLabel("Reference value").nth(2);
+  const links = section.locator("a[data-testid=reference-link]");
 
-  const cases: [string, boolean][] = [
-    ["songsterr.com/a/wsa/x", true],
-    ["youtu.be/x", true],
-    ["http://example.org", true],
-    ["105.5", false],
-    ["v1.2", false],
-    ["F#", false],
-    ["Capo 2", false],
-    ["3.5 min", false],
+  // The accept and reject table is covered by parse-link.test.ts.
+  const cases: [string, number][] = [
+    ["youtu.be/x", 3],
+    ["105.5", 2],
   ];
-  for (const [text, isLink] of cases) {
+  for (const [text, count] of cases) {
+    await section.getByRole("button", { name: "Edit reference" }).click();
     await value.fill(text);
     await section.getByRole("button", { name: "Done" }).click();
-    const link = section.locator("a[data-testid=reference-link]");
-    await expect(link, text).toHaveCount(isLink ? 3 : 2);
-    await section.getByRole("button", { name: "Edit reference" }).click();
+    await expect(links, text).toHaveCount(count);
   }
 });

@@ -95,7 +95,10 @@ export function RightSheet({
           ? "fixed md:top-[calc(env(safe-area-inset-top)+3.5rem+1px)]"
           : "absolute",
         "inset-y-0 right-0 z-40 flex w-full flex-col overflow-hidden bg-card shadow-lift transition-[translate,visibility] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:w-[26rem] md:rounded-l-3xl md:border-l",
-        open ? "visible translate-x-0" : "invisible translate-x-full",
+        // Visibility transitions only on close: a hidden element refuses focus().
+        open
+          ? "visible translate-x-0 transition-[translate]"
+          : "invisible translate-x-full",
         className,
       )}
     >

@@ -197,6 +197,13 @@
       "when": 1796195521192,
       "tag": "0027_setlist_link",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796595067941,
+      "tag": "0028_audio_markers",
+      "breakpoints": true
     }
   ]
 }

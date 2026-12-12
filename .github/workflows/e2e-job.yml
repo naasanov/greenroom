@@ -1,0 +1,131 @@
+name: E2E job
+
+# The browser test job behind e2e, e2e-staging and e2e-quarantine in ci.yml.
+on:
+  workflow_call:
+    inputs:
+      suite:
+        description: shard, staging or quarantine
+        type: string
+        required: true
+      report-name:
+        description: Artifact name for the Playwright report
+        type: string
+        required: true
+      project:
+        description: Playwright project (shard and quarantine suites)
+        type: string
+      shard:
+        description: Shard index (shard suite)
+        type: number
+      total:
+        description: Shard count (shard suite)
+        type: number
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    # Quarantine failures never fail the calling workflow.
+    continue-on-error: ${{ inputs.suite == 'quarantine' }}
+    # Image tag must match the installed @playwright/test version.
+    container: mcr.microsoft.com/playwright:v1.64.1-noble
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: greenroom
+          POSTGRES_PASSWORD: greenroom
+          POSTGRES_DB: greenroom_test
+        options: >-
+          --health-cmd "pg_isready -U greenroom -d greenroom_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://greenroom:greenroom@postgres:5432/greenroom_test
+      # The service container host is `postgres`, not localhost.
+      ALLOW_REMOTE_DB: 1
+      E2E_WORKERS: 2
+    steps:
+      # An unrecognized suite would skip every test step and pass.
+      - name: Reject unknown suite
+        if: ${{ !contains(fromJSON('["shard","staging","quarantine"]'), inputs.suite) }}
+        run: exit 1
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Run e2e shard
+        if: inputs.suite == 'shard'
+        shell: bash
+        run: |
+          FILES=$(node apps/e2e/scripts/run-shard.mjs --project=${{ inputs.project }} --shard=${{ inputs.shard }}/${{ inputs.total }})
+          if [ -z "$FILES" ]; then echo "No spec files in this shard"; exit 0; fi
+          # Quarantined tests (apps/e2e/quarantine.json) run in the non-blocking quarantine suite.
+          SKIP=$(node apps/e2e/scripts/run-shard.mjs --project=${{ inputs.project }} --quarantined=grep)
+          ARGS=(--project=${{ inputs.project }} $FILES --reporter=github,html,json)
+          if [ -n "$SKIP" ]; then ARGS+=("--grep-invert=$SKIP"); fi
+          pnpm test:e2e -- "${ARGS[@]}"
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/timings.json
+
+      - name: Run staging build specs
+        if: inputs.suite == 'staging'
+        shell: bash
+        run: |
+          FILES=$(node apps/e2e/scripts/run-shard.mjs --staging-build=files)
+          pnpm test:e2e -- --project=desktop $FILES --reporter=github,html,json
+        env:
+          # Inlined into the web bundle by the build that test:e2e runs.
+          NEXT_PUBLIC_STAGING: "1"
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/staging-results.json
+      # A skip here means the flag did not reach the tests, which would otherwise pass silently.
+      - name: Require every staging spec to have run
+        if: inputs.suite == 'staging'
+        shell: bash
+        run: |
+          node -e '
+            const { expected, flaky, skipped } = require("./staging-results.json").stats;
+            console.log(`passed ${expected}, flaky ${flaky}, skipped ${skipped}`);
+            process.exit(skipped === 0 && expected + flaky > 0 ? 0 : 1);
+          '
+
+      - name: Run quarantined e2e tests (one retry)
+        if: inputs.suite == 'quarantine'
+        id: quarantine
+        continue-on-error: true
+        shell: bash
+        run: |
+          FILES=$(node apps/e2e/scripts/run-shard.mjs --project=${{ inputs.project }} --quarantined=files)
+          GREP=$(node apps/e2e/scripts/run-shard.mjs --project=${{ inputs.project }} --quarantined=grep)
+          if [ -z "$FILES" ]; then echo "Nothing quarantined for this project"; exit 0; fi
+          pnpm test:e2e -- --project=${{ inputs.project }} $FILES "--grep=$GREP" --retries=1 --reporter=github,html
+      - name: Flag quarantine failure
+        if: steps.quarantine.outcome == 'failure'
+        shell: bash
+        run: |
+          echo "::warning::quarantined e2e specs failed (${{ inputs.project }}), non-blocking"
+          echo "Quarantined e2e specs failed (${{ inputs.project }}), non-blocking." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.suite == 'shard'
+        with:
+          name: timings-${{ inputs.project }}-${{ inputs.shard }}
+          path: timings.json
+          if-no-files-found: ignore
+          retention-days: 14
+      # The quarantine suite keeps its report on success too, since its test step never fails the job.
+      - uses: actions/upload-artifact@v4
+        if: failure() || (always() && inputs.suite == 'quarantine')
+        with:
+          name: ${{ inputs.report-name }}
+          path: |
+            apps/e2e/playwright-report
+            apps/e2e/test-results
+          if-no-files-found: ${{ inputs.suite == 'quarantine' && 'ignore' || 'warn' }}
+          retention-days: 7

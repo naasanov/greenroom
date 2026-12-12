@@ -135,7 +135,7 @@ test("email invites turn on with an optional address and can be turned off", asy
     .getByLabel("Use a different email (optional)")
     .fill("ava@outlook.test");
   await dialog.getByTestId("calendar-invites-save").click();
-  // The API writes the enabled flag and the address in two statements, so wait on both.
+  // The save is asynchronous, so poll until the stored values arrive.
   await expect
     .poll(async () => {
       const u = await stored(db)();

@@ -89,3 +89,9 @@ export function quarantineGrep(entries) {
 export const quarantineFiles = (entries) => [
   ...new Set(entries.map((e) => e.file)),
 ];
+
+// Spec files that gate on the staging web build; the e2e-staging CI job runs exactly these.
+export const stagingBuildSpecs = (specs, dir = join(E2E_DIR, "tests")) =>
+  specs.filter((f) =>
+    readFileSync(join(dir, f), "utf8").includes("NEXT_PUBLIC_STAGING"),
+  );

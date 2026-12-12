@@ -2,10 +2,10 @@
 name: escalate-unexplained-test-failures
 description: When a Sonnet build agent cannot find the cause of a failing or flaky test, escalate the unit to an Opus agent instead of quarantining the test
 type: feedback
-applies-to: apps/e2e/**
+applies-to: all
 ---
 
-Owner instruction (2026-11-25, #137): quarantine is not the answer to a failure nobody can explain.
+Owner instruction (2026-11-23 and 2026-11-25, #137): quarantine is not the answer to a failure nobody can explain.
 
 **Why:** a quarantined spec stops guarding its area, and the cause stays unknown.
 

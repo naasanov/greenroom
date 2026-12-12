@@ -29,6 +29,9 @@ The `/__test__` routes exist only when `INTEGRATIONS_MODE=fake` and `NODE_ENV` i
 
 Note: `NEXT_PUBLIC_*` vars are inlined at web build time, so the web build reads the API URL from the build environment.
 
+## CI jobs
+`e2e`, `e2e-staging` and `e2e-quarantine` in `.github/workflows/ci.yml` all call `.github/workflows/e2e-job.yml`, which holds the Playwright container image, Postgres service, env and steps. Matrices and artifact report names are set in `ci.yml`. Checks show as `<job name> / run`.
+
 ## CI sharding
 CI splits specs into duration-balanced shards (not Playwright's count-based `--shard`) using `shard-plan.json`.
 `scripts/run-shard.mjs --project=X --shard=i/n` prints the `tests/*.spec.ts` filters for a shard; `--verify` (run in the `checks` job) fails unless every shard set covers each spec exactly once.
@@ -36,6 +39,10 @@ Specs missing from the plan go to the lightest shard by the project's median fil
 
 Refresh the plan from a recent run: `gh run download <run> -p 'timings-*' -D /tmp/timings`, then `node apps/e2e/scripts/shard-plan.mjs /tmp/timings --shards desktop=3,mobile=5` (add `--check` alone to print predicted per-shard seconds).
 If you change shard counts, update the `e2e` matrix in `.github/workflows/ci.yml` to match.
+
+## Staging build specs
+`NEXT_PUBLIC_STAGING` is inlined at web build time, so staging-only UI needs its own build. A spec that depends on it skips unless the variable is `1` and must mention `NEXT_PUBLIC_STAGING` in its own source: that is how `run-shard.mjs --staging-build=files` picks the files for the `e2e-staging` CI job (desktop only). The job fails if any test in those files is skipped. The e2e shards build without the flag and skip them.
+Run locally with `NEXT_PUBLIC_STAGING=1 pnpm test:e2e -- --project=desktop staging`.
 
 ## Fake Drive latency and call log
 `FAKE_DRIVE_LATENCY_MS` (default 0) delays every fake Drive call (`getFile`, `listChildren`, `createFolder`, `rename`, `move`, `trash`, `updateContent`, `download`, `getThumbnail`) to mimic network time; export it before starting the API. `GET /__test__/media/calls` lists the adapter calls made since the last reset (`?clear=1` empties the log), used to assert how many Drive round trips a request needs. `DRIVE_ANCESTRY_CACHE_TTL_MS` (default 60000, 0 disables) controls the API's folder-ancestry cache; `/__test__/media/external` edits and `reset` clear it.
