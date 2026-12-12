@@ -29,6 +29,9 @@ The `/__test__` routes exist only when `INTEGRATIONS_MODE=fake` and `NODE_ENV` i
 
 Note: `NEXT_PUBLIC_*` vars are inlined at web build time, so the web build reads the API URL from the build environment.
 
+## CI jobs
+`e2e`, `e2e-staging` and `e2e-quarantine` in `.github/workflows/ci.yml` all call `.github/workflows/e2e-job.yml`, which holds the Playwright container image, Postgres service, env and steps. Matrices and artifact report names are set in `ci.yml`. Checks show as `<job name> / run`.
+
 ## CI sharding
 CI splits specs into duration-balanced shards (not Playwright's count-based `--shard`) using `shard-plan.json`.
 `scripts/run-shard.mjs --project=X --shard=i/n` prints the `tests/*.spec.ts` filters for a shard; `--verify` (run in the `checks` job) fails unless every shard set covers each spec exactly once.
