@@ -123,7 +123,7 @@ export class MediaTestController {
     return { ok: true };
   }
 
-  /** Stops every injected `getFile` failure. */
+  /** Stops every injected Drive failure. */
   @Post("clear-failures")
   @HttpCode(200)
   clearFailures(): { ok: true } {
