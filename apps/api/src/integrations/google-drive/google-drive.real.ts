@@ -1,5 +1,4 @@
 import { Readable } from "node:stream";
-import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { auth as googleAuth, drive, type drive_v3 } from "@googleapis/drive";
 import {
   DRIVE_FOLDER_MIME,
@@ -26,6 +25,7 @@ import {
   parseReceivedBytes,
   thumbnailUrl,
 } from "./google-drive.mapping.js";
+import { isTransientDriveError } from "./google-drive.errors.js";
 
 const UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files";
 const UPLOAD_TIMEOUT_MS = 120_000;
@@ -48,8 +48,11 @@ function isNotFound(err: unknown): boolean {
   return httpStatus(err) === 404;
 }
 
+/** 404, or a 403 that is not a rate limit or quota. */
 function isInaccessible(err: unknown): boolean {
-  return isNotFound(err) || httpStatus(err) === 403;
+  return (
+    isNotFound(err) || (httpStatus(err) === 403 && !isTransientDriveError(err))
+  );
 }
 
 function driveFor(accessToken: string): drive_v3.Drive {
@@ -346,13 +349,22 @@ export class RealGoogleDriveAdapter implements GoogleDriveAdapter {
       signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
     });
     if (res.status === 404) return { status: "not-found" };
-    if (!res.ok || !res.body) {
-      throw new Error(`Drive thumbnail failed with status ${res.status}`);
+    if (!res.ok) {
+      // Status and body let the caller tell a rate limit from a definitive refusal.
+      throw Object.assign(
+        new Error(`Drive thumbnail failed with status ${res.status}`),
+        {
+          status: res.status,
+          response: { data: await res.text().catch(() => undefined) },
+        },
+      );
     }
+    // Buffered so a connection dropped mid-body fails this call, not the response.
+    const data = Buffer.from(await res.arrayBuffer());
     return {
       status: "ok",
-      stream: Readable.fromWeb(res.body as unknown as WebReadableStream),
-      size: Number(res.headers.get("content-length") ?? 0),
+      stream: Readable.from([data]),
+      size: data.length,
       name: meta.file.name,
     };
   }
