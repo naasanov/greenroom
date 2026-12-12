@@ -178,29 +178,23 @@ test("reference values render as links only when they are URLs", async ({
   await expect(section.getByText("Nothing here yet.")).toBeVisible();
 });
 
-test("parseLink accepts real hosts and rejects look-alikes", async ({
+test("an edited reference renders as a link only when its value is one", async ({
   page,
 }) => {
   const section = page.locator("#links");
   await section.scrollIntoViewIfNeeded();
-  await section.getByRole("button", { name: "Edit reference" }).click();
   const value = section.getByLabel("Reference value").nth(2);
+  const links = section.locator("a[data-testid=reference-link]");
 
-  const cases: [string, boolean][] = [
-    ["songsterr.com/a/wsa/x", true],
-    ["youtu.be/x", true],
-    ["http://example.org", true],
-    ["105.5", false],
-    ["v1.2", false],
-    ["F#", false],
-    ["Capo 2", false],
-    ["3.5 min", false],
+  // The accept and reject table is covered by parse-link.test.ts.
+  const cases: [string, number][] = [
+    ["youtu.be/x", 3],
+    ["105.5", 2],
   ];
-  for (const [text, isLink] of cases) {
+  for (const [text, count] of cases) {
+    await section.getByRole("button", { name: "Edit reference" }).click();
     await value.fill(text);
     await section.getByRole("button", { name: "Done" }).click();
-    const link = section.locator("a[data-testid=reference-link]");
-    await expect(link, text).toHaveCount(isLink ? 3 : 2);
-    await section.getByRole("button", { name: "Edit reference" }).click();
+    await expect(links, text).toHaveCount(count);
   }
 });
