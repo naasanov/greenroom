@@ -311,10 +311,13 @@ export class FilesService {
     const ctx = await this.structure.requireContext(bandId);
     const { file } = await this.resolve(ctx, fileId, new Map());
     if (isFolder(file)) throw notFound();
-    const result =
-      kind === "thumbnail"
-        ? await this.drive.getThumbnail(ctx.token, file.id)
-        : await this.drive.download(ctx.token, file.id, range);
+    const result = await this.structure.callDrive(
+      `${kind} fetch fileId=${file.id}`,
+      () =>
+        kind === "thumbnail"
+          ? this.drive.getThumbnail(ctx.token, file.id)
+          : this.drive.download(ctx.token, file.id, range),
+    );
     if (result.status === "not-found") throw notFound();
     return { file, result };
   }

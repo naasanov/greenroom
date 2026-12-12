@@ -467,10 +467,13 @@ export class MediaService {
     if (item.missing || item.trashedAt)
       throw new NotFoundException("File is no longer in Drive");
     const ctx = await this.structure.requireContext(bandId);
-    const result =
-      kind === "thumbnail"
-        ? await this.drive.getThumbnail(ctx.token, item.driveFileId)
-        : await this.drive.download(ctx.token, item.driveFileId, range);
+    const result = await this.structure.callDrive(
+      `${kind} fetch fileId=${item.driveFileId}`,
+      () =>
+        kind === "thumbnail"
+          ? this.drive.getThumbnail(ctx.token, item.driveFileId)
+          : this.drive.download(ctx.token, item.driveFileId, range),
+    );
     if (result.status === "not-found") {
       const file = await this.structure.lookupFile(ctx.token, item.driveFileId);
       if (file.status === "not-found") await this.markMissing(item.id);

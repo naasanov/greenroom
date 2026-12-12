@@ -1,6 +1,7 @@
 import {
   Inject,
   Injectable,
+  Logger,
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -9,7 +10,14 @@ import type { Response } from "express";
 import { gigs, mediaItems, type Database } from "@greenroom/db";
 import { MAX_ZIP_ITEMS } from "@greenroom/shared";
 import { DRIZZLE } from "../db/db.constants.js";
-import { DriveStructureService } from "./drive-structure.service.js";
+import {
+  isTransientDriveError,
+  type DriveDownloadResult,
+} from "../integrations/index.js";
+import {
+  DriveStructureService,
+  driveUnavailable,
+} from "./drive-structure.service.js";
 import { UUID_RE, contentDisposition } from "./media-util.js";
 
 /** Splits "name.ext" into stem and extension (extension includes the dot). */
@@ -29,9 +37,15 @@ export function dedupeName(name: string, used: Set<string>): string {
   return candidate;
 }
 
+/** A headed list of file names for the zip's text note, or "" when there are none. */
+const noteSection = (heading: string, names: string[]): string =>
+  names.length ? `${heading}\n${names.map((n) => `- ${n}`).join("\n")}\n` : "";
+
 /** Streams a zip of selected media items straight from Drive. */
 @Injectable()
 export class MediaZipService {
+  private readonly log = new Logger(MediaZipService.name);
+
   constructor(
     @Inject(DRIZZLE) private readonly db: Database,
     private readonly structure: DriveStructureService,
@@ -73,28 +87,47 @@ export class MediaZipService {
       if (gig) zipName = `${gig.title} media.zip`;
     }
 
-    res.setHeader("Content-Type", "application/zip");
-    res.setHeader(
-      "Content-Disposition",
-      contentDisposition("attachment", zipName),
-    );
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Cache-Control", "private, no-store");
     const archive = new ZipArchive({ store: true });
     archive.on("error", () => res.destroy());
     res.on("close", () => archive.abort());
-    archive.pipe(res);
+    // Headers wait for the first entry, so a failure before it can still answer 503.
+    let started = false;
+    const start = () => {
+      if (started) return;
+      started = true;
+      res.setHeader("Content-Type", "application/zip");
+      res.setHeader(
+        "Content-Disposition",
+        contentDisposition("attachment", zipName),
+      );
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "private, no-store");
+      archive.pipe(res);
+    };
 
     const used = new Set<string>();
     const missing: string[] = [];
+    const unfetched: string[] = [];
     for (const item of items) {
-      const dl = item.missing
-        ? ({ status: "not-found" } as const)
-        : await this.structure.drive.download(ctx.token, item.driveFileId);
+      let dl: DriveDownloadResult;
+      try {
+        dl = item.missing
+          ? { status: "not-found" }
+          : await this.structure.drive.download(ctx.token, item.driveFileId);
+      } catch (err) {
+        this.log.warn(
+          `zip download failed fileId=${item.driveFileId}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        if (!isTransientDriveError(err)) throw err;
+        if (!started) throw driveUnavailable();
+        unfetched.push(item.name);
+        continue;
+      }
       if (dl.status !== "ok") {
         missing.push(item.name);
         continue;
       }
+      start();
       const entry = new Promise<void>((resolve) => {
         archive.once("entry", () => resolve());
         archive.once("error", () => resolve());
@@ -103,12 +136,17 @@ export class MediaZipService {
       archive.append(dl.stream, { name: dedupeName(item.name, used) });
       await entry;
     }
-    if (missing.length > 0) {
-      archive.append(
-        `These files could not be included because they are no longer in Google Drive:\n${missing.map((n) => `- ${n}`).join("\n")}\n`,
-        { name: dedupeName("missing.txt", used) },
-      );
-    }
+    start();
+    const note = [
+      noteSection(
+        "These files could not be included because they are no longer in Google Drive:",
+        missing,
+      ),
+      noteSection("These files could not be fetched, try again:", unfetched),
+    ]
+      .filter(Boolean)
+      .join("\n");
+    if (note) archive.append(note, { name: dedupeName("missing.txt", used) });
     await archive.finalize();
   }
 }
