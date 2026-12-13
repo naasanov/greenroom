@@ -35,3 +35,24 @@ test("other 4xx answers are definitive", () => {
   for (const s of [400, 401, 404])
     assert.equal(isTransientDriveError(http(s)), false, String(s));
 });
+
+test("a rate limit is read from an unparsed error body", () => {
+  const body = JSON.stringify({
+    error: { errors: [{ reason: "userRateLimitExceeded" }] },
+  });
+  assert.equal(
+    isTransientDriveError(Object.assign(new Error(body), { status: 403 })),
+    true,
+  );
+  assert.equal(
+    isTransientDriveError({ status: 403, response: { data: body } }),
+    true,
+  );
+});
+
+test("a fetch timeout is transient despite its numeric code", () => {
+  assert.equal(
+    isTransientDriveError(new DOMException("timed out", "TimeoutError")),
+    true,
+  );
+});

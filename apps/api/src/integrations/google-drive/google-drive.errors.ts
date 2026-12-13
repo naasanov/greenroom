@@ -6,17 +6,39 @@ function statusOf(err: unknown): number | undefined {
   };
   for (const v of [e?.response?.status, e?.status, e?.code]) {
     const n = typeof v === "string" ? Number(v) : v;
-    if (typeof n === "number" && Number.isInteger(n)) return n;
+    // The range skips non-HTTP numeric codes, such as a fetch timeout's DOMException 23.
+    if (typeof n === "number" && Number.isInteger(n) && n >= 100 && n < 600)
+      return n;
   }
   return undefined;
 }
 
+type ErrorList = { reason?: unknown }[];
+
+/** The `error.errors` of a Google error body, given parsed or as JSON text. */
+function errorsIn(body: unknown): ErrorList | undefined {
+  let parsed = body;
+  if (typeof body === "string") {
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      return undefined;
+    }
+  }
+  const list = (parsed as { error?: { errors?: unknown } } | null | undefined)
+    ?.error?.errors;
+  return Array.isArray(list) ? (list as ErrorList) : undefined;
+}
+
 function reasonsOf(err: unknown): string[] {
   const e = err as {
-    errors?: { reason?: unknown }[];
-    response?: { data?: { error?: { errors?: { reason?: unknown }[] } } };
+    errors?: ErrorList;
+    message?: unknown;
+    response?: { data?: unknown };
   };
-  const list = e?.errors ?? e?.response?.data?.error?.errors ?? [];
+  // A streamed request leaves the error body unparsed, sometimes only in the message.
+  const list =
+    e?.errors ?? errorsIn(e?.response?.data) ?? errorsIn(e?.message) ?? [];
   return list.flatMap((x) => (typeof x?.reason === "string" ? [x.reason] : []));
 }
 

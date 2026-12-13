@@ -218,17 +218,24 @@ export class DriveStructureService {
     return this.status(bandId);
   }
 
-  /** `getFile` that turns a transient Drive failure into a retryable 503; other errors rethrow. */
-  async lookupFile(token: string, fileId: string): Promise<DriveFileResult> {
+  /** Runs a Drive call, turning a transient failure into a retryable 503; other errors rethrow. */
+  async callDrive<T>(what: string, call: () => Promise<T>): Promise<T> {
     try {
-      return await this.drive.getFile(token, fileId);
+      return await call();
     } catch (err) {
       this.log.warn(
-        `file lookup failed fileId=${fileId}: ${err instanceof Error ? err.message : String(err)}`,
+        `${what} failed: ${err instanceof Error ? err.message : String(err)}`,
       );
       if (isTransientDriveError(err)) throw driveUnavailable();
       throw err;
     }
+  }
+
+  /** `getFile` through `callDrive`. */
+  lookupFile(token: string, fileId: string): Promise<DriveFileResult> {
+    return this.callDrive(`file lookup fileId=${fileId}`, () =>
+      this.drive.getFile(token, fileId),
+    );
   }
 
   /**

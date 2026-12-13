@@ -296,7 +296,10 @@ export class ProfilePhotosService {
   ): Promise<PhotoStream> {
     const ctx = await this.structure.context(bandId);
     if (!ctx) throw new NotFoundException();
-    const result = await this.drive.download(ctx.token, fileId);
+    const result = await this.structure.callDrive(
+      `photo fetch fileId=${fileId}`,
+      () => this.drive.download(ctx.token, fileId),
+    );
     if (result.status !== "ok") throw new NotFoundException();
     let mimeType = mime;
     if (!mimeType) {

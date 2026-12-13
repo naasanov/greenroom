@@ -1,17 +1,22 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { PassThrough } from "node:stream";
 import { test } from "node:test";
 import { ServiceUnavailableException } from "@nestjs/common";
+import type { Response } from "express";
 import type { Database } from "@greenroom/db";
 import {
   DriveAncestryCache,
   FakeGoogleDriveAdapter,
 } from "../integrations/index.js";
+import { FilesService } from "../files/files.service.js";
 import type { GoogleLinksService } from "../google-connect/index.js";
 import type { JobsService } from "../jobs/index.js";
 import { DriveStructureService } from "./drive-structure.service.js";
 import { HeicBackfillService } from "./heic-backfill.service.js";
 import { HeicConversionService } from "./heic-conversion.service.js";
 import type { HeicConverterService } from "./heic-converter.service.js";
+import { MediaZipService } from "./media-zip.service.js";
 import { MediaService } from "./media.service.js";
 import { ProfilePhotosService } from "./profile-photos.service.js";
 import { UploadsService } from "./uploads.service.js";
@@ -302,4 +307,130 @@ test("HEIC conversion and backfill keep the original during an outage", async ()
   assert.equal((await backfill.run()).kept, 1);
   assert.deepEqual(drive.callLog, ["getFile", "getFile"]);
   assert.equal(writes.length, 0);
+});
+
+const uuid = (n: number) => `00000000-0000-4000-8000-0000000000${10 + n}`;
+
+test("Files content and thumbnail fetches are a 503 during an outage", async () => {
+  const { drive, root, db, structure, rows, band } = setup();
+  const file = drive.externalAddFile("a.jpg", root.id, "x", "image/jpeg");
+  const files = new FilesService(db, structure);
+  const open = (kind: "content" | "thumbnail") => {
+    rows.push([band]);
+    return files.open(BAND, file.id, kind);
+  };
+
+  drive.failDownload(file.id, 1);
+  await assert.rejects(open("content"), isUnavailable);
+  drive.failGetThumbnail(file.id, 1);
+  await assert.rejects(open("thumbnail"), isUnavailable);
+  assert.equal((await open("content")).result.status, "ok");
+  assert.equal((await open("thumbnail")).result.status, "ok");
+
+  drive.download = async () => {
+    throw Object.assign(new Error("unauthorized"), { status: 401 });
+  };
+  await assert.rejects(open("content"), /unauthorized/);
+});
+
+test("gig media fetches are a 503 during an outage and mark nothing", async () => {
+  const { drive, root, media, rows, writes, band } = setup();
+  const file = drive.externalAddFile("a.jpg", root.id, "x", "image/jpeg");
+  const item = { id: "i1", driveFileId: file.id, missing: false };
+  const open = (kind: "content" | "thumbnail") => {
+    rows.push([item], [band]);
+    return media.openItem(BAND, item.id, kind);
+  };
+
+  drive.failDownload(file.id, 1);
+  await assert.rejects(open("content"), isUnavailable);
+  drive.failGetThumbnail(file.id, 1);
+  await assert.rejects(open("thumbnail"), isUnavailable);
+  assert.equal(writes.length, 0);
+  assert.equal((await open("content")).result.status, "ok");
+});
+
+test("band and member photo fetches are a 503 during an outage", async () => {
+  const { drive, root, db, structure, rows, band } = setup();
+  const file = drive.externalAddFile("p.jpg", root.id, "x", "image/png");
+  const photos = new ProfilePhotosService(db, structure);
+  drive.failDownload(file.id);
+
+  rows.push([{ photoDriveFileId: file.id }], [band]);
+  await assert.rejects(photos.openBandPhoto(BAND), isUnavailable);
+  rows.push([{ photoDriveFileId: file.id }], [band]);
+  await assert.rejects(photos.openMemberPhoto(BAND, USER), isUnavailable);
+});
+
+function zipSetup(names: string[]) {
+  const ctx = setup();
+  const items = names.map((name, i) => ({
+    id: uuid(i),
+    gigId: "g1",
+    name,
+    missing: false,
+    driveFileId: ctx.drive.externalAddFile(name, ctx.root.id, `body-${name}`)
+      .id,
+  }));
+  const zip = new MediaZipService(ctx.db, ctx.structure);
+  const run = async () => {
+    const headers: string[] = [];
+    const out = new PassThrough();
+    const chunks: Buffer[] = [];
+    const res = Object.assign(out, {
+      setHeader: (name: string) => void headers.push(name),
+    });
+    ctx.rows.push([...items], [ctx.band], [{ title: "Gig" }]);
+    const result = zip.stream(
+      BAND,
+      items.map((i) => i.id).join(","),
+      res as unknown as Response,
+    );
+    return {
+      headers,
+      done: async () => {
+        const ended = once(out, "end");
+        out.on("data", (c: Buffer) => chunks.push(c));
+        await result;
+        await ended;
+        return Buffer.concat(chunks).toString("latin1");
+      },
+      result,
+    };
+  };
+  return { ...ctx, items, run };
+}
+
+test("a zip is a 503 before any header when the first download fails", async () => {
+  const { drive, items, run } = zipSetup(["a.bin", "b.bin"]);
+  drive.failDownload(items[0]!.driveFileId);
+  const zip = await run();
+  await assert.rejects(zip.result, isUnavailable);
+  assert.deepEqual(zip.headers, []);
+
+  drive.clearFailures();
+  drive.externalDelete(items[0]!.driveFileId);
+  drive.failDownload(items[1]!.driveFileId);
+  const gone = await run();
+  await assert.rejects(gone.result, isUnavailable);
+  assert.deepEqual(gone.headers, []);
+});
+
+test("a started zip lists unfetched files apart from files gone from Drive", async () => {
+  const { drive, items, run } = zipSetup([
+    "a.bin",
+    "gone.bin",
+    "flaky.bin",
+    "d.bin",
+  ]);
+  drive.externalDelete(items[1]!.driveFileId);
+  drive.failDownload(items[2]!.driveFileId);
+  const body = await (await run()).done();
+  assert.ok(body.includes("body-a.bin") && body.includes("body-d.bin"));
+  assert.ok(
+    body.includes(
+      "no longer in Google Drive:\n- gone.bin\n\n" +
+        "These files could not be fetched, try again:\n- flaky.bin\n",
+    ),
+  );
 });

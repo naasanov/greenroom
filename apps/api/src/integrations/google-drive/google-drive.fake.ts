@@ -20,6 +20,8 @@ import {
 
 export const FAKE_DRIVE_ROOT_ID = "root";
 
+type FailableCall = "getFile" | "download" | "getThumbnail";
+
 interface Session {
   input: StartUploadInput;
   received: Buffer[];
@@ -72,7 +74,7 @@ export class FakeGoogleDriveAdapter implements GoogleDriveAdapter {
   async getFile(accessToken: string, fileId: string): Promise<DriveFileResult> {
     this.lastAccessToken = accessToken;
     await this.latency("getFile");
-    this.maybeFailGetFile(fileId);
+    this.maybeFail("getFile", fileId);
     return this.result(fileId);
   }
 
@@ -207,6 +209,7 @@ export class FakeGoogleDriveAdapter implements GoogleDriveAdapter {
   ): Promise<DriveDownloadResult> {
     this.lastAccessToken = accessToken;
     await this.latency("download");
+    this.maybeFail("download", fileId);
     const f = this.files.get(fileId);
     const data = this.contents.get(fileId);
     if (!f || !data || f.mimeType === DRIVE_FOLDER_MIME)
@@ -247,6 +250,7 @@ export class FakeGoogleDriveAdapter implements GoogleDriveAdapter {
   ): Promise<DriveDownloadResult> {
     this.lastAccessToken = accessToken;
     await this.latency("getThumbnail");
+    this.maybeFail("getThumbnail", fileId);
     const f = this.files.get(fileId);
     if (!f || f.thumbnailLink === null) return { status: "not-found" };
     const svg = Buffer.from(placeholderSvg(f.name));
@@ -270,21 +274,41 @@ export class FakeGoogleDriveAdapter implements GoogleDriveAdapter {
     if (ms > 0) await new Promise((r) => setTimeout(r, ms));
   }
 
-  private getFileFailures: { fileId: string | null; remaining: number }[] = [];
+  private failures: {
+    call: FailableCall;
+    fileId: string | null;
+    remaining: number;
+  }[] = [];
 
   /** Makes `getFile` throw a 503 for `fileId` (any file when null) the next `times` calls. */
   failGetFile(fileId: string | null, times = Number.POSITIVE_INFINITY): void {
-    this.getFileFailures.push({ fileId, remaining: times });
+    this.failures.push({ call: "getFile", fileId, remaining: times });
   }
 
-  /** Stops injected `getFile` failures. */
+  /** Like `failGetFile`, for `download`. */
+  failDownload(fileId: string | null, times = Number.POSITIVE_INFINITY): void {
+    this.failures.push({ call: "download", fileId, remaining: times });
+  }
+
+  /** Like `failGetFile`, for `getThumbnail`. */
+  failGetThumbnail(
+    fileId: string | null,
+    times = Number.POSITIVE_INFINITY,
+  ): void {
+    this.failures.push({ call: "getThumbnail", fileId, remaining: times });
+  }
+
+  /** Stops every injected failure. */
   clearFailures(): void {
-    this.getFileFailures = [];
+    this.failures = [];
   }
 
-  private maybeFailGetFile(fileId: string): void {
-    const hit = this.getFileFailures.find(
-      (f) => f.remaining > 0 && (f.fileId === null || f.fileId === fileId),
+  private maybeFail(call: FailableCall, fileId: string): void {
+    const hit = this.failures.find(
+      (f) =>
+        f.call === call &&
+        f.remaining > 0 &&
+        (f.fileId === null || f.fileId === fileId),
     );
     if (!hit) return;
     hit.remaining--;
@@ -369,7 +393,7 @@ export class FakeGoogleDriveAdapter implements GoogleDriveAdapter {
     this.clock = 0;
     this.lastAccessToken = null;
     this.callLog = [];
-    this.getFileFailures = [];
+    this.failures = [];
     this.files.set(FAKE_DRIVE_ROOT_ID, {
       id: FAKE_DRIVE_ROOT_ID,
       name: "My Drive",
