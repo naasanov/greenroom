@@ -1,6 +1,7 @@
 "use client";
 
 import { useIsMutating, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   CopySetlist,
@@ -132,6 +133,15 @@ export function useSetlistBuilder({
   const [sheet, setSheet] = useState<SetlistBuilder["sheet"]>(null);
   const [copyEntry, setCopyEntry] = useState<GigHistoryEntry | null>(null);
   const nonce = useRef(0);
+  // A file link from a song sheet names the song, so the drawer reopens that sheet.
+  const linkedSong = useSearchParams().get("song");
+  const [seenSong, setSeenSong] = useState<string | null>(null);
+  if (linkedSong !== seenSong) {
+    setSeenSong(linkedSong);
+    if (linkedSong && !(sheet?.open && sheet.songId === linkedSong)) {
+      setSheet({ nonce: 0, initialText: "", open: true, songId: linkedSong });
+    }
+  }
 
   const wide = useMediaQuery("(min-width: 768px)");
   const sheetOpen = !!sheet?.open;

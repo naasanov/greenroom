@@ -14,7 +14,7 @@ import {
   Upload,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { FileEntry } from "@greenroom/shared";
 import { FILES_ERROR_CODES, MEDIA_ERROR_CODES } from "@greenroom/shared";
@@ -46,7 +46,7 @@ import {
   useTrashFiles,
 } from "@/lib/queries/files";
 import { useDriveStatus, useGoogleIntegrations } from "@/lib/queries/google";
-import { pathWithout } from "@/lib/queries/spotify";
+import { useFileParam } from "@/lib/use-file-param";
 import { createLocalChoice } from "@/lib/use-local-choice";
 import { cn } from "@/lib/utils";
 import { Breadcrumbs } from "./breadcrumbs";
@@ -106,9 +106,7 @@ export function FilesView({
   folderId: string;
 }) {
   const router = useRouter();
-  const pathname = usePathname();
-  const urlParams = useSearchParams();
-  const fileParam = urlParams.get("file");
+  const file = useFileParam();
   const integrations = useGoogleIntegrations(bandId);
   const drive = integrations.data?.drive;
   const driveReady = drive ? drive.linked && !!drive.folderId : undefined;
@@ -150,8 +148,6 @@ export function FilesView({
   const [menuId, setMenuId] = useState<string | null>(null);
   const [nameDialog, setNameDialog] = useState<NameDialogState | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
-  const [viewerId, setViewerId] = useState<string | null>(null);
-  const [handledFile, setHandledFile] = useState<string | null>(null);
   const [linkTarget, setLinkTarget] = useState<LinkSongsTarget | null>(null);
   const [gigTarget, setGigTarget] = useState<FileEntry | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -161,27 +157,20 @@ export function FilesView({
 
   const data = listing.data;
   const items = data?.items ?? [];
-  const viewer = items.find((i) => i.id === viewerId) ?? null;
+  // A link never opens a Google document; a tap does when its Drive tab is blocked.
+  const viewable = items.filter(
+    (i) =>
+      i.kind === "file" &&
+      (!isGoogleDoc(i) || (i.id === file.id && !file.fromLink)),
+  );
+  const viewerIndex = viewable.findIndex((i) => i.id === file.id);
 
-  // A `?file=` marker opens that file once the listing has loaded; Back removing it closes the viewer.
-  if (fileParam !== handledFile && (data || !fileParam)) {
-    setHandledFile(fileParam);
-    const target = items.find((i) => i.id === fileParam);
-    if (target && target.kind === "file" && !isGoogleDoc(target)) {
-      setViewerId(target.id);
-    } else if (!fileParam) {
-      setViewerId(null);
-    }
-  }
-
-  // The viewed file vanished from the listing (trashed or removed); leave the viewer.
-  if (viewerId && data && !viewer) setViewerId(null);
-  // With no viewer open, a handled marker is dropped from the URL (replace, so Back does not loop).
+  // A `?file=` naming nothing this folder can show (missing, trashed) is dropped.
+  const dead = !!file.id && !!data && !listing.isFetching && viewerIndex < 0;
+  const { close: closeViewer } = file;
   useEffect(() => {
-    if (!viewerId && fileParam && fileParam === handledFile) {
-      router.replace(pathWithout(pathname, urlParams, ["file"]));
-    }
-  }, [viewerId, fileParam, handledFile, pathname, urlParams, router]);
+    if (dead) closeViewer();
+  }, [dead, closeViewer]);
 
   const dropFolder = (e: React.DragEvent): string | null => {
     const hasFiles = Array.from(e.dataTransfer.types).includes("Files");
@@ -212,7 +201,7 @@ export function FilesView({
   const openFile = (e: FileEntry) => {
     const tab = isGoogleDoc(e) ? window.open(driveOpenUrl(e), "_blank") : null;
     if (tab) tab.opener = null;
-    else setViewerId(e.id);
+    else file.open(e.id);
   };
 
   const actions: EntryActions = {
@@ -650,13 +639,15 @@ export function FilesView({
         onClose={() => setLinkTarget(null)}
         onSave={saveSongLinks}
       />
-      {viewer ? (
+      {viewerIndex >= 0 ? (
         <FileViewer
           bandId={bandId}
-          entry={viewer}
+          entries={viewable}
+          index={viewerIndex}
           actions={actions}
+          onIndexChange={(i) => file.show(viewable[i]!.id)}
           onDownload={downloadFile}
-          onClose={() => setViewerId(null)}
+          onClose={closeViewer}
         />
       ) : null}
       {toast ? <Toast text={toast} onDismiss={() => setToast(null)} /> : null}

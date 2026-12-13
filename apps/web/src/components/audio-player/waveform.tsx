@@ -171,7 +171,7 @@ export function Waveform(props: {
   }
 
   return (
-    <div className="w-full text-white">
+    <div data-no-swipe className="w-full text-white">
       <div
         className="relative"
         style={{ height: usedRows * FLAG_ROW_HEIGHT }}

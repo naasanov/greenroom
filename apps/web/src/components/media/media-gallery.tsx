@@ -83,6 +83,7 @@ import {
 import { useGigSetlist, useSetlist } from "@/lib/queries/setlists";
 import { useSongPool } from "@/lib/queries/songs";
 import { useMyUploads } from "@/lib/queries/uploads";
+import { useFileParam } from "@/lib/use-file-param";
 import { createLocalChoice } from "@/lib/use-local-choice";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { cn } from "@/lib/utils";
@@ -399,7 +400,7 @@ export function MediaGallery({
     useMediaSelection(entryKeys);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [viewerId, setViewerId] = useState<string | null>(null);
+  const file = useFileParam();
   const [picker, setPicker] = useState<string[] | null>(null);
   const [moveMenu, setMoveMenu] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
@@ -798,12 +799,21 @@ export function MediaGallery({
       : []),
   ];
 
-  const viewerIndex = viewerId ? all.findIndex((i) => i.id === viewerId) : -1;
+  const found = all.findIndex((i) => i.id === file.id);
+  // A link to a file that is gone from Drive lands on the gallery.
+  const viewerIndex =
+    found >= 0 && !(file.fromLink && all[found]!.missing) ? found : -1;
+  const dead =
+    !!file.id && media.isSuccess && !media.isFetching && viewerIndex < 0;
+  const { close: closeViewer } = file;
+  useEffect(() => {
+    if (dead) closeViewer();
+  }, [dead, closeViewer]);
 
   const anchorId = useRef<string | null>(null);
   function open(item: MediaItem, shift: boolean, siblings: MediaItem[]) {
     if (!selecting) {
-      setViewerId(item.id);
+      file.open(item.id);
       return;
     }
     const from = siblings.findIndex((i) => i.id === anchorId.current);
@@ -1304,9 +1314,10 @@ export function MediaGallery({
           items={all}
           index={viewerIndex}
           songTitle={songTitle}
-          onIndexChange={(i) => setViewerId(all[i]?.id ?? null)}
-          onClose={() => setViewerId(null)}
+          onIndexChange={(i) => file.show(all[i]!.id)}
+          onClose={closeViewer}
           onLinkSong={(item) => setPicker([item.id])}
+          onTrash={(item) => setConfirmDelete([item.id])}
           onRename={(item, name) =>
             renameItem.mutate(
               { itemId: item.id, name },
