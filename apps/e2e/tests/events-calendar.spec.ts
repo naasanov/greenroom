@@ -4,7 +4,6 @@ import { expect, test } from "../src/fixtures.js";
 import {
   AVA,
   calendar,
-  dayDrawer,
   eventIn,
   pickSide,
   seedBandFrozen,
@@ -329,97 +328,183 @@ test("from 640px up a chip opens its event, +N more lists the rest and empty spa
   await drawer.getByRole("button", { name: "Close" }).click();
   await expect(drawer).toBeHidden();
 
-  const empty = shiftIso(gig.date, 1);
-  const free = calendar(page).locator(`td[data-date="${empty}"]`);
-  const box = (await free.boundingBox())!;
-  await free.click({ position: { x: 10, y: box.height - 6 } });
+  // The space beside a chip belongs to the day, not to the chip.
+  const chip = (await cell
+    .locator(`${SHOWN_HARNESS} .fc-event`)
+    .first()
+    .boundingBox())!;
+  const day = (await cell.boundingBox())!;
+  await page.mouse.click(day.x + 1.5, chip.y + chip.height / 2);
   const pane = await pickSide(page, "gig");
-  await expect(pane.getByLabel("Date", { exact: true })).toHaveValue(empty);
-  await expect(page.getByTestId("day-list")).toHaveCount(0);
+  await expect(pane.getByLabel("Date", { exact: true })).toHaveValue(gig.date);
 });
 
 test.describe("phone month view", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  // Each test taps many points of a box and reloads between create drawers.
+  test.describe.configure({ timeout: 60_000 });
 
   const cellOf = (page: Page, date: string) =>
-    calendar(page).locator(`td.fc-daygrid-day[data-date="${date}"]`);
+    calendar(page).locator(
+      `[data-grid] td.fc-daygrid-day[data-date="${date}"]`,
+    );
 
-  /** A real touch tap on a point of `target`, chips and links included. */
-  async function tap(page: Page, target: Locator, edge?: "bottom") {
-    await target.scrollIntoViewIfNeeded();
-    const b = (await target.boundingBox())!;
+  const chipsIn = (page: Page, date: string) =>
+    cellOf(page, date).locator(".fc-daygrid-event-harness > .fc-event:visible");
+
+  type Point = (cell: Box, row: Box) => [x: number, y: number];
+  type Box = { x: number; y: number; width: number; height: number };
+
+  // Points within a day box; `row` is its date number or one of its chips.
+  const bottom: Point = (c) => [c.x + c.width / 2, c.y + c.height - 2];
+  const bottomLeft: Point = (c) => [c.x + 2, c.y + c.height - 2];
+  const bottomRight: Point = (c) => [c.x + c.width - 2, c.y + c.height - 2];
+  const leftOf: Point = (c, row) => [c.x + 1.5, row.y + row.height / 2];
+  const rightOf: Point = (c, row) => [
+    c.x + c.width - 1.5,
+    row.y + row.height / 2,
+  ];
+  const above: Point = (c, row) => [c.x + c.width / 2, row.y - 2];
+  const onIt: Point = (_, row) => [
+    row.x + row.width / 2,
+    row.y + row.height / 2,
+  ];
+
+  /** A real touch tap at `point` of a day box. */
+  async function tap(page: Page, date: string, point: Point, row?: Locator) {
+    const cell = cellOf(page, date);
+    await cell.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const target = row ?? cell.locator(".fc-daygrid-day-number");
     await page.touchscreen.tap(
-      b.x + b.width / 2,
-      edge ? b.y + b.height - 4 : b.y + b.height / 2,
+      ...point((await cell.boundingBox())!, (await target.boundingBox())!),
     );
   }
 
-  const cards = (page: Page) => dayDrawer(page).getByTestId("agenda-card");
-
-  async function closeList(page: Page) {
-    await dayDrawer(page).getByRole("button", { name: "Close" }).click();
-    await expect(page.getByTestId("day-list")).toHaveCount(0);
+  /** Expects the create drawer pre-filled with `date`, then reloads the month. */
+  async function expectCreate(page: Page, date: string) {
+    const pane = await pickSide(page, "gig");
+    await expect(pane.getByLabel("Date", { exact: true })).toHaveValue(date);
+    // No event opened along with it.
+    await expect(page).toHaveURL(/\/events$/);
+    await showGigDate(
+      page,
+      seed.gigs.upcomingClub.id,
+      seed.gigs.upcomingClub.title,
+    );
   }
 
-  test("a tap anywhere in a day box lists all of that day's events", async ({
+  /** Expects the event drawer for `title` and no create drawer, then closes it. */
+  async function expectOpen(page: Page, title: string) {
+    const drawer = page.getByRole("dialog", { name: title });
+    await expect(drawer).toBeVisible();
+    await expect(page.getByTestId("split-viewport")).toHaveCount(0);
+    await drawer.getByRole("button", { name: "Close" }).click();
+    await expect(page).toHaveURL(/\/events$/);
+    await expect(drawer).toBeHidden();
+  }
+
+  test("a tap anywhere in an empty day starts an event there", async ({
+    page,
+  }) => {
+    const gig = seed.gigs.upcomingClub;
+    const empty = shiftIso(gig.date, 1);
+    await showGigDate(page, gig.id, gig.title);
+    await expect(cellOf(page, empty).locator(".fc-event")).toHaveCount(0);
+    for (const point of [bottom, bottomLeft, bottomRight, onIt]) {
+      await tap(page, empty, point);
+      await expectCreate(page, empty);
+    }
+  });
+
+  test("a one event day opens it below the date number and adds on the date row", async ({
+    page,
+  }) => {
+    const gig = seed.gigs.upcomingClub;
+    await showGigDate(page, gig.id, gig.title);
+    const chip = chipsIn(page, gig.date);
+    await expect(chip).toHaveCount(1);
+    for (const point of [
+      onIt,
+      leftOf,
+      rightOf,
+      bottom,
+      bottomLeft,
+      bottomRight,
+    ]) {
+      await tap(page, gig.date, point, chip);
+      await expectOpen(page, gig.title);
+    }
+    for (const point of [onIt, leftOf, rightOf]) {
+      await tap(page, gig.date, point);
+      await expectCreate(page, gig.date);
+    }
+    // The last pixel of the date row, right above the chip.
+    await tap(page, gig.date, above, chip);
+    await expectCreate(page, gig.date);
+  });
+
+  test("a full day splits the area below the date number between its rows", async ({
     page,
     db,
   }) => {
     const gig = seed.gigs.upcomingClub;
-    const extra = ["Second", "Third", "Fourth", "Fifth"];
     await db.insert(gigs).values(
-      extra.map((title) => ({
+      ["Second", "Third", "Fourth"].map((title) => ({
         bandId: seed.bands.nightOwls.id,
         title,
         date: gig.date,
       })),
     );
     await showGigDate(page, gig.id, gig.title);
-    const cell = cellOf(page, gig.date);
-    for (const [target, edge] of [
-      [cell.locator(`${SHOWN_HARNESS} .fc-event`).first()],
-      [cell.locator(".fc-daygrid-more-link")],
-      [cell.locator(".fc-daygrid-day-number")],
-      [cell, "bottom"],
-    ] as const) {
-      await tap(page, target, edge);
-      await expect(cards(page)).toHaveCount(extra.length + 1);
-      for (const title of [gig.title, ...extra])
-        await expect(cards(page).filter({ hasText: title })).toHaveCount(1);
-      await expect(page.getByTestId("split-viewport")).toHaveCount(0);
-      await expect(page).toHaveURL(/\/events$/);
-      await closeList(page);
+    const chips = chipsIn(page, gig.date);
+    await expect(chips).toHaveCount(3);
+    const titles = await chips.locator(".gr-chip-title").allTextContents();
+    for (const [i, title] of titles.entries()) {
+      for (const point of [leftOf, rightOf, onIt]) {
+        await tap(page, gig.date, point, chips.nth(i));
+        await expectOpen(page, title);
+      }
+    }
+
+    const more = cellOf(page, gig.date).locator(".fc-daygrid-more-link");
+    const popover = calendar(page).locator(".fc-popover");
+    for (const point of [onIt, rightOf, bottom, bottomLeft, bottomRight]) {
+      await tap(page, gig.date, point, more);
+      await expect(popover.locator(".fc-event")).toHaveCount(4);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await popover.locator(".fc-popover-close").click();
+      await expect(popover).toHaveCount(0);
+    }
+
+    await tap(page, gig.date, rightOf);
+    await expectCreate(page, gig.date);
+  });
+
+  test("with two events the last one owns the bottom of the box", async ({
+    page,
+    db,
+  }) => {
+    const gig = seed.gigs.upcomingClub;
+    await db.insert(gigs).values({
+      bandId: seed.bands.nightOwls.id,
+      title: "Second",
+      date: gig.date,
+    });
+    await showGigDate(page, gig.id, gig.title);
+    const chips = chipsIn(page, gig.date);
+    await expect(chips).toHaveCount(2);
+    const [first, last] = await chips
+      .locator(".gr-chip-title")
+      .allTextContents();
+    await tap(page, gig.date, leftOf, chips.first());
+    await expectOpen(page, first!);
+    for (const point of [bottom, bottomLeft, bottomRight]) {
+      await tap(page, gig.date, point);
+      await expectOpen(page, last!);
     }
   });
 
-  test("an empty day lists only the add button, which starts an event there", async ({
-    page,
-  }) => {
-    const gig = seed.gigs.upcomingClub;
-    const empty = shiftIso(gig.date, 1);
-    await showGigDate(page, gig.id, gig.title);
-    await tap(page, cellOf(page, empty), "bottom");
-    const add = dayDrawer(page).getByRole("button", { name: "Add event" });
-    await expect(add).toBeVisible();
-    await expect(cards(page)).toHaveCount(0);
-    await expect(page.getByTestId("split-viewport")).toHaveCount(0);
-    await add.click();
-    await expect(page.getByTestId("day-list")).toHaveCount(0);
-    const pane = await pickSide(page, "gig");
-    await expect(pane.getByLabel("Date", { exact: true })).toHaveValue(empty);
-  });
-
-  test("tapping a listed event opens it", async ({ page }) => {
-    const gig = seed.gigs.upcomingClub;
-    await showGigDate(page, gig.id, gig.title);
-    await tap(page, cellOf(page, gig.date).locator(".fc-event"));
-    await cards(page).filter({ hasText: gig.title }).click();
-    await expect(page.getByTestId("day-list")).toHaveCount(0);
-    await expect(page.getByRole("dialog", { name: gig.title })).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`/gigs/(.*-)?${gig.id}$`));
-  });
-
-  test("an overnight gig is listed on both days it spans", async ({
+  test("an overnight gig takes taps only on the day that shows its chip", async ({
     page,
     db,
   }) => {
@@ -434,104 +519,38 @@ test.describe("phone month view", () => {
       timeZone: "UTC",
     });
     await showGigDate(page, gig.id, gig.title);
-    for (const date of [first, second]) {
-      await tap(page, cellOf(page, date), "bottom");
-      await expect(cards(page)).toHaveCount(1);
-      await expect(cards(page)).toContainText("Overnight set");
-      await closeList(page);
-    }
-  });
-
-  test("a late gig with no later end is listed on the next day too", async ({
-    page,
-    db,
-  }) => {
-    const gig = seed.gigs.upcomingClub;
-    const [first, second] = [shiftIso(gig.date, 1), shiftIso(gig.date, 2)];
-    const startsAt = new Date(`${first}T23:30:00Z`);
-    await db.insert(gigs).values(
-      [null, startsAt].map((endsAt, i) => ({
-        bandId: seed.bands.nightOwls.id,
-        title: `Late set ${i}`,
-        date: first,
-        startsAt,
-        endsAt,
-        timeZone: "UTC",
-      })),
-    );
+    await expect(chipsIn(page, first)).toHaveCount(1);
+    await tap(page, first, bottomRight);
+    await expectOpen(page, "Overnight set");
     await showGigDate(page, gig.id, gig.title);
-    await expect(cellOf(page, first).locator(".fc-event")).toHaveCount(2);
-    // Chips that run into the next day use FullCalendar's absolute harness.
-    for (const gap of await chipGaps(cellOf(page, first))) {
-      expect(gap).toBeGreaterThanOrEqual(1);
-      expect(gap).toBeLessThanOrEqual(2);
-    }
-    for (const date of [first, second]) {
-      await tap(page, cellOf(page, date), "bottom");
-      await expect(cards(page)).toHaveCount(2);
-      await closeList(page);
-    }
+    await tap(page, second, bottomLeft);
+    await expectCreate(page, second);
   });
 
-  for (const kind of ["gig", "practice"] as const) {
-    test(`a day tap asks before dropping unsaved ${kind} edits`, async ({
-      page,
-    }) => {
-      // The drawer covers the grid at phone heights; this one leaves it tappable.
-      await page.setViewportSize({ width: 390, height: 3600 });
-      const [path, name] =
-        kind === "gig"
-          ? [`/gigs/${seed.gigs.upcomingClub.id}`, seed.gigs.upcomingClub.title]
-          : [
-              `/practices/${seed.practice.seriesId}?date=${seed.practice.moved.startsAt.slice(0, 10)}`,
-              seed.practice.title,
-            ];
-      await page.goto(path);
-      const drawer = page.getByRole("dialog", { name });
-      await drawer.getByRole("button", { name: "Edit details" }).click();
-      const field = drawer.getByLabel("Title");
-      await field.fill("Unsaved title");
-      const day = calendar(page)
-        .locator("[data-grid] td.fc-daygrid-day")
-        .nth(1);
-      const prompt = page.getByRole("alertdialog");
-
-      await tap(page, day.locator(".fc-daygrid-day-top"));
-      await expect(prompt).toContainText("Discard changes?");
-      await prompt.getByRole("button", { name: "Keep editing" }).click();
-      await expect(prompt).toHaveCount(0);
-      await expect(field).toHaveValue("Unsaved title");
-      await expect(page.getByTestId("day-list")).toHaveCount(0);
-
-      await tap(page, day.locator(".fc-daygrid-day-top"));
-      await prompt.getByRole("button", { name: "Discard" }).click();
-      await expect(dayDrawer(page)).toBeVisible();
-      await expect(drawer).toHaveCount(0);
-      await expect(page).toHaveURL(/\/events$/);
-    });
-  }
-
-  test("another day switches the open list and the listed day closes it", async ({
+  test("taps with a drawer open switch events and toggle the create drawer", async ({
     page,
   }) => {
+    // Tall enough that the drawers leave the first weeks of the grid tappable.
+    await page.setViewportSize({ width: 390, height: 2400 });
     const gig = seed.gigs.upcomingClub;
+    const empty = shiftIso(gig.date, -1);
     await showGigDate(page, gig.id, gig.title);
-    // The first week sits above the short list of an empty day.
-    const days = calendar(page).locator("td.fc-daygrid-day");
-    await tap(page, days.nth(1));
-    const first = await dayDrawer(page)
-      .locator("[data-slot=drawer-title]")
-      .textContent();
-    await tap(page, days.nth(2));
-    await expect(page.locator("[data-vaul-drawer]")).toHaveCount(1);
-    await expect(
-      dayDrawer(page).locator("[data-slot=drawer-title]"),
-    ).not.toHaveText(first!);
-    await tap(page, days.nth(2));
-    await expect(page.locator("[data-vaul-drawer]")).toHaveCount(0);
+    await tap(page, gig.date, bottom);
+    const event = page.getByRole("dialog", { name: gig.title });
+    await expect(event).toBeVisible();
+    await tap(page, empty, bottom);
+    await expect(page.getByTestId("split-viewport")).toBeVisible();
+    await expect(event).toBeHidden();
+    await tap(page, empty, bottom);
+    await expect(page.getByTestId("split-viewport")).toHaveCount(0);
+    await tap(page, empty, bottom);
+    await expect(page.getByTestId("split-viewport")).toBeVisible();
+    await tap(page, gig.date, bottom);
+    await expect(event).toBeVisible();
+    await expect(page.getByTestId("split-viewport")).toHaveCount(0);
   });
 
-  test("swiping between months does not open the day list", async ({
+  test("swiping between months neither opens nor creates anything", async ({
     page,
     browserName,
   }) => {
@@ -541,29 +560,37 @@ test.describe("phone month view", () => {
     );
     // Wide enough that a swipe can start and end inside one day cell.
     await page.setViewportSize({ width: 430, height: 844 });
-    await page.goto("/events");
+    const gig = seed.gigs.upcomingClub;
     const title = page.getByTestId("calendar-title");
-    const cell = calendar(page).locator("[data-grid] td.fc-daygrid-day").nth(9);
-    await expect(cell).toBeVisible();
-    const start = (await title.textContent())!;
-    const width = (await cell.boundingBox())!.width;
-    await swipeAcross(cell, 0);
-    await expect(dayDrawer(page)).toBeVisible();
-    await closeList(page);
-    await swipeAcross(cell, -(width - 2));
-    await expect(title).not.toHaveText(start);
-    await expect(page.getByTestId("day-list")).toHaveCount(0);
+    for (const date of [gig.date, shiftIso(gig.date, 1)]) {
+      await showGigDate(page, gig.id, gig.title);
+      const cell = cellOf(page, date);
+      const start = (await title.textContent())!;
+      const width = (await cell.boundingBox())!.width;
+      await swipeAcross(cell, -(width - 2));
+      await expect(title).not.toHaveText(start);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page).toHaveURL(/\/events$/);
+    }
   });
 
-  test("a week view slot still starts a new event", async ({ page }) => {
-    await page.goto("/events");
-    await page.getByRole("radio", { name: "Week" }).click();
-    await expect(calendar(page)).toHaveAttribute("data-view", "week");
-    await tap(
-      page,
-      calendar(page).locator(".fc-timegrid-slot-lane[data-time='19:00:00']"),
+  test("week view keeps its own taps, all-day strip included", async ({
+    page,
+  }) => {
+    const gig = seed.gigs.tentative;
+    await showGigDate(page, gig.id, gig.title);
+    await showWeekOf(page, gig.date);
+    const strip = calendar(page).locator(
+      `[data-grid] .fc-timegrid .fc-daygrid-day[data-date="${gig.date}"]`,
     );
-    await expect(page.getByTestId("split-viewport")).toBeVisible();
-    await expect(page.getByTestId("day-list")).toHaveCount(0);
+    const chip = strip.locator(".fc-event", { hasText: gig.title });
+    await chip.scrollIntoViewIfNeeded();
+    const cell = (await strip.boundingBox())!;
+    const row = (await chip.boundingBox())!;
+    await page.touchscreen.tap(cell.x + 1, row.y + row.height / 2);
+    const pane = await pickSide(page, "gig");
+    await expect(pane.getByLabel("Date", { exact: true })).toHaveValue(
+      gig.date,
+    );
   });
 });

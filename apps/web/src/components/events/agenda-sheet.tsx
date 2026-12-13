@@ -112,17 +112,14 @@ function cardTime(e: CalendarEvent): string | null {
     : `${start} - ${end}`;
 }
 
-export function AgendaCard({
+function AgendaCard({
   event,
   past,
   onSelect,
-  day,
 }: {
   event: CalendarEvent;
   past: boolean;
   onSelect: (event: CalendarEvent) => void;
-  /** A `YYYY-MM-DD` already shown above the card, whose date line is omitted. */
-  day?: string;
 }) {
   const style = EVENT_TYPES[event.type];
   const Icon = style.icon;
@@ -163,9 +160,7 @@ export function AgendaCard({
           {event.title}
         </span>
         <span className="block text-sm text-muted-foreground">
-          {event.date === day ? null : (
-            <span data-testid="agenda-date">{cardDay(event.date)}</span>
-          )}
+          <span data-testid="agenda-date">{cardDay(event.date)}</span>
           {time ? (
             <span data-testid="agenda-time" className="block">
               {time}

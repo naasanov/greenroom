@@ -300,8 +300,8 @@ export function PracticeDrawer({
   /** Sits left of the agenda sheet on wide screens instead of centering on the page. */
   beside?: boolean;
   onClose: () => void;
-  /** Receives a closer that asks first about unsaved edits, then runs `then` once closed. */
-  registerClose?: (close: ((then?: () => void) => void) | null) => void;
+  /** Receives a function that closes the drawer, asking first when it has unsaved edits. */
+  registerClose?: (close: (() => void) | null) => void;
   /** Called with the edit result so the caller can follow the occurrence. */
   onEdited: (result: PracticeEditResult) => void;
 }) {
@@ -333,21 +333,14 @@ export function PracticeDrawer({
     linkable: true,
   });
 
-  const afterClose = useRef<(() => void) | undefined>(undefined);
-  const requestClose = (then?: () => void) => {
-    // A bare repeat request keeps the follow-up of the prompt already open.
-    if (then) afterClose.current = then;
-    if (dirty) return setDiscard("close");
-    onClose();
-    then?.();
-  };
+  const requestClose = () => (dirty ? setDiscard("close") : onClose());
   const requestCloseRef = useRef(requestClose);
   useEffect(() => {
     requestCloseRef.current = requestClose;
   });
   useEffect(() => {
     if (!open || !registerClose) return;
-    registerClose((then) => requestCloseRef.current(then));
+    registerClose(() => requestCloseRef.current());
     return () => registerClose(null);
   }, [open, registerClose]);
   const cancelEdit = () => (dirty ? setDiscard("cancel") : setEditing(false));
@@ -503,19 +496,13 @@ export function PracticeDrawer({
       />
       <DiscardChangesDialog
         open={discard !== null}
-        onOpenChange={(open) => {
-          if (open) return;
-          afterClose.current = undefined;
-          setDiscard(null);
-        }}
+        onOpenChange={(open) => !open && setDiscard(null)}
         onDiscard={() => {
           const action = discard;
-          const then = afterClose.current;
           setDiscard(null);
           setDirty(false);
-          if (action !== "close") return setEditing(false);
-          onClose();
-          then?.();
+          if (action === "close") onClose();
+          else setEditing(false);
         }}
       />
     </>

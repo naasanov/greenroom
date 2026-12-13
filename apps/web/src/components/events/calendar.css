@@ -281,12 +281,3 @@
   min-width: 0;
   overflow: hidden;
 }
-
-/* Below 640px a tap anywhere in a month day, chips included, lands on the day
-   itself, which lists that day's events. */
-@media (max-width: 639px) {
-  .gr-cal .fc .fc-dayGridMonth-view .fc-event.gr-event,
-  .gr-cal .fc .fc-dayGridMonth-view .fc-daygrid-more-link {
-    pointer-events: none;
-  }
-}

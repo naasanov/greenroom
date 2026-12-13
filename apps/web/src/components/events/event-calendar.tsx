@@ -16,6 +16,7 @@ import type { CalendarEvent } from "@greenroom/shared";
 import { EVENT_TYPES } from "@/components/app/event-types";
 import { SegmentedToggle } from "@/components/app/segmented-toggle";
 import { Button } from "@/components/ui/button";
+import { handleDayTap } from "@/components/events/month-tap";
 import {
   timeRange,
   timeShort,
@@ -342,7 +343,10 @@ export function EventCalendar({
               onRangeChange(paddedRange(arg));
             }}
             dateClick={(arg) => {
-              if (!justSwiped()) onDayClick(arg.dateStr.slice(0, 10));
+              if (justSwiped()) return;
+              handleDayTap(arg.dayEl, arg.jsEvent, () =>
+                onDayClick(arg.dateStr.slice(0, 10)),
+              );
             }}
             eventClick={(arg) => {
               arg.jsEvent.preventDefault();
