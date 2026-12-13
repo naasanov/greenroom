@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { WelcomeView } from "@/components/onboarding/welcome-view";
 
-export const metadata: Metadata = { title: "Welcome | Greenroom" };
+export const metadata: Metadata = { title: "Welcome" };
 
 export default function WelcomePage() {
   return (

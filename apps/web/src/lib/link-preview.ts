@@ -2,14 +2,14 @@ import { headers } from "next/headers";
 import type { Metadata } from "next";
 import { parseGigId } from "@greenroom/shared";
 
-const SUFFIX = "Greenroom";
+const APP_NAME = "Greenroom";
 
 /** Title plus matching og/twitter tags so link unfurlers show the same text. */
 export function previewMetadata(page: string | null): Metadata {
-  const title = page ? `${page} | ${SUFFIX}` : SUFFIX;
+  const title = page ?? APP_NAME;
   return {
     title,
-    openGraph: { title, siteName: SUFFIX, type: "website" },
+    openGraph: { title, siteName: APP_NAME, type: "website" },
     twitter: { card: "summary", title },
   };
 }

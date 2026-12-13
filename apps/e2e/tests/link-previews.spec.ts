@@ -33,14 +33,14 @@ test("deep links serve a meaningful title and og:title without a session", async
     };
 
     const songHtml = await html(`/songs/${song.id}`);
-    expectTitle(songHtml, "Blackbird | Greenroom");
+    expectTitle(songHtml, "Blackbird");
     expect(songHtml).not.toContain("Secret Artist");
 
     const gigHtml = await html(`/gigs/club-meridian-${gig.id}`);
-    expectTitle(gigHtml, "Club Meridian | Greenroom");
+    expectTitle(gigHtml, "Club Meridian");
     expect(gigHtml).not.toContain("Hidden Venue");
 
-    expectTitle(await html(`/practices/${ID}`), "Practice | Greenroom");
+    expectTitle(await html(`/practices/${ID}`), "Practice");
     expectTitle(await html(`/songs/${ID}`), "Greenroom");
 
     const api = await anon.get(
