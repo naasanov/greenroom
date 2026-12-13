@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { PublicUploadView } from "@/components/public-upload/public-upload-view";
 
 export const metadata: Metadata = {
-  title: "Upload photos and videos | Greenroom",
+  title: "Upload photos and videos",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };
