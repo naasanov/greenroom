@@ -9,7 +9,6 @@ import {
   Grid3x3,
   List,
   Music2,
-  Plus,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -30,12 +29,6 @@ import { DriveLinkPrompt } from "@/components/google/drive-link-prompt";
 import { GoogleLinkReturn } from "@/components/google/google-link-return";
 import { openMediaView } from "@/components/media/media-gallery-page";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { isApiError } from "@/lib/api";
 import {
   useCreateFilesFolder,
@@ -498,23 +491,6 @@ export function FilesView({
                   </a>
                 </Button>
               ) : null}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button className="ml-1 hidden md:inline-flex">
-                    <Plus /> New
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={newFolder}>
-                    <FolderPlus /> New folder
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onSelect={() => upload.openPicker(folderId)}
-                  >
-                    <Upload /> Upload files
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
             </div>
           ) : null}
         </div>
@@ -571,7 +547,6 @@ export function FilesView({
       {canAct && !selecting ? (
         <Fab
           label="New"
-          className="md:hidden"
           actions={[
             {
               key: "new-folder",
