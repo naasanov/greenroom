@@ -47,10 +47,7 @@ export function FileViewer({
       label={entry.name}
       testId="file-viewer"
       // The audio player draws drawers and edge fades over its own surface, so its background is solid.
-      className={cn(
-        "z-50",
-        kind === "audio" ? "bg-neutral-950" : "bg-black/90",
-      )}
+      className={kind === "audio" ? "bg-neutral-950" : "bg-black/90"}
       headerClassName="pt-safe px-3"
       closeSide="end"
       title={

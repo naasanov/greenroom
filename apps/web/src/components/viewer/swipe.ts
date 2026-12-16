@@ -1,4 +1,17 @@
 export const SWIPE_PX = 50;
+/** Height of a video's native control strip, where a horizontal drag seeks. */
+export const VIDEO_CONTROLS_PX = 64;
+
+/** True when a touch at height `y` lands on a video's controls. */
+export function onVideoControls(
+  target: Pick<Element, "tagName" | "getBoundingClientRect">,
+  y: number,
+): boolean {
+  return (
+    target.tagName === "VIDEO" &&
+    y > target.getBoundingClientRect().bottom - VIDEO_CONTROLS_PX
+  );
+}
 
 export interface Point {
   x: number;

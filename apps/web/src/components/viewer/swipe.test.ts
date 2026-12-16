@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SWIPE_PX, swipeStep } from "./swipe";
+import {
+  onVideoControls,
+  SWIPE_PX,
+  swipeStep,
+  VIDEO_CONTROLS_PX,
+} from "./swipe";
 
 const from = { x: 200, y: 200 };
 
@@ -18,4 +23,13 @@ test("a drag no longer than the threshold is a tap", () => {
 test("a mostly vertical drag is not a swipe", () => {
   assert.equal(swipeStep(from, { x: 120, y: 300 }), 0);
   assert.equal(swipeStep(from, { x: 120, y: 280 }), 0);
+});
+
+test("only the control strip of a video keeps a drag to itself", () => {
+  const box = () => ({ bottom: 500 }) as DOMRect;
+  const video = { tagName: "VIDEO", getBoundingClientRect: box };
+  const image = { tagName: "IMG", getBoundingClientRect: box };
+  assert.equal(onVideoControls(video, 500 - VIDEO_CONTROLS_PX + 1), true);
+  assert.equal(onVideoControls(video, 500 - VIDEO_CONTROLS_PX), false);
+  assert.equal(onVideoControls(image, 499), false);
 });

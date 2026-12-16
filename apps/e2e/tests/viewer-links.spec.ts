@@ -58,6 +58,12 @@ async function swipe(page: Page, dx: number) {
   }, dx);
 }
 
+/** Steps forward with the on-screen arrow, or the key where phones hide it. */
+async function nextFile(page: Page, isMobile: boolean) {
+  if (isMobile) await page.keyboard.press("ArrowRight");
+  else await fileViewer(page).getByTestId("viewer-next").click();
+}
+
 const focusIsInViewer = (page: Page) =>
   page.evaluate(() => !!document.activeElement?.closest("[data-viewer]"));
 
@@ -92,7 +98,7 @@ test("Files: the address bar follows the open file through swipe, reload and Bac
   await page.goto("/events");
   await page.goto("/files");
   const open = page.getByRole("button", { name: "Open a.png" });
-  await open.click();
+  await open.press("Enter");
   await expect(fileViewer(page)).toHaveAccessibleName("a.png");
   await expectFile(page, driveIds["a.png"]!);
 
@@ -113,7 +119,7 @@ test("Files: the address bar follows the open file through swipe, reload and Bac
   await expect(open).toBeVisible();
 
   // Closing with the button pops the entry, so one more Back leaves Files.
-  await open.click();
+  await open.press("Enter");
   await fileViewer(page).getByRole("button", { name: "Close viewer" }).click();
   await expect(fileViewer(page)).toHaveCount(0);
   await expectFile(page, null);
@@ -127,11 +133,11 @@ test("Files: focus stays in the viewer and Escape closes one layer at a time", a
 }) => {
   await page.goto("/files");
   const open = page.getByRole("button", { name: "Open a.png" });
-  await open.click();
+  await open.press("Enter");
   await expect(fileViewer(page)).toBeFocused();
   for (let i = 0; i < 8; i++) {
     await page.keyboard.press("Tab");
-    expect(await focusIsInViewer(page)).toBe(true);
+    await expect.poll(() => focusIsInViewer(page)).toBe(true);
   }
 
   await page.getByTestId("viewer-menu").click();
@@ -175,11 +181,16 @@ test("Files: the menu copies the address of the open file", async ({
 
 test("gallery: the open item is linkable and Back returns to the gallery", async ({
   page,
+  browserName,
 }) => {
   await openGallery(page, m.gigId);
   await tile(page, "u1.png").getByTestId("media-open").click();
   await expectFile(page, mediaIds["u1.png"]!);
-  await page.keyboard.press("ArrowRight");
+  if (browserName === "chromium") {
+    await swipe(page, -200);
+  } else {
+    await page.keyboard.press("ArrowRight");
+  }
   await expect(page.getByTestId("viewer-name")).toHaveText("u2.png");
   await expectFile(page, mediaIds["u2.png"]!);
 
@@ -216,6 +227,12 @@ test("gallery: the viewer menu renames, links a song and trashes", async ({
   await expect(mediaViewer(page)).toBeVisible();
 
   await menu.click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await input.fill("renamed.png");
+  await input.press("Enter");
+  await expect(page.getByTestId("viewer-name")).toHaveText("renamed.png");
+
+  await menu.click();
   await page.getByRole("menuitem", { name: "Link to song" }).click();
   const picker = page.getByTestId("song-picker");
   await expect(picker).toBeVisible();
@@ -231,7 +248,7 @@ test("gallery: the viewer menu renames, links a song and trashes", async ({
     .click();
   await expect(mediaViewer(page)).toHaveCount(0);
   await expectFile(page, null);
-  await expect(tile(page, "u1.png")).toHaveCount(0);
+  await expect(tile(page, "renamed.png")).toHaveCount(0);
   await expect(tile(page, "u2.png")).toBeVisible();
 });
 
@@ -239,14 +256,14 @@ test("a missing or trashed file id lands on the page underneath", async ({
   page,
 }) => {
   await page.goto(`/gigs/${m.gigId}/media?file=nope`);
-  await expectFile(page, null);
   await expect(tile(page, "u1.png")).toBeVisible();
+  await expectFile(page, null);
   await expect(mediaViewer(page)).toHaveCount(0);
 
   await m.fake.external({ action: "trash", fileId: driveIds["a.png"]! });
   await page.goto(`/files?file=${driveIds["a.png"]}`);
-  await expectFile(page, null);
   await expect(page.getByRole("button", { name: "Open b.png" })).toBeVisible();
+  await expectFile(page, null);
   await expect(fileViewer(page)).toHaveCount(0);
 
   await page.goto(`/songs/${SONGS.skyline.id}?file=nope`);
@@ -276,8 +293,10 @@ test("song sheet: media and files are linkable and Back keeps the sheet", async 
   await openLibrary(page);
   await cards(page).filter({ hasText: SONGS.skyline.title }).click();
   const songPath = new RegExp(`/songs/${SONGS.skyline.id}`);
+  // Next keeps the route left behind mounted and hidden, sheet included.
+  const songSheet = sheet(page).filter({ visible: true });
 
-  await sheet(page).getByTestId("song-video").click();
+  await songSheet.getByTestId("song-video").click();
   await expect(mediaViewer(page)).toBeVisible();
   await expectFile(page, mediaIds["u1.png"]!);
   await expect(page).toHaveURL(songPath);
@@ -286,9 +305,9 @@ test("song sheet: media and files are linkable and Back keeps the sheet", async 
   await page.goBack();
   await expect(mediaViewer(page)).toHaveCount(0);
   await expectFile(page, null);
-  await expect(sheet(page).getByTestId("song-files")).toBeVisible();
+  await expect(songSheet.getByTestId("song-files")).toBeVisible();
 
-  const open = sheet(page).getByRole("button", { name: "Open a.png" });
+  const open = songSheet.getByRole("button", { name: "Open a.png" });
   await open.click();
   await expect(fileViewer(page)).toHaveAccessibleName("a.png");
   await expectFile(page, driveIds["a.png"]!);
@@ -302,22 +321,23 @@ test("song sheet: media and files are linkable and Back keeps the sheet", async 
   await expectFile(page, null);
 
   // Escape peels the menu, then the viewer, then the sheet.
-  await open.click();
+  await open.press("Enter");
   await page.getByTestId("viewer-menu").click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(fileViewer(page)).toBeVisible();
-  await expect(sheet(page)).toBeVisible();
+  await expect(songSheet).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(fileViewer(page)).toHaveCount(0);
-  await expect(sheet(page)).toBeVisible();
+  await expect(songSheet).toBeVisible();
   await expect(open).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(sheet(page)).toBeHidden();
+  await expect(songSheet).toBeHidden();
 });
 
 test("gig drawer: a song file link reopens the drawer, the sheet and the file", async ({
   page,
+  isMobile,
 }) => {
   await linkSong();
   const gig = seed.gigs.upcomingClub;
@@ -338,9 +358,33 @@ test("gig drawer: a song file link reopens the drawer, the sheet and the file", 
   await expectFile(page, null);
   await expect(songSheet).toBeVisible();
 
+  // Pointer presses reach the viewer, above the sheet and drawer it came from.
+  await songSheet.getByRole("button", { name: "Open a.png" }).click();
+  await nextFile(page, isMobile);
+  await expect(fileViewer(page)).toHaveAccessibleName("b.png");
+  await fileViewer(page).getByRole("button", { name: "Close viewer" }).click();
+  await expect(fileViewer(page)).toHaveCount(0);
+  await expectFile(page, null);
+  await expect(songSheet).toBeVisible();
+
+  await songSheet.getByTestId("song-video").click();
+  await expectFile(page, mediaIds["u1.png"]!);
+  await mediaViewer(page).getByTestId("viewer-menu").click();
+  await expect(page.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await mediaViewer(page).getByRole("button", { name: "Close viewer" }).click();
+  await expect(mediaViewer(page)).toHaveCount(0);
+  await expectFile(page, null);
+  await expect(songSheet).toBeVisible();
+
   await page.goto("/events");
   await page.goto(link);
   await expect(fileViewer(page)).toHaveAccessibleName("a.png");
+  await page.reload();
+  await expect(fileViewer(page)).toHaveAccessibleName("a.png");
+  await nextFile(page, isMobile);
+  await expect(fileViewer(page)).toHaveAccessibleName("b.png");
   await page.keyboard.press("Escape");
   await expect(fileViewer(page)).toHaveCount(0);
   await expectFile(page, null);

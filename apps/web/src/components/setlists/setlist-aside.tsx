@@ -453,7 +453,8 @@ function AddSongSheet({
               requestClose();
             }}
             style={{ pointerEvents: "none" }}
-            className="fixed inset-0 z-[60] outline-none [&>aside]:pointer-events-auto"
+            // A file viewer opened from this sheet covers the whole screen, this layer included.
+            className="fixed inset-0 z-[60] outline-none [body:has([data-viewer])_&]:z-40 [&>aside]:pointer-events-auto"
           >
             <DialogPrimitive.Title className="sr-only">
               {sheet.songId ? "Song" : title}

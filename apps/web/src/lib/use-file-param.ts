@@ -36,6 +36,9 @@ export function useFileParam(songId?: string) {
 
   const open = useCallback(
     (fileId: string) => {
+      // A double press must not stack a second entry that one close leaves behind.
+      const current = new URLSearchParams(window.location.search).get("file");
+      if (current === fileId) return;
       const song =
         songId && window.location.pathname !== `/songs/${songId}`
           ? songId

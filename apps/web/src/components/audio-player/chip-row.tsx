@@ -71,7 +71,7 @@ export function ChipRow({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="relative">
+    <div data-no-swipe className="relative">
       <div
         ref={ref}
         onScroll={measure}

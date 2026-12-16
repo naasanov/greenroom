@@ -119,7 +119,7 @@ export function MediaViewer({
     <ViewerShell
       label="Media viewer"
       testId="media-viewer"
-      className="z-[45] bg-black"
+      className="bg-black"
       headerClassName="px-2 pt-[max(0.5rem,env(safe-area-inset-top))]"
       closeSide="start"
       title={

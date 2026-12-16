@@ -11,7 +11,13 @@ import {
   X,
 } from "lucide-react";
 import { FocusScope } from "radix-ui/internal";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { Toast } from "@/components/files/files-toast";
 import { Button } from "@/components/ui/button";
@@ -24,7 +30,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { inFeedbackWindow } from "@/lib/feedback-window";
 import { cn } from "@/lib/utils";
-import { swipeStep, type Point } from "./swipe";
+import { onVideoControls, swipeStep, type Point } from "./swipe";
 
 /** Menu entries beyond Copy link; an omitted handler leaves its entry out. */
 export interface ViewerActions {
@@ -172,6 +178,14 @@ export function ViewerShell({
   const root = useRef<HTMLDivElement>(null);
   const touch = useRef<Point | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  // Next keeps a left route mounted but hidden and without effects; such a copy
+  // of a host must not put a second viewer in the DOM.
+  const [live, setLive] = useState(false);
+  useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLive(true);
+    return () => setLive(false);
+  }, []);
   const arrows = nav?.arrows ?? true;
 
   const step = (delta: number) => {
@@ -198,7 +212,7 @@ export function ViewerShell({
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (
         e.target instanceof Element &&
-        e.target.closest("input, textarea, select")
+        e.target.closest("input, textarea, select, video")
       )
         return;
       if (inFeedbackWindow(e.target) || isCovered(el)) return;
@@ -235,6 +249,8 @@ export function ViewerShell({
   const arrowClass =
     "absolute hidden bg-black/40 text-white hover:bg-white/20 hover:text-white md:flex";
 
+  if (!live) return null;
+
   return createPortal(
     <FocusScope.Root
       asChild
@@ -253,7 +269,7 @@ export function ViewerShell({
         data-testid={testId}
         data-viewer=""
         className={cn(
-          "fixed inset-0 flex flex-col text-white outline-none",
+          "fixed inset-0 z-50 flex flex-col text-white outline-none",
           className,
         )}
       >
@@ -279,7 +295,8 @@ export function ViewerShell({
               t &&
               e.touches.length === 1 &&
               e.currentTarget.contains(target) &&
-              !(control && e.currentTarget.contains(control))
+              !(control && e.currentTarget.contains(control)) &&
+              !onVideoControls(target, t.clientY)
                 ? { x: t.clientX, y: t.clientY }
                 : null;
           }}
