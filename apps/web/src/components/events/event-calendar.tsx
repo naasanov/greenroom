@@ -16,7 +16,7 @@ import type { CalendarEvent } from "@greenroom/shared";
 import { EVENT_TYPES } from "@/components/app/event-types";
 import { SegmentedToggle } from "@/components/app/segmented-toggle";
 import { Button } from "@/components/ui/button";
-import { handleDayTap } from "@/components/events/month-tap";
+import { isPhoneMonth, useMonthTaps } from "@/components/events/month-tap";
 import {
   timeRange,
   timeShort,
@@ -252,6 +252,9 @@ export function EventCalendar({
     }
   };
   const justSwiped = () => Date.now() - swipedAt.current < 500;
+  useMonthTaps(gridRef, (date) => {
+    if (!justSwiped()) onDayClick(date);
+  });
 
   return (
     <div data-testid="calendar" data-view={mode} className="gr-cal">
@@ -343,10 +346,9 @@ export function EventCalendar({
               onRangeChange(paddedRange(arg));
             }}
             dateClick={(arg) => {
-              if (justSwiped()) return;
-              handleDayTap(arg.dayEl, arg.jsEvent, () =>
-                onDayClick(arg.dateStr.slice(0, 10)),
-              );
+              // Phone month days are handled by useMonthTaps.
+              if (justSwiped() || isPhoneMonth(arg.view.type)) return;
+              onDayClick(arg.dateStr.slice(0, 10));
             }}
             eventClick={(arg) => {
               arg.jsEvent.preventDefault();

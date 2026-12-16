@@ -370,14 +370,48 @@ test.describe("phone month view", () => {
     row.y + row.height / 2,
   ];
 
-  /** A real touch tap at `point` of a day box. */
-  async function tap(page: Page, date: string, point: Point, row?: Locator) {
+  /** The page coordinates of `point` in a day box, scrolled into view. */
+  async function locate(page: Page, date: string, point: Point, row?: Locator) {
     const cell = cellOf(page, date);
     await cell.evaluate((el) => el.scrollIntoView({ block: "center" }));
     const target = row ?? cell.locator(".fc-daygrid-day-number");
-    await page.touchscreen.tap(
-      ...point((await cell.boundingBox())!, (await target.boundingBox())!),
-    );
+    return point((await cell.boundingBox())!, (await target.boundingBox())!);
+  }
+
+  /** A real touch tap at `point` of a day box. */
+  async function tap(page: Page, date: string, point: Point, row?: Locator) {
+    await page.touchscreen.tap(...(await locate(page, date, point, row)));
+  }
+
+  /** A touch with a fingertip's contact radius. Chromium only. */
+  async function fingertip(page: Page, [x, y]: [number, number]) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y, radiusX: 16, radiusY: 16 }],
+    });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await cdp.detach();
+  }
+
+  /** A real one-finger drag along a row. Chromium only. */
+  async function drag(page: Page, [x, y]: [number, number], dx: number) {
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type: "touchStart" | "touchMove", px: number) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: [{ x: px, y }],
+      });
+    await send("touchStart", x);
+    for (let i = 1; i <= 5; i++) await send("touchMove", x + (dx * i) / 5);
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await cdp.detach();
   }
 
   /** Expects the create drawer pre-filled with `date`, then reloads the month. */
@@ -441,6 +475,8 @@ test.describe("phone month view", () => {
     // The last pixel of the date row, right above the chip.
     await tap(page, gig.date, above, chip);
     await expectCreate(page, gig.date);
+    await chip.press("Enter");
+    await expectOpen(page, gig.title);
   });
 
   test("a full day splits the area below the date number between its rows", async ({
@@ -475,6 +511,13 @@ test.describe("phone month view", () => {
       await popover.locator(".fc-popover-close").click();
       await expect(popover).toHaveCount(0);
     }
+
+    await tap(page, gig.date, onIt, more);
+    const listed = popover.locator(".fc-event", { hasText: titles[0] });
+    const box = (await listed.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expectOpen(page, titles[0]!);
+    await showGigDate(page, gig.id, gig.title);
 
     await tap(page, gig.date, rightOf);
     await expectCreate(page, gig.date);
@@ -550,24 +593,132 @@ test.describe("phone month view", () => {
     await expect(page.getByTestId("split-viewport")).toHaveCount(0);
   });
 
+  test("a fingertip on a day edge beside a chip still adds", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName === "webkit", "CDP touch input is Chromium only");
+    const gig = seed.gigs.upcomingClub;
+    await showGigDate(page, gig.id, gig.title);
+    const chip = chipsIn(page, gig.date);
+    // Level with a neighbor's chip in an empty day, then beside its own date number.
+    const empty = shiftIso(gig.date, -1);
+    const [x] = await locate(page, empty, rightOf);
+    const box = (await chip.boundingBox())!;
+    await fingertip(page, [x, box.y + box.height / 2]);
+    await expectCreate(page, empty);
+    await fingertip(
+      page,
+      await locate(page, gig.date, (c, row) => [
+        c.x + 1.5,
+        row.y + row.height - 2,
+      ]),
+    );
+    await expectCreate(page, gig.date);
+  });
+
+  test("a small drag below a date number opens nothing", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName === "webkit", "CDP touch input is Chromium only");
+    const gig = seed.gigs.upcomingClub;
+    await showGigDate(page, gig.id, gig.title);
+    // Too far for a tap, too short for a swipe: the browser sends no click.
+    await drag(page, await locate(page, gig.date, bottom), -25);
+    await tap(page, gig.date, onIt);
+    await expectCreate(page, gig.date);
+  });
+
+  test("a dirty create drawer only asks on a tap below a chip", async ({
+    page,
+  }) => {
+    // Tall enough that the drawer leaves the first weeks of the grid tappable.
+    await page.setViewportSize({ width: 390, height: 2400 });
+    const gig = seed.gigs.upcomingClub;
+    const empty = shiftIso(gig.date, -1);
+    await showGigDate(page, gig.id, gig.title);
+    await tap(page, empty, onIt);
+    const pane = await pickSide(page, "gig");
+    await pane.getByLabel("Title").fill("Keep me");
+
+    const confirm = page.getByRole("alertdialog");
+    await tap(page, gig.date, bottom);
+    await expect(confirm).toContainText("Discard changes?");
+    await confirm.getByRole("button", { name: "Keep editing" }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(pane.getByLabel("Title")).toHaveValue("Keep me");
+    await expect(page.locator("[data-vaul-drawer]")).toHaveCount(1);
+    await expect(page).toHaveURL(/\/events$/);
+
+    await tap(page, gig.date, bottom);
+    await confirm.getByRole("button", { name: "Discard" }).click();
+    await expect(page.locator("[data-vaul-drawer]")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/events$/);
+  });
+
+  test("discarding after a tap on another day's date row adds there", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 2400 });
+    const gig = seed.gigs.upcomingClub;
+    await showGigDate(page, gig.id, gig.title);
+    await tap(page, shiftIso(gig.date, -1), onIt);
+    const pane = await pickSide(page, "gig");
+    await pane.getByLabel("Title").fill("Keep me");
+    await tap(page, gig.date, onIt);
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Discard" })
+      .click();
+    await expectCreate(page, gig.date);
+  });
+
+  test("a dirty edit drawer only asks on a tap below a chip", async ({
+    page,
+    db,
+  }) => {
+    // The edit form is far taller than a phone; this leaves the grid above it.
+    await page.setViewportSize({ width: 390, height: 3200 });
+    const gig = seed.gigs.upcomingClub;
+    const next = shiftIso(gig.date, 1);
+    await db.insert(gigs).values({
+      bandId: seed.bands.nightOwls.id,
+      title: "Next night",
+      date: next,
+    });
+    await showGigDate(page, gig.id, gig.title);
+    await tap(page, gig.date, bottom);
+    const drawer = page.getByRole("dialog", { name: gig.title });
+    await drawer.getByRole("button", { name: "Edit details" }).click();
+    await drawer.getByLabel("Title").fill("Changed");
+    const url = page.url();
+
+    await tap(page, next, bottom);
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("Discard changes?");
+    await confirm.getByRole("button", { name: "Keep editing" }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(page.locator("[data-vaul-drawer]")).toHaveCount(1);
+    await expect(page.getByLabel("Title")).toHaveValue("Changed");
+    expect(page.url()).toBe(url);
+  });
+
   test("swiping between months neither opens nor creates anything", async ({
     page,
     browserName,
   }) => {
-    test.skip(
-      browserName === "webkit",
-      "WebKit cannot construct synthetic touches",
-    );
+    test.skip(browserName === "webkit", "CDP touch input is Chromium only");
     // Wide enough that a swipe can start and end inside one day cell.
     await page.setViewportSize({ width: 430, height: 844 });
     const gig = seed.gigs.upcomingClub;
     const title = page.getByTestId("calendar-title");
     for (const date of [gig.date, shiftIso(gig.date, 1)]) {
       await showGigDate(page, gig.id, gig.title);
-      const cell = cellOf(page, date);
       const start = (await title.textContent())!;
-      const width = (await cell.boundingBox())!.width;
-      await swipeAcross(cell, -(width - 2));
+      const [x, y] = await locate(page, date, bottomRight);
+      const { width } = (await cellOf(page, date).boundingBox())!;
+      await drag(page, [x, y - 4], -(width - 4));
       await expect(title).not.toHaveText(start);
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(page).toHaveURL(/\/events$/);
