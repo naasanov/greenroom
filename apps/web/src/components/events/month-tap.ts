@@ -98,16 +98,20 @@ export function useMonthTaps(
     };
     const click = (e: MouseEvent) => {
       if (press) aimClick(e, press);
+      press = null;
     };
     window.addEventListener("pointerdown", down, true);
     window.addEventListener("pointerup", up, true);
     window.addEventListener("pointercancel", cancel, true);
+    // A touch that stops a momentum scroll is not a tap. Scroll events do not bubble.
+    window.addEventListener("scroll", cancel, true);
     // On the grid, so drawer guards listening on the window run first.
     el.addEventListener("click", click, true);
     return () => {
       window.removeEventListener("pointerdown", down, true);
       window.removeEventListener("pointerup", up, true);
       window.removeEventListener("pointercancel", cancel, true);
+      window.removeEventListener("scroll", cancel, true);
       el.removeEventListener("click", click, true);
     };
   }, [grid]);

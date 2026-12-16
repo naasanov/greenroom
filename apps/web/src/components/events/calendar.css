@@ -104,9 +104,19 @@
   margin: 0;
   padding: 0 0.125rem 0.125rem;
 }
-/* The gap between stacked chips sits inside each harness, where FullCalendar's
-   height measurement includes it; it sets the harness margin-top inline. */
+/* Whole-pixel row heights and gaps keep stacked chips from overlapping. */
+.gr-cal .fc .fc-daygrid-event-harness {
+  margin-top: 2px;
+}
 .gr-cal .fc .fc-daygrid-event {
+  margin: 0;
+}
+/* In month view the chip gap sits inside each harness, where FullCalendar's height
+   measurement includes it. The "+N more" popover mounts outside the view element. */
+.gr-cal .fc .fc-dayGridMonth-view .fc-daygrid-event-harness {
+  margin-top: 0;
+}
+.gr-cal .fc .fc-dayGridMonth-view .fc-daygrid-event {
   margin: 1px 0 0;
 }
 .gr-cal .fc .fc-daygrid-more-link {
