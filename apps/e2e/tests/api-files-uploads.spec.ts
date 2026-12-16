@@ -1,4 +1,4 @@
-import { USERS, mediaItems, uploadSessions } from "@greenroom/db";
+import { SONGS, USERS, mediaItems, uploadSessions } from "@greenroom/db";
 import type { APIRequestContext } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { expect, test } from "../src/fixtures.js";
@@ -10,7 +10,13 @@ import {
   clientFor,
   setupDrive,
 } from "./api-media-helpers.js";
-import { CHUNK, GIG, bytes, sessionUrl } from "./api-uploads-helpers.js";
+import {
+  CHUNK,
+  GIG,
+  bytes,
+  createUpload,
+  sessionUrl,
+} from "./api-uploads-helpers.js";
 
 test.skip(({ isMobile }) => isMobile, "API-level spec, desktop only");
 
@@ -24,6 +30,8 @@ interface FSess {
   totalBytes: number;
   fileName: string;
   folderId: string | null;
+  songId: string | null;
+  driveFolderId: string | null;
   item: unknown;
   file?: {
     id: string;
@@ -150,7 +158,7 @@ test("multi-chunk upload into root and a nested folder, any mime type", async ({
   expect(f2.parentId).toBe(deep.id);
   expect(await fake.content(f2.id)).toEqual(d2);
 
-  // PATCH rename works; folderId and songId are gig-media concepts.
+  // PATCH rename works; folderId is a gig-media concept.
   const renamed = await ava.patch(sessionUrl(s2.id), {
     data: { fileName: "take-one.bin" },
   });
@@ -361,4 +369,149 @@ test("unlinked Drive is 409", async ({ testApi }) => {
   const res = await ava.post(FILES_UPLOADS, { data: body(bytes(10)) });
   expect(res.status()).toBe(409);
   expect((await res.json()).code).toBe("GOOGLE_NOT_LINKED");
+});
+
+const songFiles = async (api: APIRequestContext, songId: string) =>
+  (await (await api.get(`/bands/${BAND}/songs/${songId}/files`)).json()) as {
+    driveFileId: string;
+  }[];
+
+const patchUpload = (api: APIRequestContext, id: string, data: object) =>
+  api.patch(sessionUrl(id), { data });
+
+test("driveFolderId before completion lands the file in that folder, after completion moves it", async ({
+  testApi,
+}) => {
+  const { ava, fake, root } = await setup(testApi);
+  const a = await fake.external({
+    action: "folder",
+    name: "A",
+    parentId: root,
+  });
+  const b = await fake.external({
+    action: "folder",
+    name: "B",
+    parentId: root,
+  });
+  const d1 = bytes(CHUNK + 5, 7);
+  const s1 = await create(ava, d1, { fileName: "one.bin", fingerprint: "one" });
+  expect(s1.driveFolderId).toBe(root);
+  const res = await patchUpload(ava, s1.id, { driveFolderId: a.id });
+  expect(res.status(), await res.text()).toBe(200);
+  expect((await res.json()).driveFolderId).toBe(a.id);
+  const done = await send(ava, s1.id, d1, 0);
+  expect(done).toMatchObject({ status: "complete", driveFolderId: a.id });
+  expect((await fake.byName("one.bin"))!.parentId).toBe(a.id);
+
+  const moved = await patchUpload(ava, s1.id, { driveFolderId: b.id });
+  expect(moved.status()).toBe(200);
+  expect((await moved.json()).driveFolderId).toBe(b.id);
+  expect((await fake.byName("one.bin"))!.parentId).toBe(b.id);
+  const again = await patchUpload(ava, s1.id, { driveFolderId: "root" });
+  expect(again.status()).toBe(200);
+  expect((await fake.byName("one.bin"))!.parentId).toBe(root);
+});
+
+test("driveFolderId validates the target and gig sessions refuse it", async ({
+  testApi,
+  db,
+}) => {
+  const { ava, fake } = await setup(testApi);
+  await ava.post(`/bands/${BAND}/gigs/${GIG}/media/folders`, {
+    data: { name: "Stage" },
+  });
+  const gigFolder = (await fake.files()).find((f) =>
+    /^\d\d-\d\d-\d\d /.test(f.name),
+  )!;
+  const outside = await fake.external({
+    action: "folder",
+    name: "Elsewhere",
+    parentId: "root",
+  });
+  const s = await create(ava, bytes(100), { fingerprint: "v" });
+  const gig = await patchUpload(ava, s.id, { driveFolderId: gigFolder.id });
+  expect(gig.status()).toBe(422);
+  expect((await gig.json()).code).toBe("FILES_USE_GIG_MEDIA");
+  expect(
+    (await patchUpload(ava, s.id, { driveFolderId: outside.id })).status(),
+  ).toBe(404);
+  const media = await patchUpload(ava, s.id, {
+    folderId: "00000000-0000-4000-8000-000000000000",
+  });
+  expect(media.status()).toBe(422);
+  expect((await media.json()).code).toBe("FILES_USE_GIG_MEDIA");
+
+  const g = await createUpload(ava, bytes(10), { fingerprint: "g" });
+  const refused = await patchUpload(ava, g.id, {
+    driveFolderId: "root",
+  });
+  expect(refused.status()).toBe(422);
+  expect((await refused.json()).code).toBe("FILES_USE_GIG_MEDIA");
+  const row = (await db.select().from(uploadSessions)).find(
+    (r) => r.id === s.id,
+  )!;
+  expect(row.targetDriveFolderId).toBe(s.driveFolderId);
+});
+
+test("songId links the finished file, swaps after completion, keeps other links, null clears", async ({
+  testApi,
+}) => {
+  const { ava } = await setup(testApi);
+  const data = bytes(CHUNK + 3, 8);
+  const s = await create(ava, data, { fileName: "s.bin", fingerprint: "s" });
+  const set = await patchUpload(ava, s.id, { songId: SONGS.skyline.id });
+  expect(set.status(), await set.text()).toBe(200);
+  expect((await set.json()).songId).toBe(SONGS.skyline.id);
+  expect(await songFiles(ava, SONGS.skyline.id)).toHaveLength(0);
+  const done = await send(ava, s.id, data, 0);
+  const fileId = done.file!.id;
+  expect(
+    (await songFiles(ava, SONGS.skyline.id)).map((f) => f.driveFileId),
+  ).toEqual([fileId]);
+
+  // An unrelated hand link on the same file survives every change.
+  const other = await ava.put(`/bands/${BAND}/files/items/${fileId}/songs`, {
+    data: { songIds: [SONGS.skyline.id, SONGS.paperPlanes.id] },
+  });
+  expect(other.status(), await other.text()).toBe(200);
+  const swap = await patchUpload(ava, s.id, { songId: SONGS.lowTide.id });
+  expect(swap.status(), await swap.text()).toBe(200);
+  expect(await songFiles(ava, SONGS.skyline.id)).toHaveLength(0);
+  expect(await songFiles(ava, SONGS.lowTide.id)).toHaveLength(1);
+  expect(await songFiles(ava, SONGS.paperPlanes.id)).toHaveLength(1);
+
+  const cleared = await patchUpload(ava, s.id, { songId: null });
+  expect((await cleared.json()).songId).toBeNull();
+  expect(await songFiles(ava, SONGS.lowTide.id)).toHaveLength(0);
+  expect(await songFiles(ava, SONGS.paperPlanes.id)).toHaveLength(1);
+});
+
+test("bulk patch sets driveFolderId and songId on Files sessions", async ({
+  testApi,
+}) => {
+  const { ava, fake, root } = await setup(testApi);
+  const dest = await fake.external({
+    action: "folder",
+    name: "Dest",
+    parentId: root,
+  });
+  const d1 = bytes(500, 1);
+  const d2 = bytes(600, 2);
+  const s1 = await create(ava, d1, { fileName: "b1.bin", fingerprint: "b1" });
+  const s2 = await create(ava, d2, { fileName: "b2.bin", fingerprint: "b2" });
+  const res = await ava.patch(`/bands/${BAND}/uploads`, {
+    data: {
+      ids: [s1.id, s2.id],
+      driveFolderId: dest.id,
+      songId: SONGS.skyline.id,
+    },
+  });
+  expect(res.status(), await res.text()).toBe(200);
+  const rows = (await res.json()) as FSess[];
+  expect(rows.map((r) => r.driveFolderId)).toEqual([dest.id, dest.id]);
+  await send(ava, s1.id, d1, 0);
+  await send(ava, s2.id, d2, 0);
+  expect((await fake.byName("b1.bin"))!.parentId).toBe(dest.id);
+  expect((await fake.byName("b2.bin"))!.parentId).toBe(dest.id);
+  expect(await songFiles(ava, SONGS.skyline.id)).toHaveLength(2);
 });

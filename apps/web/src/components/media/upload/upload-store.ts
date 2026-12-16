@@ -7,7 +7,7 @@ import {
   type UploadSession,
 } from "@greenroom/shared";
 import { ApiError } from "@/lib/api";
-import { filesKeys } from "@/lib/queries/files";
+import { filesKeys, songFilesKey } from "@/lib/queries/files";
 import { googleKeys } from "@/lib/queries/google";
 import {
   bulkPatchUploads,
@@ -39,6 +39,8 @@ export interface UploadEntry {
   retryable: boolean;
   sessionId: string | null;
   folderId: string | null;
+  /** Drive folder (or "root") a Files upload was moved to; null until chosen. */
+  driveFolderId: string | null;
   songId: string | null;
   item: MediaItem | null;
   /** Finished in a previous visit rather than in this page's queue. */
@@ -52,6 +54,7 @@ export interface UploadEntry {
 
 interface Patch {
   folderId?: string | null;
+  driveFolderId?: string;
   songId?: string | null;
   fileName?: string;
 }
@@ -196,6 +199,7 @@ export class UploadStore {
         retryable: false,
         sessionId: null,
         folderId: null,
+        driveFolderId: null,
         songId: null,
         item: null,
         restored: false,
@@ -241,6 +245,7 @@ export class UploadStore {
       retryable: false,
       sessionId: s.id,
       folderId: s.folderId,
+      driveFolderId: null,
       songId: s.songId,
       item: s.item,
       restored: true,
@@ -265,6 +270,9 @@ export class UploadStore {
             ...(patch.folderId !== undefined
               ? { folderId: patch.folderId, placed: true }
               : {}),
+            ...(patch.driveFolderId !== undefined
+              ? { driveFolderId: patch.driveFolderId }
+              : {}),
             ...(patch.songId !== undefined ? { songId: patch.songId } : {}),
             ...(patch.fileName !== undefined
               ? { fileName: patch.fileName }
@@ -287,7 +295,11 @@ export class UploadStore {
         void patchUpload(t.bandId, t.sessionId!, { fileName }).catch(() => {});
       }
     }
-    if (bulk.folderId !== undefined || bulk.songId !== undefined) {
+    if (
+      bulk.folderId !== undefined ||
+      bulk.driveFolderId !== undefined ||
+      bulk.songId !== undefined
+    ) {
       void bulkPatchUploads(bandId, {
         ids: withSession.map((t) => t.sessionId!),
         ...bulk,
@@ -407,6 +419,12 @@ export class UploadStore {
         void this.qc.invalidateQueries({
           queryKey: filesKeys.all(entry.bandId),
         });
+        const songId = this.current(key)?.songId;
+        if (songId) {
+          void this.qc.invalidateQueries({
+            queryKey: songFilesKey(entry.bandId, songId),
+          });
+        }
         this.dismissFinishedFiles();
         return;
       }

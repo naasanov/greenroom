@@ -5,10 +5,10 @@ import { useFilesUploads } from "@/components/media/upload/upload-provider";
 
 /**
  * Upload entry point for the Files tab. Files go through the shared upload
- * store; `folderId` is a Drive folder id or "root". `entries` are the
- * Files-tab queue entries (active, failed).
+ * store; `folderId` is a Drive folder id or "root". `entries` are the queue
+ * entries that were started from `originId`.
  */
-export function useFilesUpload(bandId: string) {
+export function useFilesUpload(bandId: string, originId: string) {
   const { store, entries } = useFilesUploads();
 
   const startUpload = useCallback(
@@ -31,11 +31,9 @@ export function useFilesUpload(bandId: string) {
     [startUpload],
   );
 
-  const failed = entries.filter(
-    (e) => e.bandId === bandId && e.status === "error",
+  const mine = entries.filter(
+    (e) => e.bandId === bandId && e.filesFolderId === originId,
   );
-  const retry = useCallback((key: string) => store.retry(key), [store]);
-  const discard = useCallback((key: string) => store.cancel([key]), [store]);
 
-  return { startUpload, openPicker, failed, retry, discard };
+  return { store, startUpload, openPicker, entries: mine };
 }

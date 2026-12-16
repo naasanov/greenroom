@@ -5,6 +5,7 @@ import {
   Check,
   FileText,
   FileVideo,
+  FolderInput,
   ImageIcon,
   Music2,
   RotateCcw,
@@ -100,6 +101,7 @@ export function UploadTile({
   onRename,
   onRetry,
   onCancel,
+  folderTitle,
 }: {
   entry: UploadEntry;
   /** Fills a gallery grid cell instead of the fixed tray size. */
@@ -112,6 +114,8 @@ export function UploadTile({
   onRename: (name: string | null) => void;
   onRetry: () => void;
   onCancel?: () => void;
+  /** Files tab: name of the folder the user moved this upload to. */
+  folderTitle?: string | null;
 }) {
   const done = entry.status === "done";
   const fraction = done
@@ -132,6 +136,7 @@ export function UploadTile({
       data-selected={selected}
       data-folder={entry.folderId ?? ""}
       data-song={entry.songId ?? ""}
+      data-drive-folder={entry.driveFolderId ?? undefined}
       className={cn(
         "relative flex flex-col transition-all duration-500",
         fill ? "min-w-0" : "w-[4.5rem] shrink-0",
@@ -191,6 +196,15 @@ export function UploadTile({
             title={songTitle ?? undefined}
           >
             <Music2 className="size-3" />
+          </span>
+        ) : null}
+        {folderTitle ? (
+          <span
+            data-testid="upload-folder-badge"
+            className="absolute bottom-1 left-1 flex size-5 items-center justify-center rounded-full bg-black/60 text-white"
+            title={folderTitle}
+          >
+            <FolderInput className="size-3" />
           </span>
         ) : null}
         {selected ? (

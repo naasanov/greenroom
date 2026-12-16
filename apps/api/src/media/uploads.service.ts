@@ -20,6 +20,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import {
+  driveFileSongLinks,
   gigs,
   mediaFolders,
   mediaItems,
@@ -690,6 +691,13 @@ export class UploadsService implements OnModuleInit {
       })
       .where(eq(uploadSessions.id, s.id))
       .returning();
+    await this.linkFileSong(
+      s.bandId,
+      file.id,
+      s.songId,
+      done!.fileName,
+      done!.mimeType,
+    );
     return { row: done! };
   }
 
@@ -761,7 +769,11 @@ export class UploadsService implements OnModuleInit {
     bandId: string,
     owner: UploadOwner,
     ids: string[],
-    patch: { folderId?: string | null; songId?: string | null },
+    patch: {
+      folderId?: string | null;
+      songId?: string | null;
+      driveFolderId?: string;
+    },
   ): Promise<UploadSession[]> {
     const unique = [...new Set(ids)];
     const rows = await this.db
@@ -789,6 +801,12 @@ export class UploadsService implements OnModuleInit {
   ): Promise<SessionRow> {
     if (row.status === "cancelled") throw this.notActive();
     if (!row.gigId) return this.applyFilesPatch(row, patch);
+    if (patch.driveFolderId !== undefined) {
+      throw new UnprocessableEntityException({
+        code: FILES_ERROR_CODES.useGigMedia,
+        message: "Gig uploads use media folders, not Drive folders",
+      });
+    }
     if (patch.folderId)
       await this.requireFolder(row.bandId, row.gigId, patch.folderId);
     if (patch.songId) await this.requireSong(row.bandId, patch.songId);
@@ -816,32 +834,112 @@ export class UploadsService implements OnModuleInit {
     return updated!;
   }
 
-  /** Files uploads only support renaming; folder and song choices are gig media concepts. */
+  /** Files sessions take a rename, a Drive folder and a song; media folders are gig-only. */
   private async applyFilesPatch(
     row: SessionRow,
     patch: PatchUpload,
   ): Promise<SessionRow> {
-    if (patch.folderId !== undefined || patch.songId !== undefined) {
+    if (patch.folderId !== undefined) {
       throw new UnprocessableEntityException({
         code: FILES_ERROR_CODES.useGigMedia,
-        message: "Files uploads can only be renamed",
+        message: "Files uploads use Drive folders, not media folders",
       });
     }
-    if (patch.fileName === undefined) return row;
-    if (row.status === "complete" && row.driveFileId) {
-      const ctx = await this.structure.requireContext(row.bandId);
-      await this.structure.drive.rename(
-        ctx.token,
-        row.driveFileId,
-        patch.fileName,
-      );
+    const ctx = await this.structure.requireContext(row.bandId);
+    const done = row.status === "complete" && !!row.driveFileId;
+    const set: Partial<typeof uploadSessions.$inferInsert> = {};
+    const target =
+      patch.driveFolderId !== undefined
+        ? await this.requireFilesTarget(ctx, patch.driveFolderId)
+        : undefined;
+    if (patch.songId) await this.requireSong(row.bandId, patch.songId);
+    if (target !== undefined && target !== row.targetDriveFolderId) {
+      if (done)
+        await this.structure.drive.move(ctx.token, row.driveFileId!, target);
+      set.targetDriveFolderId = target;
     }
+    if (patch.fileName !== undefined) {
+      if (done)
+        await this.structure.drive.rename(
+          ctx.token,
+          row.driveFileId!,
+          patch.fileName,
+        );
+      set.fileName = patch.fileName;
+      set.nameCustomized = true;
+    }
+    if (patch.songId !== undefined && patch.songId !== row.songId) {
+      if (done) {
+        await this.unlinkFileSong(row.bandId, row.driveFileId!, row.songId);
+        await this.linkFileSong(
+          row.bandId,
+          row.driveFileId!,
+          patch.songId,
+          patch.fileName ?? row.fileName,
+          row.mimeType,
+        );
+      }
+      set.songId = patch.songId;
+    }
+    if (Object.keys(set).length === 0) return row;
     const [updated] = await this.db
       .update(uploadSessions)
-      .set({ fileName: patch.fileName, nameCustomized: true })
+      .set(set)
       .where(eq(uploadSessions.id, row.id))
       .returning();
     return updated!;
+  }
+
+  /** Adds one hand-made song link (source_folder_id null) without touching the file's other links. */
+  private async linkFileSong(
+    bandId: string,
+    driveFileId: string,
+    songId: string | null,
+    name: string,
+    mimeType: string | null,
+  ): Promise<void> {
+    if (!songId) return;
+    const [song] = await this.db
+      .select({ id: songs.id })
+      .from(songs)
+      .where(
+        and(
+          eq(songs.id, songId),
+          eq(songs.bandId, bandId),
+          isNull(songs.deletedAt),
+        ),
+      );
+    if (!song) return;
+    await this.db
+      .insert(driveFileSongLinks)
+      .values({ bandId, songId, driveFileId, name, mimeType })
+      .onConflictDoUpdate({
+        target: [
+          driveFileSongLinks.bandId,
+          driveFileSongLinks.songId,
+          driveFileSongLinks.driveFileId,
+        ],
+        set: { name, mimeType, sourceFolderId: null },
+      });
+  }
+
+  /** Removes only the hand-made link for one song. */
+  private async unlinkFileSong(
+    bandId: string,
+    driveFileId: string,
+    songId: string | null,
+  ): Promise<void> {
+    if (!songId) return;
+    await this.db
+      .delete(driveFileSongLinks)
+      .where(
+        and(
+          eq(driveFileSongLinks.bandId, bandId),
+          eq(driveFileSongLinks.driveFileId, driveFileId),
+          eq(driveFileSongLinks.songId, songId),
+          isNull(driveFileSongLinks.sourceFolderId),
+        ),
+      );
   }
 
   cancel(
@@ -989,6 +1087,7 @@ function toDto(row: SessionRow, item: MediaItem | null): UploadSession {
     fingerprint: row.fileFingerprint,
     folderId: row.folderId,
     songId: row.songId,
+    driveFolderId: row.gigId ? null : row.targetDriveFolderId,
     createdAt: row.createdAt.toISOString(),
     item,
     ...(row.gigId ? {} : { file: fileOf(row) }),
