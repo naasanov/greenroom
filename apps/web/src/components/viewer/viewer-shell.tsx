@@ -46,8 +46,8 @@ export interface ViewerNav {
   index: number;
   count: number;
   onIndexChange: (index: number) => void;
-  /** Turned off where the content owns the arrow keys and the sides of the body. */
-  arrows?: boolean;
+  /** Turned off where the content owns the arrow keys; the arrow buttons stay. */
+  arrowKeys?: boolean;
 }
 
 export const viewerButtonClass =
@@ -186,7 +186,7 @@ export function ViewerShell({
     setLive(true);
     return () => setLive(false);
   }, []);
-  const arrows = nav?.arrows ?? true;
+  const arrowKeys = nav?.arrowKeys ?? true;
 
   const step = (delta: number) => {
     if (!nav || delta === 0) return;
@@ -208,7 +208,7 @@ export function ViewerShell({
     const onArrowKey = (e: KeyboardEvent) => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       const el = root.current;
-      if (!arrows || !el || e.defaultPrevented) return;
+      if (!arrowKeys || !el || e.defaultPrevented) return;
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (
         e.target instanceof Element &&
@@ -247,7 +247,7 @@ export function ViewerShell({
     </Button>
   );
   const arrowClass =
-    "absolute hidden bg-black/40 text-white hover:bg-white/20 hover:text-white md:flex";
+    "absolute inset-y-0 my-auto hidden bg-black/40 text-white hover:bg-white/20 hover:text-white md:flex";
 
   if (!live) return null;
 
@@ -312,7 +312,7 @@ export function ViewerShell({
           }}
         >
           {children}
-          {nav && arrows && nav.index > 0 ? (
+          {nav && nav.index > 0 ? (
             <Button
               variant="ghost"
               size="icon"
@@ -324,7 +324,7 @@ export function ViewerShell({
               <ChevronLeft />
             </Button>
           ) : null}
-          {nav && arrows && nav.index < nav.count - 1 ? (
+          {nav && nav.index < nav.count - 1 ? (
             <Button
               variant="ghost"
               size="icon"

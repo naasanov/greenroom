@@ -27,7 +27,7 @@ import {
   type ReferenceSuggestion,
   type UpdateSong,
 } from "@greenroom/shared";
-import { api, getApiUrl, readApiError } from "@/lib/api";
+import { api, getApiUrl, isApiError, readApiError } from "@/lib/api";
 import { keys } from "@/lib/queries";
 import { invalidateSetlists } from "@/lib/queries/setlists";
 
@@ -158,6 +158,15 @@ export function useSongDetail(bandId: string, songId: string | null) {
   return useQuery({
     ...songDetailOptions(bandId, songId ?? ""),
     enabled: !!songId,
+  });
+}
+
+/** The song a URL names; a 404 answers at once, so use it before any other observer. */
+export function useLinkedSong(bandId: string, songId: string | null) {
+  return useQuery({
+    ...songDetailOptions(bandId, songId ?? ""),
+    enabled: !!songId,
+    retry: (count, e) => !isApiError(e, 404) && count < 3,
   });
 }
 

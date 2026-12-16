@@ -392,3 +392,126 @@ test("gig drawer: a song file link reopens the drawer, the sheet and the file", 
   await expect(songSheet).toBeVisible();
   await expect(page.getByTestId("setlist-section")).toBeVisible();
 });
+
+test("gallery: the new song sheet opened from the viewer takes clicks and typing", async ({
+  page,
+}) => {
+  await openGallery(page, m.gigId);
+  await tile(page, "u1.png").getByTestId("media-open").click();
+  await page.getByTestId("viewer-menu").click();
+  await page.getByRole("menuitem", { name: "Link to song" }).click();
+  await page.getByRole("button", { name: "Add a new song" }).click();
+
+  // Real pointer presses fail on a sheet that the viewer or picker covers.
+  const add = page.getByRole("dialog", { name: "New song to link" });
+  const input = add.getByRole("textbox", { name: "Song link or search" });
+  await input.click();
+  await page.keyboard.type("Paper Lanterns");
+  await expect(input).toHaveValue("Paper Lanterns");
+  await add.getByRole("button", { name: "Enter manually" }).click();
+  const artist = add.getByLabel("Artist");
+  await artist.click();
+  await page.keyboard.type("The Testers");
+  await expect(artist).toHaveValue("The Testers");
+  await add.getByRole("button", { name: "Done" }).click();
+
+  await expect(add).toHaveCount(0);
+  await expect(page.getByTestId("song-picker")).toHaveCount(0);
+  await expect(mediaViewer(page)).toBeVisible();
+  await expect
+    .poll(async () => {
+      const res = await m.ava.get(`/bands/${BAND}/gigs/${m.gigId}/media`);
+      // A song link can move the item out of Unsorted into a folder.
+      const { unsorted, folders } = await res.json();
+      return [
+        ...unsorted,
+        ...folders.flatMap((f: { items: unknown[] }) => f.items),
+      ].find((i: { id: string }) => i.id === mediaIds["u1.png"])?.songId;
+    })
+    .toBeTruthy();
+});
+
+test("gig drawer: a link to a deleted song lands on the drawer", async ({
+  page,
+}) => {
+  const gone = await m.ava.delete(`/bands/${BAND}/songs/${SONGS.skyline.id}`);
+  expect(gone.status()).toBe(200);
+
+  await page.goto(
+    `/gigs/${seed.gigs.upcomingClub.id}?song=${SONGS.skyline.id}&file=${driveIds["a.png"]}`,
+  );
+  await expect(page.getByTestId("setlist-section")).toBeVisible();
+  await expectFile(page, null);
+  expect(new URL(page.url()).searchParams.get("song")).toBeNull();
+  await expect(page.getByRole("dialog", { name: "Song" })).toHaveCount(0);
+  await expect(page.getByText("Could not load this song")).toHaveCount(0);
+  await expect(page.locator("[data-viewer]")).toHaveCount(0);
+});
+
+/** A silent mono 16-bit WAV, small enough for the fake Drive's body limit. */
+function silentWav(seconds: number, rate = 4000): Buffer {
+  const data = Buffer.alloc(rate * seconds * 2);
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write("WAVEfmt ", 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+}
+
+test("Files: a mouse steps on and back from audio while arrow keys seek", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "the arrow buttons show from desktop widths");
+  const root = await (await m.ava.get(`/bands/${BAND}/files/folder`)).json();
+  const add = { action: "add", parentId: root.folder.id };
+  await m.fake.external({
+    ...add,
+    name: "c.wav",
+    mimeType: "audio/wav",
+    contentBase64: silentWav(8).toString("base64"),
+  });
+  await m.fake.external({
+    ...add,
+    name: "d.png",
+    mimeType: "image/png",
+    content: "d.png",
+  });
+
+  await page.goto("/files");
+  await page.getByRole("button", { name: "Open b.png" }).click();
+  const viewer = fileViewer(page);
+  const next = viewer.getByTestId("viewer-next");
+  const prev = viewer.getByTestId("viewer-prev");
+
+  await next.click();
+  await expect(viewer).toHaveAccessibleName("c.wav");
+  const wave = viewer.getByRole("slider", { name: "Seek" });
+  await expect(wave).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer.getByTestId("player-time")).toHaveText(/^0:05 \//);
+  await expect(viewer).toHaveAccessibleName("c.wav");
+
+  // The buttons sit beside the player, not over it.
+  const [left, player, right] = await Promise.all(
+    [prev, wave, next].map(async (l) => (await l.boundingBox())!),
+  );
+  expect(left!.x + left!.width).toBeLessThanOrEqual(player!.x);
+  expect(right!.x).toBeGreaterThanOrEqual(player!.x + player!.width);
+
+  await next.click();
+  await expect(viewer).toHaveAccessibleName("d.png");
+  await prev.click();
+  await expect(viewer).toHaveAccessibleName("c.wav");
+  await prev.click();
+  await expect(viewer).toHaveAccessibleName("b.png");
+});

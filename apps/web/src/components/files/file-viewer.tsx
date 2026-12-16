@@ -99,13 +99,16 @@ export function FileViewer({
       copyLink={canDownload}
       bodyClassName={cn(
         "p-3 pb-safe",
-        kind === "audio" ? "flex-col" : "items-center justify-center",
+        // The player fills the body, so the arrow buttons get gutters beside it.
+        kind === "audio"
+          ? cn("flex-col", entries.length > 1 && "md:px-14")
+          : "items-center justify-center",
       )}
       nav={{
         index,
         count: entries.length,
         onIndexChange,
-        arrows: kind !== "audio",
+        arrowKeys: kind !== "audio",
       }}
       onEscape={() => escapeRef.current?.() ?? false}
       onClose={onClose}
