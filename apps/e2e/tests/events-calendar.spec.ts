@@ -731,17 +731,20 @@ test.describe("phone month view", () => {
     const gig = seed.gigs.tentative;
     await showGigDate(page, gig.id, gig.title);
     await showWeekOf(page, gig.date);
+    // A day without events: a tap beside a chip can snap onto it.
+    const empty = shiftIso(gig.date, -1);
     const strip = calendar(page).locator(
-      `[data-grid] .fc-timegrid .fc-daygrid-day[data-date="${gig.date}"]`,
+      `[data-grid] .fc-timegrid .fc-daygrid-day[data-date="${empty}"]`,
     );
-    const chip = strip.locator(".fc-event", { hasText: gig.title });
-    await chip.scrollIntoViewIfNeeded();
+    await expect(strip.locator(".fc-event")).toHaveCount(0);
+    await expect(strip).toBeVisible();
+    await strip.scrollIntoViewIfNeeded();
     const cell = (await strip.boundingBox())!;
-    const row = (await chip.boundingBox())!;
-    await page.touchscreen.tap(cell.x + 1, row.y + row.height / 2);
-    const pane = await pickSide(page, "gig");
-    await expect(pane.getByLabel("Date", { exact: true })).toHaveValue(
-      gig.date,
+    await page.touchscreen.tap(
+      cell.x + cell.width / 2,
+      cell.y + cell.height / 2,
     );
+    const pane = await pickSide(page, "gig");
+    await expect(pane.getByLabel("Date", { exact: true })).toHaveValue(empty);
   });
 });
