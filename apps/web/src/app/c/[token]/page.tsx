@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { PublicCalendarView } from "@/components/public-calendar/public-calendar-view";
 
 export const metadata: Metadata = {
-  title: "Upcoming shows | Greenroom",
+  title: "Upcoming shows",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };
