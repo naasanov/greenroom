@@ -60,12 +60,18 @@ async function swipe(page: Page, dx: number) {
 
 /** Steps forward with the on-screen arrow, or the key where phones hide it. */
 async function nextFile(page: Page, isMobile: boolean) {
-  if (isMobile) await page.keyboard.press("ArrowRight");
+  if (isMobile) await pressNextKey(page);
   else await fileViewer(page).getByTestId("viewer-next").click();
 }
 
 const focusIsInViewer = (page: Page) =>
   page.evaluate(() => !!document.activeElement?.closest("[data-viewer]"));
+
+/** Presses ArrowRight once the viewer is mounted and holds focus, so its key listener is live. */
+async function pressNextKey(page: Page) {
+  await expect.poll(() => focusIsInViewer(page)).toBe(true);
+  await page.keyboard.press("ArrowRight");
+}
 
 test.beforeEach(async ({ testApi, loginAs }) => {
   seed = await testApi.seed("band");
@@ -105,7 +111,7 @@ test("Files: the address bar follows the open file through swipe, reload and Bac
   if (browserName === "chromium") {
     await swipe(page, -200);
   } else {
-    await page.keyboard.press("ArrowRight");
+    await pressNextKey(page);
   }
   await expect(fileViewer(page)).toHaveAccessibleName("b.png");
   await expectFile(page, driveIds["b.png"]!);
@@ -189,7 +195,7 @@ test("gallery: the open item is linkable and Back returns to the gallery", async
   if (browserName === "chromium") {
     await swipe(page, -200);
   } else {
-    await page.keyboard.press("ArrowRight");
+    await pressNextKey(page);
   }
   await expect(page.getByTestId("viewer-name")).toHaveText("u2.png");
   await expectFile(page, mediaIds["u2.png"]!);
@@ -311,7 +317,7 @@ test("song sheet: media and files are linkable and Back keeps the sheet", async 
   await open.click();
   await expect(fileViewer(page)).toHaveAccessibleName("a.png");
   await expectFile(page, driveIds["a.png"]!);
-  await page.keyboard.press("ArrowRight");
+  await pressNextKey(page);
   await expect(fileViewer(page)).toHaveAccessibleName("b.png");
   await expectFile(page, driveIds["b.png"]!);
   await page.reload();
