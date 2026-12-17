@@ -154,6 +154,16 @@ test("drags by its header, stays in the viewport, and keeps its place", async ({
     steps: 8,
   });
   await page.mouse.up();
+  // No transition on left/top: the box sits at its inline position the moment the drag ends.
+  const settled = await feedback(page).evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const s = (el as HTMLElement).style;
+    return (
+      Math.abs(r.left - parseFloat(s.left)) < 1 &&
+      Math.abs(r.top - parseFloat(s.top)) < 1
+    );
+  });
+  expect(settled).toBe(true);
   await expect
     .poll(() => place(page))
     .toEqual({
