@@ -1,6 +1,7 @@
 "use client";
 
 import { useIsMutating, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   CopySetlist,
@@ -20,7 +21,9 @@ import {
   type SetlistSong,
 } from "@/lib/queries/setlists";
 import { loadSort } from "@/components/library/song-utils";
-import { useSongPool } from "@/lib/queries/songs";
+import { isApiError } from "@/lib/api";
+import { useLinkedSong, useSongPool } from "@/lib/queries/songs";
+import { useFileParam } from "@/lib/use-file-param";
 import { useMediaQuery } from "@/lib/use-media-query";
 
 /** RightSheet's slide-out time; the sheet unmounts after it. */
@@ -77,6 +80,8 @@ export interface SetlistBuilder {
     open: boolean;
     /** Set when the sheet shows an existing song instead of the add flow. */
     songId?: string;
+    /** The URL named the song and it is not yet known to exist. */
+    fromLink?: boolean;
   } | null;
   openSheet: (initialText?: string) => void;
   /** Opens the song sheet on an existing song. */
@@ -132,9 +137,42 @@ export function useSetlistBuilder({
   const [sheet, setSheet] = useState<SetlistBuilder["sheet"]>(null);
   const [copyEntry, setCopyEntry] = useState<GigHistoryEntry | null>(null);
   const nonce = useRef(0);
+  // A file link from a song sheet names the song, so the drawer reopens that sheet.
+  const linkedSong = useSearchParams().get("song");
+  const [seenSong, setSeenSong] = useState<string | null>(null);
+  if (linkedSong !== seenSong) {
+    setSeenSong(linkedSong);
+    if (linkedSong && !(sheet?.open && sheet.songId === linkedSong)) {
+      setSheet({
+        nonce: 0,
+        initialText: "",
+        open: true,
+        songId: linkedSong,
+        fromLink: true,
+      });
+    }
+  }
+  // A linked sheet waits for its song's first answer, so a dead link never shows one.
+  const linkId = (sheet?.fromLink && sheet.songId) || null;
+  const linked = useLinkedSong(bandId, linkId);
+  const [deadLinks, setDeadLinks] = useState(0);
+  if (linkId && !linked.data && isApiError(linked.error, 404)) {
+    setSheet(null);
+    setDeadLinks((n) => n + 1);
+  } else if (
+    linkId &&
+    (linked.data || linked.failureCount > 0 || !linked.isLoading)
+  ) {
+    setSheet((s) => s && { ...s, fromLink: false });
+  }
+  const shownSheet = sheet?.fromLink ? null : sheet;
+  const { close: dropLink } = useFileParam();
+  useEffect(() => {
+    if (deadLinks) dropLink();
+  }, [deadLinks, dropLink]);
 
   const wide = useMediaQuery("(min-width: 768px)");
-  const sheetOpen = !!sheet?.open;
+  const sheetOpen = !!shownSheet?.open;
   const besideEffective = beside || (wide && sheetOpen);
   const fitsBesideAgenda = useMediaQuery("(min-width: 1280px)");
   const fitsAlone = useMediaQuery("(min-width: 960px)");
@@ -288,7 +326,7 @@ export function useSetlistBuilder({
     setLibraryOpen,
     historyOpen,
     setHistoryOpen,
-    sheet,
+    sheet: shownSheet,
     openSheet,
     viewSong,
     closeSheet,
