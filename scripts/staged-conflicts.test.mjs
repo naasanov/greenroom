@@ -1,11 +1,19 @@
 // Runs the check against throwaway repos: a bare origin, a checkout and a PR author's clone.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { checkStagedConflicts, EXIT } from "./staged-conflicts.mjs";
+import { mergeStaged } from "./staging/merge-rule.mjs";
+import { createGit } from "./staging/ports/git.mjs";
 
 const REPO = "o/r";
 const JOURNAL = "packages/db/migrations/meta/_journal.json";
@@ -167,16 +175,44 @@ test("a PR's own conflict with main is not blamed on HEAD", async (t) => {
   assert.match(out, /#7 \(pr-7\) conflicts with main on its own in a\.txt/);
 });
 
-test("HEAD overlapping a PR that also conflicts with main is reported", async (t) => {
+test("a PR that conflicts with main is skipped as staging skips it, even where HEAD overlaps", async (t) => {
   const x = setup(t);
   x.pushPr(7, { "a.txt": edit("two", "theirs") });
   x.pushMain({ "a.txt": edit("two", "newer main") });
   x.git(x.work, "pull", "origin", "main");
   x.mine({ "a.txt": edit("two", "mine") });
   const { code, out } = await x.check();
+  assert.equal(code, EXIT.clean, out);
+  assert.match(out, /#7 \(pr-7\) conflicts with main on its own in a\.txt/);
+});
+
+test("staged PRs that conflict with each other do not block HEAD", async (t) => {
+  const x = setup(t);
+  x.mine({ "b.txt": edit("two", "mine") });
+  x.pushPr(7, { "a.txt": edit("two", "seven") });
+  x.pushPr(8, { "a.txt": edit("two", "eight") });
+  const { code, out } = await x.check();
+  assert.equal(code, EXIT.clean, out);
+  assert.match(out, /#8 \(pr-8\) conflicts with #7 \(pr-7\) in a\.txt/);
+});
+
+test("HEAD gets the same verdict as the staging merge rule", async (t) => {
+  const x = setup(t);
+  x.mine({ "a.txt": edit("two", "mine") });
+  x.pushPr(7, { "a.txt": edit("two", "theirs") });
+  const { code } = await x.check();
+  const root = mkdtempSync(join(tmpdir(), "rule-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const port = createGit({ mainDir: x.work, mergedDir: join(root, "tree") });
+  const head = x.git(x.work, "rev-parse", "HEAD");
+  const self = { number: "HEAD", label: "HEAD", headRefOid: head, local: true };
+  const { skipped } = mergeStaged(port, port.fetchMain(), [...x.prs, self]);
+  port.removeTree();
   assert.equal(code, EXIT.conflicts);
-  assert.match(out, /#7 \(pr-7\): a\.txt/);
-  assert.doesNotMatch(out, /main: a\.txt/);
+  assert.deepEqual(
+    skipped.map((s) => [s.pr.number, s.hit?.label]),
+    [["HEAD", "#7"]],
+  );
 });
 
 test("a conflict with the freshly fetched main is reported as main's", async (t) => {
@@ -199,8 +235,7 @@ test("a PR editing lines from a squash-merged parent branch conflicts", async (t
   x.pushPr(7, { "a.txt": edit("two", "theirs") });
   const { code, out } = await x.check();
   assert.equal(code, EXIT.conflicts, out);
-  assert.match(out, /#7 \(pr-7\): a\.txt/);
-  assert.doesNotMatch(out, /main: a\.txt/);
+  assert.match(out, /main: a\.txt/);
 });
 
 test("a PR editing next to a fix that HEAD and main share conflicts", async (t) => {
@@ -210,8 +245,7 @@ test("a PR editing next to a fix that HEAD and main share conflicts", async (t) 
   x.pushPr(7, { "a.txt": edit("two", "fix").replace("three", "theirs") });
   const { code, out } = await x.check();
   assert.equal(code, EXIT.conflicts, out);
-  assert.match(out, /#7 \(pr-7\): a\.txt/);
-  assert.doesNotMatch(out, /main: a\.txt/);
+  assert.match(out, /main: a\.txt/);
 });
 
 test("a file that conflicts with main is not also blamed on a PR", async (t) => {
@@ -252,6 +286,17 @@ test("a migration journal conflict with main is left to staging", async (t) => {
   assert.equal(code, EXIT.clean, out);
   assert.match(out, /main conflicts only in migration files/);
   assert.doesNotMatch(out, /#7 \(pr-7\) conflicts only/);
+});
+
+test("a HEAD merge that fails without conflicted files fails the check", async (t) => {
+  const x = setup(t);
+  x.mine({ "a.txt": edit("two", "mine") });
+  const hook = join(x.work, ".git", "hooks", "pre-merge-commit");
+  writeFileSync(hook, "#!/bin/sh\nexit 1\n");
+  chmodSync(hook, 0o755);
+  const { code, out } = await x.check();
+  assert.equal(code, EXIT.failed);
+  assert.match(out, /without conflicted files/);
 });
 
 test("a GitHub failure has its own exit code", async (t) => {
