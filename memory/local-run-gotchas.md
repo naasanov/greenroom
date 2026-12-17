@@ -27,3 +27,4 @@ Seen again: 2026-12-02, #212 (CPU steal: a drawer took about 35s to open, so UI 
 Seen again: 2026-12-09, #284 and #268 (WebKit still bus-errors on the factory, so mobile-project specs were written and reasoned about but never run; CI is the only mobile signal).
 
 Seen again: 2026-12-10, #250 (load average 20 to 33 from other sessions; a phone-viewport Chromium run took 2 hours and was inconclusive). Run only the changed specs locally and leave the mobile project to CI.
+- Never wrap `pnpm test:e2e` in `timeout` or kill it from outside: the next-server and API it started stay on ports 3100/4100, and the harness then tests whatever answers there. Check `ss -ltnp | grep -E ':(3100|4100)'` before a run and stop only processes you started (seen 2026-12-16, #315 and #320 e2e runs).
