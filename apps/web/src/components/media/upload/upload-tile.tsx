@@ -252,12 +252,12 @@ export function UploadTile({
           <span className="truncate">{entry.fileName}</span>
         </button>
       )}
-      {entry.status === "error" ? (
+      {entry.status === "error" || entry.patchError ? (
         <div className="-mt-2 flex items-center gap-1 text-[10px] leading-tight text-destructive">
           <span data-testid="upload-error" className="line-clamp-2">
-            {entry.error}
+            {entry.status === "error" ? entry.error : entry.patchError}
           </span>
-          {entry.retryable ? (
+          {entry.status === "error" && entry.retryable ? (
             <button
               type="button"
               aria-label={`Retry ${entry.fileName}`}

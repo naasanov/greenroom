@@ -529,3 +529,77 @@ test("bulk patch sets driveFolderId and songId on Files sessions", async ({
   expect((await fake.byName("b2.bin"))!.parentId).toBe(dest.id);
   expect(await songFiles(ava, SONGS.skyline.id)).toHaveLength(2);
 });
+
+test("songId must be a live song of this band, before and after completion", async ({
+  testApi,
+  db,
+}) => {
+  const { ava } = await setup(testApi);
+  const data = bytes(CHUNK + 3, 9);
+  const s = await create(ava, data, { fileName: "g.bin", fingerprint: "g" });
+
+  // A soft-deleted song is refused like a missing one and nothing is stored.
+  const gone = await ava.post(`/bands/${BAND}/songs`, {
+    data: { title: "Gone", artist: "Nobody" },
+  });
+  const goneId = ((await gone.json()) as { id: string }).id;
+  expect((await ava.delete(`/bands/${BAND}/songs/${goneId}`)).status()).toBe(
+    200,
+  );
+  const missing = await patchUpload(ava, s.id, {
+    songId: "00000000-0000-4000-8000-000000000000",
+  });
+  expect(missing.status()).toBe(422);
+  const deleted = await patchUpload(ava, s.id, { songId: goneId });
+  expect(deleted.status()).toBe(422);
+  expect(await deleted.json()).toMatchObject({ message: "Song not found" });
+  const bulk = await ava.patch(`/bands/${BAND}/uploads`, {
+    data: { ids: [s.id], songId: goneId },
+  });
+  expect(bulk.status()).toBe(422);
+
+  // Another band's song is refused too.
+  const otherBand = await (
+    await ava.post("/bands", { data: { name: "Other Band" } })
+  ).json();
+  const foreign = await (
+    await ava.post(`/bands/${otherBand.id}/songs`, {
+      data: { title: "Foreign", artist: "Elsewhere" },
+    })
+  ).json();
+  const cross = await patchUpload(ava, s.id, { songId: foreign.id });
+  expect(cross.status()).toBe(422);
+
+  const row = (await db.select().from(uploadSessions)).find(
+    (r) => r.id === s.id,
+  )!;
+  expect(row.songId).toBeNull();
+  const done = await send(ava, s.id, data, 0);
+  expect(done.status).toBe("complete");
+  expect(await db.select().from(driveFileSongLinks)).toHaveLength(0);
+
+  // The same checks apply once the file is finished.
+  expect((await patchUpload(ava, s.id, { songId: goneId })).status()).toBe(422);
+  expect((await patchUpload(ava, s.id, { songId: foreign.id })).status()).toBe(
+    422,
+  );
+});
+
+test("a driveFolderId from another band's Drive is refused", async ({
+  testApi,
+}) => {
+  const { ava, fake } = await setup(testApi);
+  const s = await create(ava, bytes(100), { fingerprint: "x" });
+  // A folder outside this band's Files root is what another band's folder is.
+  const foreign = await fake.external({
+    action: "folder",
+    name: "Other Band Files",
+    parentId: "root",
+  });
+  const res = await patchUpload(ava, s.id, { driveFolderId: foreign.id });
+  expect(res.status()).toBe(404);
+  const bulk = await ava.patch(`/bands/${BAND}/uploads`, {
+    data: { ids: [s.id], driveFolderId: foreign.id },
+  });
+  expect(bulk.status()).toBe(404);
+});

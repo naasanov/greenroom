@@ -679,6 +679,15 @@ export class UploadsService implements OnModuleInit {
       s.targetDriveFolderId!,
     );
     const totalBytes = converted ? stored.size : s.totalBytes;
+    const mimeType = heicMime(stored.mimeType, name);
+    // The link is an upsert, so a failure here leaves the session retryable.
+    await this.linkFileSong(
+      s.bandId,
+      file.id,
+      s.songId,
+      converted ? name : s.fileName,
+      mimeType,
+    );
     const [done] = await this.db
       .update(uploadSessions)
       .set({
@@ -686,18 +695,11 @@ export class UploadsService implements OnModuleInit {
         totalBytes,
         bytesReceived: totalBytes,
         driveFileId: file.id,
-        mimeType: heicMime(stored.mimeType, name),
+        mimeType,
         ...(converted ? { fileName: name } : {}),
       })
       .where(eq(uploadSessions.id, s.id))
       .returning();
-    await this.linkFileSong(
-      s.bandId,
-      file.id,
-      s.songId,
-      done!.fileName,
-      done!.mimeType,
-    );
     return { row: done! };
   }
 
@@ -852,7 +854,7 @@ export class UploadsService implements OnModuleInit {
       patch.driveFolderId !== undefined
         ? await this.requireFilesTarget(ctx, patch.driveFolderId)
         : undefined;
-    if (patch.songId) await this.requireSong(row.bandId, patch.songId);
+    if (patch.songId) await this.requireSong(row.bandId, patch.songId, true);
     if (target !== undefined && target !== row.targetDriveFolderId) {
       if (done)
         await this.structure.drive.move(ctx.token, row.driveFileId!, target);
@@ -1012,11 +1014,22 @@ export class UploadsService implements OnModuleInit {
       throw new UnprocessableEntityException("Folder not found for this gig");
   }
 
-  private async requireSong(bandId: string, songId: string): Promise<void> {
+  /** `live` also rejects soft-deleted songs, which `linkFileSong` would skip. */
+  private async requireSong(
+    bandId: string,
+    songId: string,
+    live = false,
+  ): Promise<void> {
     const [s] = await this.db
       .select({ id: songs.id })
       .from(songs)
-      .where(and(eq(songs.id, songId), eq(songs.bandId, bandId)));
+      .where(
+        and(
+          eq(songs.id, songId),
+          eq(songs.bandId, bandId),
+          ...(live ? [isNull(songs.deletedAt)] : []),
+        ),
+      );
     if (!s) throw new UnprocessableEntityException("Song not found");
   }
 

@@ -14,6 +14,7 @@ interface Call {
 
 let calls: Call[];
 let failCreate: boolean;
+let failPatch: boolean;
 /** Chunk PUTs for files with these names wait until released. */
 let held: Map<string, Promise<void>>;
 let names: Map<string, string>;
@@ -40,6 +41,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_API_URL = "http://api.test";
   calls = [];
   failCreate = false;
+  failPatch = false;
   held = new Map();
   names = new Map();
   let seq = 0;
@@ -57,6 +59,9 @@ beforeEach(() => {
       const id = `33333333-3333-4333-8333-33333333333${++seq}`;
       names.set(id, body!.fileName as string);
       return Response.json(session(id, gigId, "pending"));
+    }
+    if (method === "PATCH" && failPatch) {
+      return Response.json({ message: "no" }, { status: 422 });
     }
     if (method === "PUT") {
       const id = path.split("/").pop()!;
@@ -120,7 +125,8 @@ describe("UploadStore", () => {
       driveFolderId: "sub",
     });
     release();
-    await until(() => store.getSnapshot().length === 0);
+    await until(() => entry(store, "slow.txt").status === "done");
+    assert.equal(store.getSnapshot().length, 2);
   });
 
   it("retries a Files upload in the folder chosen for it", async () => {
@@ -132,7 +138,7 @@ describe("UploadStore", () => {
     store.patch([key], { driveFolderId: "sub" });
     failCreate = false;
     store.retry(key);
-    await until(() => store.getSnapshot().length === 0);
+    await until(() => entry(store, "a.txt").status === "done");
     const created = calls.filter((c) => c.method === "POST");
     assert.deepEqual(
       created.map((c) => c.body?.folderId),
@@ -150,7 +156,61 @@ describe("UploadStore", () => {
     store.addToFolder(BAND, "root", [file("a.txt")]);
     assert.equal(store.getSnapshot().length, 2);
     release();
-    await until(() => store.getSnapshot().length === 0);
+    await until(() => store.getSnapshot().every((e) => e.status === "done"));
+  });
+
+  it("keeps finished Files entries until they are dismissed", async () => {
+    const store = new UploadStore(qc);
+    store.addToFolder(BAND, "root", [file("a.txt"), file("b.txt")]);
+    await until(() => store.getSnapshot().every((e) => e.status === "done"));
+    assert.equal(store.getSnapshot().length, 2);
+    store.patch([entry(store, "a.txt").key], { songId: "song-1" });
+    assert.equal(entry(store, "a.txt").songId, "song-1");
+    assert.deepEqual(patches().at(-1)?.body, {
+      ids: [entry(store, "a.txt").sessionId],
+      songId: "song-1",
+    });
+    store.dismiss(store.getSnapshot().map((e) => e.key));
+    assert.equal(store.getSnapshot().length, 0);
+  });
+
+  it("reverts a rejected edit of a finished Files entry and shows an error", async () => {
+    const store = new UploadStore(qc);
+    store.addToFolder(BAND, "root", [file("a.txt")]);
+    await until(() => entry(store, "a.txt").status === "done");
+    const { key } = entry(store, "a.txt");
+    failPatch = true;
+    store.patch([key], { driveFolderId: "sub", songId: "song-1" });
+    assert.equal(entry(store, "a.txt").driveFolderId, "sub");
+    await until(() => entry(store, "a.txt").patchError !== null);
+    const e = entry(store, "a.txt");
+    assert.equal(e.driveFolderId, null);
+    assert.equal(e.songId, null);
+    assert.equal(e.status, "done");
+    failPatch = false;
+    store.patch([key], { songId: "song-2" });
+    assert.equal(entry(store, "a.txt").patchError, null);
+  });
+
+  it("reverts a rejected rename and an edit queued before the session existed", async () => {
+    failPatch = true;
+    const release = hold("a.txt");
+    const store = new UploadStore(qc);
+    store.addToFolder(BAND, "root", [file("a.txt")]);
+    const key = store.getSnapshot()[0]!.key;
+    // No session exists yet, so this edit is sent once the session is created.
+    store.patch([key], { fileName: "b.txt", songId: "song-1" });
+    assert.equal(store.getSnapshot()[0]!.fileName, "b.txt");
+    await until(() => store.getSnapshot()[0]!.patchError !== null);
+    const queued = store.getSnapshot()[0]!;
+    assert.equal(queued.fileName, "a.txt");
+    assert.equal(queued.songId, null);
+    release();
+    await until(() => entry(store, "a.txt").status === "done");
+
+    store.patch([key], { fileName: "c.txt" });
+    await until(() => store.getSnapshot()[0]!.patchError !== null);
+    assert.equal(store.getSnapshot()[0]!.fileName, "a.txt");
   });
 
   it("skips a queued duplicate gig upload", async () => {

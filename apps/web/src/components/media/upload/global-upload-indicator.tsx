@@ -27,8 +27,11 @@ export function GlobalUploadIndicator() {
     () => [],
   );
   const media = onMediaPage(pathname);
-  // The Files tray sits where this bar goes, so the bar yields to it.
-  if (onFilesPage(pathname) && entries.some((e) => e.gigId === null)) {
+  // The Files tray sits where this bar goes, so the bar yields to it while it shows live work.
+  if (
+    onFilesPage(pathname) &&
+    entries.some((e) => e.gigId === null && isActive(e))
+  ) {
     return null;
   }
   const first = entries.find((e) => isActive(e) && !(media && e.gigId));

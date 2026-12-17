@@ -54,6 +54,12 @@ async function holdChunks(page: Page, size?: number) {
   return release;
 }
 
+/** Dismisses the finished uploads, which stay in the tray until then. */
+async function dismissTray(page: Page) {
+  await tray(page).getByTestId("upload-dismiss").click();
+  await expect(tray(page)).toHaveCount(0);
+}
+
 async function songFileNames(songId: string) {
   const res = await m.ava.get(`/bands/${BAND}/songs/${songId}/files`);
   return ((await res.json()) as { name: string }[]).map((f) => f.name);
@@ -74,7 +80,7 @@ test.beforeEach(async ({ testApi, loginAs }) => {
   ).id;
 });
 
-test("uploads show as tray tiles with progress and clear once finished", async ({
+test("uploads show as tray tiles with progress and stay until dismissed", async ({
   page,
 }) => {
   await page.goto("/files");
@@ -90,7 +96,9 @@ test("uploads show as tray tiles with progress and clear once finished", async (
   release();
   await expect(row(page, "one.txt")).toBeVisible();
   await expect(row(page, "two.txt")).toBeVisible();
-  await expect(tray(page)).toHaveCount(0);
+  await expect(utile(page, "one.txt")).toHaveAttribute("data-status", "done");
+  await expect(utile(page, "two.txt")).toHaveAttribute("data-status", "done");
+  await dismissTray(page);
 });
 
 test("a queued file can be renamed and lands with the new name", async ({
@@ -181,7 +189,46 @@ test("a finished file can still be renamed and moved while others upload", async
 
   release();
   await expect(row(page, "slow.txt")).toBeVisible();
-  await expect(tray(page)).toHaveCount(0);
+  await dismissTray(page);
+});
+
+test("a file that finished quickly can still get a folder and a song from the tray", async ({
+  page,
+}) => {
+  await page.goto("/files");
+  await pickFiles(page, [textFile("quick.txt")]);
+  await expect(utile(page, "quick.txt")).toHaveAttribute("data-status", "done");
+  await expect(row(page, "quick.txt")).toBeVisible();
+  // Nothing is uploading any more, yet the tray is still there to act on.
+  await expect(tray(page)).toBeVisible();
+
+  await utile(page, "quick.txt").getByTestId("upload-open").click();
+  await tray(page).getByTestId("upload-folder").click();
+  await page.getByRole("button", { name: "Upload to Rehearsal Notes" }).click();
+  await expect(utile(page, "quick.txt")).toHaveAttribute(
+    "data-drive-folder",
+    notesId,
+  );
+  await expect(row(page, "quick.txt")).toHaveCount(0);
+  await expect
+    .poll(async () => (await m.fake.byName("quick.txt"))?.parentId)
+    .toBe(notesId);
+
+  await utile(page, "quick.txt").getByTestId("upload-open").click();
+  await tray(page).getByTestId("upload-song-pick").click();
+  await page
+    .getByTestId("song-pick-row")
+    .filter({ hasText: SONGS.lowTide.title })
+    .first()
+    .click();
+  await expect(
+    utile(page, "quick.txt").getByTestId("upload-song"),
+  ).toBeVisible();
+  await expect
+    .poll(() => songFileNames(SONGS.lowTide.id))
+    .toContain("quick.txt");
+  await expect(tray(page)).toBeVisible();
+  await dismissTray(page);
 });
 
 test("files dropped on a folder row show in the tray", async ({ page }) => {
@@ -196,7 +243,11 @@ test("files dropped on a folder row show in the tray", async ({ page }) => {
   await row(page, "Rehearsal Notes").dispatchEvent("drop", { dataTransfer });
   await expect(utile(page, "dropped.txt")).toBeVisible();
   release();
-  await expect(tray(page)).toHaveCount(0);
+  await expect(utile(page, "dropped.txt")).toHaveAttribute(
+    "data-status",
+    "done",
+  );
+  await dismissTray(page);
   expect(await m.fake.byName("dropped.txt")).toMatchObject({
     parentId: notesId,
   });
@@ -249,7 +300,8 @@ test("a failed upload shows an error and a retry that finishes it", async ({
   fail = false;
   await t.getByTestId("upload-retry").click();
   await expect(row(page, "flaky.txt")).toBeVisible();
-  await expect(tray(page)).toHaveCount(0);
+  await expect(t).toHaveAttribute("data-status", "done");
+  await dismissTray(page);
 });
 
 test("cancel all stops queued uploads", async ({ page }) => {
