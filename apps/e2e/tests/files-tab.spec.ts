@@ -32,32 +32,17 @@ async function openMenu(page: Page, name: string) {
   await trigger.click();
 }
 
-/** New menu: a dropdown on desktop, the speed-dial FAB on phones. */
-async function newAction(
-  page: Page,
-  isMobile: boolean,
-  action: "folder" | "upload",
-) {
+/** New menu: the speed-dial FAB at every width. */
+async function newAction(page: Page, action: "folder" | "upload") {
   // Next keeps earlier /files pages mounted but hidden, so match the visible copy only.
   await page
     .getByRole("button", { name: "New", exact: true })
     .filter({ visible: true })
     .click();
-  if (isMobile) {
-    await page
-      .getByTestId(
-        `fab-action-${action === "folder" ? "new-folder" : "upload"}`,
-      )
-      .filter({ visible: true })
-      .click();
-  } else {
-    await page
-      .getByRole("menuitem", {
-        name: action === "folder" ? "New folder" : "Upload files",
-      })
-      .filter({ visible: true })
-      .click();
-  }
+  await page
+    .getByTestId(`fab-action-${action === "folder" ? "new-folder" : "upload"}`)
+    .filter({ visible: true })
+    .click();
 }
 
 test.beforeEach(async ({ testApi, loginAs }) => {
@@ -141,9 +126,18 @@ test("breadcrumbs follow entering and leaving folders", async ({ page }) => {
   await expect(row(page, "chart.txt")).toBeVisible();
 });
 
-test("creates a folder from the New menu", async ({ page, isMobile }) => {
+test("creates a folder from the New menu", async ({ page }) => {
   await page.goto("/files");
-  await newAction(page, !!isMobile, "folder");
+  // The FAB is the only New entry point at every width.
+  await expect(
+    page
+      .getByRole("button", { name: "New", exact: true })
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "New folder" })).toHaveCount(
+    0,
+  );
+  await newAction(page, "folder");
   await page.getByRole("textbox", { name: "Name" }).fill("Setlists 2027");
   await page.getByRole("button", { name: "Create" }).click();
   await expect(row(page, "Setlists 2027")).toBeVisible();
@@ -158,23 +152,18 @@ const textFile = (name: string, body = "hello") => ({
   buffer: Buffer.from(body),
 });
 
-async function pickFiles(
-  page: Page,
-  isMobile: boolean,
-  files: ReturnType<typeof textFile>[],
-) {
+async function pickFiles(page: Page, files: ReturnType<typeof textFile>[]) {
   const chooser = page.waitForEvent("filechooser");
-  await newAction(page, isMobile, "upload");
+  await newAction(page, "upload");
   await (await chooser).setFiles(files);
 }
 
 test("uploads several files into the root from the picker", async ({
   page,
-  isMobile,
 }) => {
   await page.goto("/files");
   await expect(row(page, "chart.txt")).toBeVisible();
-  await pickFiles(page, !!isMobile, [
+  await pickFiles(page, [
     textFile("riff-one.txt"),
     textFile("riff-two.txt", "two"),
   ]);
@@ -187,12 +176,11 @@ test("uploads several files into the root from the picker", async ({
 
 test("uploads into a nested folder and the file appears in its listing", async ({
   page,
-  isMobile,
 }) => {
   await page.goto("/files");
   await page.getByRole("link", { name: "Open Rehearsal Notes" }).click();
   await expect(page).toHaveURL(new RegExp(`/files/${notesId}$`));
-  await pickFiles(page, !!isMobile, [textFile("nested-take.txt")]);
+  await pickFiles(page, [textFile("nested-take.txt")]);
   await expect(row(page, "nested-take.txt")).toBeVisible();
   expect(await m.fake.byName("nested-take.txt")).toMatchObject({
     parentId: notesId,
@@ -222,7 +210,6 @@ test("dropping files on a folder row uploads into that folder", async ({
 
 test("uploading into a gig folder is not offered and the server refusal shows", async ({
   page,
-  isMobile,
 }) => {
   await page.goto(`/files/${rootId}`);
   await page.getByRole("link", { name: "Open Gigs" }).click();
@@ -231,7 +218,7 @@ test("uploading into a gig folder is not offered and the server refusal shows", 
   await expect(row(page, m.gigTitle)).not.toHaveAttribute("data-drop-folder");
 
   await page.goto(`/files/${m.gigFolderId}`);
-  await pickFiles(page, !!isMobile, [textFile("nope.txt")]);
+  await pickFiles(page, [textFile("nope.txt")]);
   const alert = page.getByTestId("files-upload-errors").getByRole("alert");
   await expect(alert).toContainText("Upload gig files from the gig");
   await alert.getByRole("button", { name: /Dismiss upload/ }).click();
