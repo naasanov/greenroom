@@ -859,12 +859,22 @@ export class UploadsService implements OnModuleInit {
       set.targetDriveFolderId = target;
     }
     if (patch.fileName !== undefined) {
-      if (done)
+      if (done) {
         await this.structure.drive.rename(
           ctx.token,
           row.driveFileId!,
           patch.fileName,
         );
+        await this.db
+          .update(driveFileSongLinks)
+          .set({ name: patch.fileName })
+          .where(
+            and(
+              eq(driveFileSongLinks.bandId, row.bandId),
+              eq(driveFileSongLinks.driveFileId, row.driveFileId!),
+            ),
+          );
+      }
       set.fileName = patch.fileName;
       set.nameCustomized = true;
     }

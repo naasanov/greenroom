@@ -165,7 +165,8 @@ export class UploadStore {
       const same = this.entries.find(
         (e) =>
           e.gigId === gigId &&
-          e.filesFolderId === filesFolderId &&
+          // A Files upload counts against the folder it is headed to.
+          (e.driveFolderId ?? e.filesFolderId) === filesFolderId &&
           e.fingerprint === fingerprint,
       );
       if (same && (same.status === "queued" || same.status === "uploading")) {
@@ -257,10 +258,13 @@ export class UploadStore {
     this.emit();
   }
 
-  /** Edits folder / song / name locally and on the session; unfinished entries only. */
+  /**
+   * Edits folder / song / name locally and on the session. Finished gig entries
+   * are skipped (the gallery edits their media items); Files entries are not.
+   */
   patch(keys: string[], patch: Patch) {
     const targets = this.entries.filter(
-      (e) => keys.includes(e.key) && e.status !== "done",
+      (e) => keys.includes(e.key) && (e.status !== "done" || e.gigId === null),
     );
     if (targets.length === 0) return;
     this.entries = this.entries.map((e) =>
@@ -290,9 +294,12 @@ export class UploadStore {
     if (withSession.length === 0) return;
     const bandId = withSession[0]!.bandId;
     const { fileName, ...bulk } = patch;
+    const sent: Promise<unknown>[] = [];
     if (fileName !== undefined) {
       for (const t of withSession) {
-        void patchUpload(t.bandId, t.sessionId!, { fileName }).catch(() => {});
+        sent.push(
+          patchUpload(t.bandId, t.sessionId!, { fileName }).catch(() => {}),
+        );
       }
     }
     if (
@@ -300,10 +307,28 @@ export class UploadStore {
       bulk.driveFolderId !== undefined ||
       bulk.songId !== undefined
     ) {
-      void bulkPatchUploads(bandId, {
-        ids: withSession.map((t) => t.sessionId!),
-        ...bulk,
-      }).catch(() => {});
+      sent.push(
+        bulkPatchUploads(bandId, {
+          ids: withSession.map((t) => t.sessionId!),
+          ...bulk,
+        }).catch(() => {}),
+      );
+    }
+    if (withSession[0]!.gigId === null) {
+      // `withSession` holds the pre-edit entries, so a replaced song refreshes too.
+      const songIds = [...withSession.map((t) => t.songId), patch.songId];
+      void Promise.all(sent).then(() => this.refreshFiles(bandId, songIds));
+    }
+  }
+
+  /** Refetches Files listings and the file lists of the given songs. */
+  private refreshFiles(bandId: string, songIds: (string | null | undefined)[]) {
+    void this.qc.invalidateQueries({ queryKey: filesKeys.all(bandId) });
+    for (const songId of new Set(songIds)) {
+      if (!songId) continue;
+      void this.qc.invalidateQueries({
+        queryKey: songFilesKey(bandId, songId),
+      });
     }
   }
 
@@ -356,7 +381,7 @@ export class UploadStore {
     this.pump();
   }
 
-  /** Files uploads have no tray to place them in; drop finished ones once the batch settles. */
+  /** Finished Files uploads show in the listing; drop them once the batch settles. */
   private dismissFinishedFiles() {
     const files = this.entries.filter((e) => e.gigId === null);
     if (files.some((e) => e.status === "queued" || e.status === "uploading")) {
@@ -382,7 +407,11 @@ export class UploadStore {
     this.update(key, (e) => ({ ...e, status: "uploading", error: null }));
     const endpoints =
       entry.gigId === null
-        ? filesUploadEndpoints(entry.bandId, entry.filesFolderId ?? "root")
+        ? // A retry resumes in the chosen folder, where the session now points.
+          filesUploadEndpoints(
+            entry.bandId,
+            this.current(key)?.driveFolderId ?? entry.filesFolderId ?? "root",
+          )
         : memberUploadEndpoints(entry.bandId, entry.gigId, () => {
             const e = this.current(key);
             return { folderId: e?.folderId ?? null, songId: e?.songId ?? null };
@@ -398,7 +427,13 @@ export class UploadStore {
           const queued = this.pending.get(key);
           if (queued && this.current(key)?.sessionId == null) {
             this.pending.delete(key);
-            void patchUpload(entry.bandId, s.id, queued).catch(() => {});
+            void patchUpload(entry.bandId, s.id, queued)
+              .then(() => {
+                if (entry.gigId === null) {
+                  this.refreshFiles(entry.bandId, [queued.songId]);
+                }
+              })
+              .catch(() => {});
           }
           this.update(key, (e) => ({
             ...e,
@@ -416,15 +451,7 @@ export class UploadStore {
         fileName: session.item?.name ?? e.fileName,
       }));
       if (entry.gigId === null) {
-        void this.qc.invalidateQueries({
-          queryKey: filesKeys.all(entry.bandId),
-        });
-        const songId = this.current(key)?.songId;
-        if (songId) {
-          void this.qc.invalidateQueries({
-            queryKey: songFilesKey(entry.bandId, songId),
-          });
-        }
+        this.refreshFiles(entry.bandId, [this.current(key)?.songId]);
         this.dismissFinishedFiles();
         return;
       }

@@ -161,7 +161,7 @@ function FloatingWindow({
       data-testid={TEST_ID}
       style={{ left: pos.x, top: pos.y }}
       className={cn(
-        "fixed flex max-h-[calc(100dvh-1rem)] w-[26rem] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-2xl border bg-card shadow-lift animate-in duration-150 fade-in-0",
+        "fixed flex max-h-[calc(100dvh-1rem)] w-[26rem] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-2xl border bg-card shadow-lift animate-in animation-duration-150 fade-in-0",
         LAYER,
       )}
     >

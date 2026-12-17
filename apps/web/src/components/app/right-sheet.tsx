@@ -72,7 +72,9 @@ export function RightSheet({
   useEffect(() => {
     if (!open || !closeOnEscape) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onOpenChange(false);
+      // A file viewer covers the sheet, so Escape belongs to it and its menus.
+      if (e.key === "Escape" && !document.querySelector("[data-viewer]"))
+        onOpenChange(false);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);

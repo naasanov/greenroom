@@ -13,7 +13,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { FileEntry, SongFile } from "@greenroom/shared";
-import { FileViewer } from "@/components/files/file-viewer";
 import { Toast } from "@/components/files/files-toast";
 import { useFileDownload } from "@/components/files/use-file-download";
 import {
@@ -26,9 +25,10 @@ import { FolderPickerDialog } from "@/components/google/folder-picker-dialog";
 import { Button } from "@/components/ui/button";
 import { useSongFiles, useUnlinkSongFile } from "@/lib/queries/drive-browse";
 import { filesContentUrl, useSetFileSongs } from "@/lib/queries/files";
+import { useFileParam } from "@/lib/use-file-param";
 
 /** The slice of a file entry the viewer and type detection read. */
-function toEntry(file: SongFile): FileEntry {
+export function toEntry(file: SongFile): FileEntry {
   return {
     id: file.driveFileId,
     name: file.name,
@@ -43,29 +43,64 @@ function toEntry(file: SongFile): FileEntry {
   };
 }
 
+/** Images and audio open in the in-app viewer; everything else opens outside it. */
+function opensInApp(file: SongFile): boolean {
+  const kind = previewKind(toEntry(file));
+  return (
+    file.available && !file.isFolder && (kind === "image" || kind === "audio")
+  );
+}
+
+/** Folder groups first, each with the files it auto-added, then the hand-linked files. */
+function groupSongFiles(list: SongFile[]) {
+  const folders = list.filter((f) => f.isFolder);
+  const folderIds = new Set(folders.map((f) => f.driveFileId));
+  return {
+    groups: folders.map((folder) => ({
+      folder,
+      autoAdded: list.filter(
+        (f) => !f.isFolder && f.sourceFolderId === folder.driveFileId,
+      ),
+    })),
+    // A hand link has no source folder, so it stays out of every group.
+    ungrouped: list.filter(
+      (f) =>
+        !f.isFolder && !(f.sourceFolderId && folderIds.has(f.sourceFolderId)),
+    ),
+  };
+}
+
+/** The files the viewer steps through, in the order the section lists them. */
+export function openableSongFiles(list: SongFile[]): SongFile[] {
+  const { groups, ungrouped } = groupSongFiles(list);
+  return [...groups.flatMap((g) => g.autoAdded), ...ungrouped].filter(
+    opensInApp,
+  );
+}
+
 function FileRow({
   bandId,
   file,
   busy,
   onUnlink,
+  onOpen,
   toggle,
 }: {
   bandId: string;
   file: SongFile;
   busy: boolean;
   onUnlink: () => void;
+  /** Opens a file in the in-app viewer. */
+  onOpen: (fileId: string) => void;
   /** Collapse control for a folder group, rendered before the icon. */
   toggle?: { expanded: boolean; onToggle: () => void };
 }) {
   const Icon = file.isFolder ? Folder : FileIcon;
   const muted = !file.available;
-  const [viewing, setViewing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const download = useFileDownload(bandId, setToast);
   const entry = toEntry(file);
-  const kind = previewKind(entry);
-  const inApp =
-    file.available && !file.isFolder && (kind === "image" || kind === "audio");
+  const inApp = opensInApp(file);
   return (
     <div
       data-testid="song-file"
@@ -96,7 +131,7 @@ function FileRow({
           <button
             type="button"
             aria-label={`Open ${file.name}`}
-            onClick={() => setViewing(true)}
+            onClick={() => onOpen(file.driveFileId)}
             className="truncate text-left font-medium hover:underline"
           >
             {file.name}
@@ -173,17 +208,6 @@ function FileRow({
       >
         <Unlink />
       </Button>
-      {viewing && file.available
-        ? createPortal(
-            <FileViewer
-              bandId={bandId}
-              entry={entry}
-              onDownload={(e) => void download(e)}
-              onClose={() => setViewing(false)}
-            />,
-            document.body,
-          )
-        : null}
       {toast
         ? createPortal(
             <Toast text={toast} onDismiss={() => setToast(null)} />,
@@ -201,12 +225,14 @@ function FolderGroup({
   autoAdded,
   busy,
   onUnlink,
+  onOpen,
 }: {
   bandId: string;
   folder: SongFile;
   autoAdded: SongFile[];
   busy: boolean;
   onUnlink: (file: SongFile) => void;
+  onOpen: (fileId: string) => void;
 }) {
   const [expanded, setExpanded] = useState(true);
   // `mounted` keeps the list in the DOM until the close transition ends.
@@ -244,6 +270,7 @@ function FolderGroup({
         file={folder}
         busy={busy}
         onUnlink={() => onUnlink(folder)}
+        onOpen={onOpen}
         toggle={autoAdded.length > 0 ? { expanded, onToggle } : undefined}
       />
       {mounted && autoAdded.length > 0 ? (
@@ -266,6 +293,7 @@ function FolderGroup({
                   file={f}
                   busy={busy}
                   onUnlink={() => onUnlink(f)}
+                  onOpen={onOpen}
                 />
               </li>
             ))}
@@ -285,6 +313,7 @@ export function SongFiles({
   songId: string;
 }) {
   const files = useSongFiles(bandId, songId);
+  const { open } = useFileParam(songId);
   const setSongs = useSetFileSongs(bandId, songId);
   const unlinkFile = useUnlinkSongFile(bandId, songId);
   const [adding, setAdding] = useState(false);
@@ -299,15 +328,7 @@ export function SongFiles({
 
   const list = files.data ?? [];
   const busy = setSongs.isPending || unlinkFile.isPending;
-  const folders = list.filter((f) => f.isFolder);
-  const folderIds = new Set(folders.map((f) => f.driveFileId));
-  // A hand link has no source folder, so it stays out of every group.
-  const autoAddedBy = (folder: SongFile) =>
-    list.filter((f) => !f.isFolder && f.sourceFolderId === folder.driveFileId);
-  const ungrouped = list.filter(
-    (f) =>
-      !f.isFolder && !(f.sourceFolderId && folderIds.has(f.sourceFolderId)),
-  );
+  const { groups, ungrouped } = groupSongFiles(list);
   return (
     <section className="flex flex-col gap-1.5" data-testid="song-files">
       <div className="flex items-center justify-between gap-2">
@@ -333,14 +354,15 @@ export function SongFiles({
         <p className="text-sm text-muted-foreground">No files linked.</p>
       ) : (
         <ul className="flex flex-col gap-1.5">
-          {folders.map((folder) => (
+          {groups.map(({ folder, autoAdded }) => (
             <FolderGroup
               key={folder.id}
               bandId={bandId}
               folder={folder}
-              autoAdded={autoAddedBy(folder)}
+              autoAdded={autoAdded}
               busy={busy}
               onUnlink={unlink}
+              onOpen={open}
             />
           ))}
           {ungrouped.map((f) => (
@@ -350,6 +372,7 @@ export function SongFiles({
                 file={f}
                 busy={busy}
                 onUnlink={() => unlink(f)}
+                onOpen={open}
               />
             </li>
           ))}

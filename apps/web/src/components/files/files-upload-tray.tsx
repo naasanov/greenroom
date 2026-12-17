@@ -30,7 +30,7 @@ export function FilesUploadTray({
   bandId: string;
   store: UploadStore;
   entries: UploadEntry[];
-  /** The folder the uploads were started from (a Drive id or "root"). */
+  /** The folder on screen (a Drive id or "root"). */
   folderId: string;
   /** Direct subfolders an upload can be moved to; empty hides the Folder button. */
   subfolders: FolderChoice[];
@@ -97,7 +97,7 @@ export function FilesUploadTray({
         songTitle={(id) => (id ? (songTitles.get(id) ?? null) : null)}
         folderTitle={(e) =>
           e.driveFolderId && e.driveFolderId !== folderId
-            ? (folderNames.get(e.driveFolderId) ?? null)
+            ? (folderNames.get(e.driveFolderId) ?? "Another folder")
             : null
         }
         allSelected={allSelected}
@@ -128,11 +128,12 @@ export function FilesUploadTray({
             <li key={f.id}>
               <Button
                 variant="outline"
-                className="h-12 w-full justify-start"
+                className="h-12 w-full min-w-0 justify-start"
                 aria-label={`Upload to ${f.name}`}
+                title={f.name}
                 onClick={() => pickFolder(f.id)}
               >
-                <FolderInput /> {f.name}
+                <FolderInput /> <span className="truncate">{f.name}</span>
               </Button>
             </li>
           ))}

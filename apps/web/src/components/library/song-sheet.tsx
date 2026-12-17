@@ -5,9 +5,7 @@ import { practicePath } from "@/lib/practice-path";
 import { Loader2, Music2, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import type {
-  MediaItem,
   SongCandidate,
   SongCreated,
   SongDetail,
@@ -21,8 +19,7 @@ import { LinkList } from "@/components/app/link-list";
 import { Thumbnail } from "@/components/app/list-card";
 import { RightSheet } from "@/components/app/right-sheet";
 import { ShareButton } from "@/components/app/share-button";
-import { MediaThumb, isVideo } from "@/components/media/media-tile";
-import { MediaViewer } from "@/components/media/media-viewer";
+import { MediaThumb } from "@/components/media/media-tile";
 import { Button } from "@/components/ui/button";
 import { useSongMedia } from "@/lib/queries/uploads";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -36,8 +33,10 @@ import {
   useSongSummary,
   useUpdateSong,
 } from "@/lib/queries/songs";
+import { useFileParam } from "@/lib/use-file-param";
 import { SongChordsSection } from "@/components/chords/song-chords-section";
 import { SongFiles } from "./song-files";
+import { SongViewer, songMediaSections } from "./song-viewer";
 import { CandidatePreview } from "./candidate-preview";
 import { SmartInput } from "./smart-input";
 import { SongLinkEditor } from "./song-link-editor";
@@ -132,28 +131,12 @@ const dayLabel = (date: string) =>
   }).format(new Date(`${date}T12:00:00Z`));
 
 /** Videos linked to the song across gigs grouped by gig, then linked photos; hidden when empty. */
-function SongVideos({
-  bandId,
-  songId,
-  songTitle,
-}: {
-  bandId: string;
-  songId: string;
-  songTitle: string;
-}) {
+function SongVideos({ bandId, songId }: { bandId: string; songId: string }) {
   const media = useSongMedia(bandId, songId);
-  const [viewerId, setViewerId] = useState<string | null>(null);
+  const file = useFileParam(songId);
   const groups = media.data;
   const { sections, flat, hasVideos } = useMemo(() => {
-    const build = (pick: (i: MediaItem) => boolean) =>
-      (groups ?? []).flatMap((g) => {
-        const items = g.items.filter(pick);
-        return items.length > 0 ? [{ gig: g.gig, items }] : [];
-      });
-    const videos = build((i) => isVideo(i));
-    const photos = build(
-      (i) => !isVideo(i) && !!i.mimeType?.startsWith("image/"),
-    );
+    const { videos, photos, flat } = songMediaSections(groups);
     return {
       sections: [
         { key: "videos", label: null, groups: videos },
@@ -163,12 +146,11 @@ function SongVideos({
           groups: photos,
         },
       ].filter((s) => s.groups.length > 0),
-      flat: [...videos, ...photos].flatMap((g) => g.items),
+      flat,
       hasVideos: videos.length > 0,
     };
   }, [groups]);
   if (flat.length === 0) return null;
-  const viewerIndex = viewerId ? flat.findIndex((i) => i.id === viewerId) : -1;
   return (
     <Section label={hasVideos ? "Videos" : "Photos"}>
       <div data-testid="song-videos" className="flex flex-col gap-3">
@@ -205,7 +187,7 @@ function SongVideos({
                         data-testid="song-video"
                         data-name={item.name}
                         aria-label={`Open ${item.name}`}
-                        onClick={() => setViewerId(item.id)}
+                        onClick={() => file.open(item.id)}
                         className="block aspect-square w-full overflow-hidden rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                       >
                         <MediaThumb item={item} compact />
@@ -219,18 +201,6 @@ function SongVideos({
           </div>
         ))}
       </div>
-      {viewerIndex >= 0
-        ? createPortal(
-            <MediaViewer
-              items={flat}
-              index={viewerIndex}
-              songTitle={() => songTitle}
-              onIndexChange={(i) => setViewerId(flat[i]?.id ?? null)}
-              onClose={() => setViewerId(null)}
-            />,
-            document.body,
-          )
-        : null}
     </Section>
   );
 }
@@ -427,8 +397,9 @@ function SongView({
               <p className="text-sm text-muted-foreground">No notes.</p>
             )}
           </Section>
-          <SongVideos bandId={bandId} songId={song.id} songTitle={song.title} />
+          <SongVideos bandId={bandId} songId={song.id} />
           <SongFiles bandId={bandId} songId={song.id} />
+          <SongViewer bandId={bandId} songId={song.id} songTitle={song.title} />
           <Section label="Used in">
             {detail.usedIn.length === 0 ? (
               <p className="text-sm text-muted-foreground">

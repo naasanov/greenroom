@@ -2,8 +2,13 @@
 // Test-merges HEAD against main and every other staged PR. Needs GH_TOKEN and a clean tree.
 // Usage: pnpm check:staged-conflicts
 // Exit codes: 0 no conflicts, 1 conflicts, 2 a GitHub or git call failed, 3 uncommitted changes.
-import { dirname, resolve } from "node:path";
+// Unlike staging: HEAD always merges last, no failure is sticky across runs (nothing is excluded
+// for failing before), and migration normalization and orphan handling are not run.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { mergeStaged } from "./staging/merge-rule.mjs";
 import { errLine, isResolvableMigrationConflict } from "./staging/policy.mjs";
 import { run } from "./staging/ports/exec.mjs";
 import { createGit, IDENTITY } from "./staging/ports/git.mjs";
@@ -14,38 +19,6 @@ export const EXIT = { clean: 0, conflicts: 1, failed: 2, dirty: 3 };
 
 const git = (cwd, ...args) =>
   run("git", ["-C", cwd, ...IDENTITY, ...args]).trimEnd();
-
-/** Merges two commits without touching the checkout. */
-function mergeTree(cwd, ours, theirs) {
-  let out;
-  try {
-    out = git(
-      cwd,
-      "merge-tree",
-      "--write-tree",
-      "--name-only",
-      "--no-messages",
-      "-z",
-      ours,
-      theirs,
-    );
-  } catch (err) {
-    // Status 1 means the merge ran and has conflicts.
-    if (err.status !== 1 || !err.stdout) throw err;
-    out = err.stdout;
-  }
-  const [tree, ...files] = out.split("\0").filter(Boolean);
-  return { tree, files };
-}
-
-// Main plus one PR head, as staging builds it, so HEAD then merges from its real fork point. A PR's
-// own conflicts with main stay as markers, which conflict again only where HEAD changes nearby.
-function withMain(cwd, sha, mainSha) {
-  const { tree, files } = mergeTree(cwd, sha, mainSha);
-  const parents = ["-p", mainSha, "-p", sha];
-  const commit = git(cwd, "commit-tree", tree, ...parents, "-m", "test merge");
-  return { commit, files };
-}
 
 function currentBranch(cwd) {
   try {
@@ -65,57 +38,89 @@ async function check({ cwd, repo, openPrs, log, error }) {
     return EXIT.dirty;
   }
 
-  const port = createGit({ mainDir: cwd, mergedDir: cwd });
-  const mainSha = port.fetchMain();
-  const branch = currentBranch(cwd);
-  const staged = (await openPrs())
-    .filter((pr) => isCandidate(pr, repo))
-    .sort((a, b) => a.number - b.number);
-  const others = staged.filter((pr) => pr.headRefName !== branch);
-  for (const pr of staged) {
-    if (pr.headRefName === branch)
-      log(`Skipping #${pr.number}: it is the current branch's PR.`);
-  }
-  for (const pr of others) port.fetchHead(pr);
+  // The merge runs in a scratch worktree, so the checkout is never touched.
+  const scratch = mkdtempSync(join(tmpdir(), "staged-conflicts-"));
+  const port = createGit({ mainDir: cwd, mergedDir: join(scratch, "tree") });
+  try {
+    const mainSha = port.fetchMain();
+    const branch = currentBranch(cwd);
+    const staged = (await openPrs())
+      .filter((pr) => isCandidate(pr, repo))
+      .sort((a, b) => a.number - b.number);
+    const others = staged.filter((pr) => pr.headRefName !== branch);
+    for (const pr of staged) {
+      if (pr.headRefName === branch)
+        log(`Skipping #${pr.number}: it is the current branch's PR.`);
+    }
 
-  const head = git(cwd, "rev-parse", "HEAD");
-  const regenerated = (file) =>
-    isResolvableMigrationConflict(file, (f) => port.existsAt(mainSha, f));
-  /** Labels the conflicts staging cannot resolve itself, and notes a merge that has no others. */
-  const blocking = (label, files) => {
-    const left = files.filter((f) => !regenerated(f));
-    if (files.length > 0 && left.length === 0) {
+    // HEAD merges last, so it meets the tree staging builds from main and every other staged PR.
+    const self = {
+      number: "HEAD",
+      label: "HEAD",
+      headRefOid: git(cwd, "rev-parse", "HEAD"),
+      local: true,
+    };
+    const { skipped, resolved } = mergeStaged(port, mainSha, [...others, self]);
+    const fetchFailure = skipped.find((s) => s.fetchError);
+    if (fetchFailure) throw fetchFailure.fetchError;
+
+    const named = new Map(
+      others.map((pr) => [
+        `#${pr.number}`,
+        `#${pr.number} (${pr.headRefName})`,
+      ]),
+    );
+    const nameOf = (label) => named.get(label) ?? label;
+    const regenerated = (file) =>
+      isResolvableMigrationConflict(file, (f) => port.existsAt(mainSha, f));
+
+    for (const { pr, hit } of skipped) {
+      if (pr === self) continue;
+      const label = nameOf(`#${pr.number}`);
+      const withWhat = hit
+        ? hit.label === "main"
+          ? "main on its own"
+          : nameOf(hit.label)
+        : "an earlier change";
+      log(
+        `Note: ${label} conflicts with ${withWhat}${hit ? ` in ${hit.files.join(", ")}` : ""} and staging skips it, so it is not checked against HEAD.`,
+      );
+    }
+    for (const { pr, files, attribute } of resolved) {
+      if (pr !== self) continue;
+      const label = nameOf(attribute()?.label ?? "an earlier change");
       log(
         `Note: ${label} conflicts only in migration files that staging regenerates: ${files.join(", ")}`,
       );
     }
-    return left.map((file) => `${label}: ${file}`);
-  };
-  const mainFiles = mergeTree(cwd, mainSha, head).files;
-  const conflicts = blocking("main", mainFiles);
 
-  for (const pr of others) {
-    const label = `#${pr.number} (${pr.headRefName})`;
-    const theirs = withMain(cwd, pr.headRefOid, mainSha);
-    if (theirs.files.length > 0) {
-      log(
-        `Note: ${label} conflicts with main on its own in ${theirs.files.join(", ")}; only overlaps with HEAD's changes count.`,
-      );
+    const checked = ["main", ...others.map((pr) => `#${pr.number}`)].join(", ");
+    const blocked = skipped.find((s) => s.pr === self);
+    if (blocked && blocked.files.length === 0)
+      throw new Error("Merging HEAD failed without conflicted files");
+    const conflicts = (blocked?.files ?? [])
+      .filter((file) => !regenerated(file))
+      .map((file) => {
+        const label = blocked.hit?.files.includes(file)
+          ? nameOf(blocked.hit.label)
+          : "staged tree";
+        return `${label}: ${file}`;
+      });
+    if (conflicts.length === 0) {
+      log(`No conflicts between HEAD and ${checked}.`);
+      return EXIT.clean;
     }
-    const { files } = mergeTree(cwd, theirs.commit, head);
-    const own = files.filter((f) => !mainFiles.includes(f));
-    conflicts.push(...blocking(label, own));
+    error(
+      `HEAD conflicts (checked ${checked}):\n${conflicts.map((c) => `  ${c}`).join("\n")}`,
+    );
+    return EXIT.conflicts;
+  } finally {
+    // Cleanup problems must not replace the check's result.
+    try {
+      port.removeTree();
+      rmSync(scratch, { recursive: true, force: true });
+    } catch {}
   }
-
-  const checked = ["main", ...others.map((pr) => `#${pr.number}`)].join(", ");
-  if (conflicts.length === 0) {
-    log(`No conflicts between HEAD and ${checked}.`);
-    return EXIT.clean;
-  }
-  error(
-    `HEAD conflicts (checked ${checked}):\n${conflicts.map((c) => `  ${c}`).join("\n")}`,
-  );
-  return EXIT.conflicts;
 }
 
 /** Returns the exit code. openPrs lists the repo's open PRs into main. */

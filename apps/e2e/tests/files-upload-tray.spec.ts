@@ -6,6 +6,11 @@ import { BAND } from "./api-media-helpers.js";
 import { seedGigMedia, type MediaSeed } from "./media-gallery-helpers.js";
 
 test.use({ serviceWorkers: "block" });
+// Every spec holds or fulfills a route to observe the tray mid-upload.
+test.skip(
+  ({ isMobile }) => isMobile,
+  "WebKit does not reliably apply page.route",
+);
 
 let seed: BandSeedResult;
 let m: MediaSeed;
@@ -35,12 +40,15 @@ async function pickFiles(page: Page, files: ReturnType<typeof textFile>[]) {
   await (await chooser).setFiles(files);
 }
 
-/** Holds chunk PUTs until released, so uploads stay in flight. */
-async function holdChunks(page: Page) {
+/** Holds chunk PUTs (optionally only for one file size) until released. */
+async function holdChunks(page: Page, size?: number) {
   let release!: () => void;
   const open = new Promise<void>((r) => (release = r));
   await page.route("**/bands/*/uploads/*", async (route) => {
-    if (route.request().method() === "PUT") await open;
+    const req = route.request();
+    const range = req.headers()["content-range"] ?? "";
+    const held = size === undefined || range.endsWith(`/${size}`);
+    if (req.method() === "PUT" && held) await open;
     await route.continue().catch(() => {});
   });
   return release;
@@ -75,6 +83,8 @@ test("uploads show as tray tiles with progress and clear once finished", async (
   await pickFiles(page, [textFile("one.txt"), textFile("two.txt", "two")]);
   await expect(utile(page, "one.txt")).toBeVisible();
   await expect(utile(page, "two.txt")).toBeVisible();
+  // The tray lists these uploads, so the app-wide upload bar stays away.
+  await expect(page.getByTestId("global-upload-indicator")).toHaveCount(0);
   await expect(tray(page).getByTestId("upload-folder")).toBeVisible();
   await expect(tray(page).getByTestId("upload-song-pick")).toBeVisible();
   release();
@@ -141,10 +151,79 @@ test("choosing a song links the uploaded file to it", async ({ page }) => {
     utile(page, "tabs.txt").getByTestId("upload-song"),
   ).toBeVisible();
   release();
-  await expect(row(page, "tabs.txt")).toBeVisible();
+  await expect(row(page, "tabs.txt")).toContainText(SONGS.lowTide.title);
   await expect
     .poll(() => songFileNames(SONGS.lowTide.id))
     .toContain("tabs.txt");
+});
+
+test("a finished file can still be renamed and moved while others upload", async ({
+  page,
+}) => {
+  await page.goto("/files");
+  const slow = "still going after the other one";
+  const release = await holdChunks(page, slow.length);
+  await pickFiles(page, [textFile("done.txt"), textFile("slow.txt", slow)]);
+  await expect(utile(page, "done.txt")).toHaveAttribute("data-status", "done");
+
+  await utile(page, "done.txt").getByTestId("upload-name").click();
+  await page.getByTestId("upload-name-input").fill("renamed.txt");
+  await page.getByTestId("upload-name-input").press("Enter");
+  await expect(row(page, "renamed.txt")).toBeVisible();
+
+  await utile(page, "renamed.txt").getByTestId("upload-open").click();
+  await tray(page).getByTestId("upload-folder").click();
+  await page.getByRole("button", { name: "Upload to Rehearsal Notes" }).click();
+  await expect(row(page, "renamed.txt")).toHaveCount(0);
+  expect(await m.fake.byName("renamed.txt")).toMatchObject({
+    parentId: notesId,
+  });
+
+  release();
+  await expect(row(page, "slow.txt")).toBeVisible();
+  await expect(tray(page)).toHaveCount(0);
+});
+
+test("files dropped on a folder row show in the tray", async ({ page }) => {
+  await page.goto("/files");
+  await expect(row(page, "Rehearsal Notes")).toBeVisible();
+  const release = await holdChunks(page);
+  const dataTransfer = await page.evaluateHandle(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(["drop"], "dropped.txt", { type: "text/plain" }));
+    return dt;
+  });
+  await row(page, "Rehearsal Notes").dispatchEvent("drop", { dataTransfer });
+  await expect(utile(page, "dropped.txt")).toBeVisible();
+  release();
+  await expect(tray(page)).toHaveCount(0);
+  expect(await m.fake.byName("dropped.txt")).toMatchObject({
+    parentId: notesId,
+  });
+});
+
+test("the folder choice offers plain subfolders but no gig folders", async ({
+  page,
+}) => {
+  const root = await (await m.ava.get(`/bands/${BAND}/files/folder`)).json();
+  const gigsRoot = (
+    root.items as { id: string; name: string; isGigsRoot: boolean }[]
+  ).find((i) => i.isGigsRoot)!;
+  await m.fake.external({
+    action: "folder",
+    name: "Flyers",
+    parentId: gigsRoot.id,
+  });
+  await page.goto(`/files/${gigsRoot.id}`);
+  await expect(row(page, m.gigTitle)).toBeVisible();
+  await holdChunks(page);
+  await pickFiles(page, [textFile("poster.txt")]);
+  await expect(utile(page, "poster.txt")).toBeVisible();
+  await tray(page).getByTestId("upload-folder").click();
+  const choices = page.getByRole("button", { name: /^Upload to / });
+  await expect(choices).toHaveCount(2);
+  await expect(choices.nth(0)).toHaveAccessibleName("Upload to This folder");
+  await expect(choices.nth(1)).toHaveAccessibleName("Upload to Flyers");
 });
 
 test("a failed upload shows an error and a retry that finishes it", async ({

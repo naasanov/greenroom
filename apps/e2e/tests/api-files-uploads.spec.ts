@@ -1,4 +1,10 @@
-import { SONGS, USERS, mediaItems, uploadSessions } from "@greenroom/db";
+import {
+  SONGS,
+  USERS,
+  driveFileSongLinks,
+  mediaItems,
+  uploadSessions,
+} from "@greenroom/db";
 import type { APIRequestContext } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { expect, test } from "../src/fixtures.js";
@@ -455,6 +461,7 @@ test("driveFolderId validates the target and gig sessions refuse it", async ({
 
 test("songId links the finished file, swaps after completion, keeps other links, null clears", async ({
   testApi,
+  db,
 }) => {
   const { ava } = await setup(testApi);
   const data = bytes(CHUNK + 3, 8);
@@ -474,6 +481,13 @@ test("songId links the finished file, swaps after completion, keeps other links,
     data: { songIds: [SONGS.skyline.id, SONGS.paperPlanes.id] },
   });
   expect(other.status(), await other.text()).toBe(200);
+  // A rename carries over to every link's stored name.
+  await patchUpload(ava, s.id, { fileName: "renamed.bin" });
+  const names = async (songId: string) =>
+    (await db.select().from(driveFileSongLinks))
+      .filter((l) => l.songId === songId)
+      .map((l) => l.name);
+  expect(await names(SONGS.paperPlanes.id)).toEqual(["renamed.bin"]);
   const swap = await patchUpload(ava, s.id, { songId: SONGS.lowTide.id });
   expect(swap.status(), await swap.text()).toBe(200);
   expect(await songFiles(ava, SONGS.skyline.id)).toHaveLength(0);

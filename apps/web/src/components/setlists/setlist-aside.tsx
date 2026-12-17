@@ -453,7 +453,11 @@ function AddSongSheet({
               requestClose();
             }}
             style={{ pointerEvents: "none" }}
-            className="fixed inset-0 z-[60] outline-none [&>aside]:pointer-events-auto"
+            // A song view's files open in a viewer that covers it; the add sheet stays above viewers.
+            className={cn(
+              "fixed inset-0 z-[60] outline-none [&>aside]:pointer-events-auto",
+              sheet.songId && "[body:has([data-viewer])_&]:z-40",
+            )}
           >
             <DialogPrimitive.Title className="sr-only">
               {sheet.songId ? "Song" : title}
