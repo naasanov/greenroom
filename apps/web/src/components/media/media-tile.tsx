@@ -12,6 +12,7 @@ import { useDraggable } from "@dnd-kit/core";
 import { useRef, useState, type PointerEvent } from "react";
 import type { MediaItem } from "@greenroom/shared";
 import { cn } from "@/lib/utils";
+import { MediaItemMenu, type MediaItemActions } from "./media-item-menu";
 
 export type Density = "large" | "compact" | "names";
 
@@ -145,6 +146,7 @@ function usePressHandlers(onLongPress: () => void) {
     },
     handlers: {
       onPointerDown: (e: PointerEvent) => {
+        if (e.button > 0) return;
         fired.current = false;
         origin.current = { x: e.clientX, y: e.clientY };
         cancel();
@@ -211,6 +213,7 @@ export interface TileProps {
   onLongPress: () => void;
   onStartRename: () => void;
   onRename: (name: string | null) => void;
+  actions: MediaItemActions;
   /** Ids a drag from this tile carries (the whole selection when selected). */
   dragCount?: number;
   /** True where there is no folder to drag into. */
@@ -236,6 +239,26 @@ export function MediaTile(props: TileProps) {
     if (press.consumeLongPress()) return;
     props.onActivate({ shift: e.shiftKey });
   };
+  const [menuOpen, setMenuOpen] = useState(false);
+  const showMenu = !selecting && !editing;
+  // Right-click opens the menu; a touch long-press selects instead.
+  const onContextMenu = (e: React.MouseEvent) => {
+    if (!showMenu || !e.currentTarget.contains(e.target as Node)) return;
+    if ((e.nativeEvent as { pointerType?: string }).pointerType === "touch") {
+      return;
+    }
+    e.preventDefault();
+    setMenuOpen(true);
+  };
+  const menu = showMenu ? (
+    <MediaItemMenu
+      item={item}
+      open={menuOpen}
+      onOpenChange={setMenuOpen}
+      actions={props.actions}
+      compact={density === "compact"}
+    />
+  ) : null;
 
   if (density === "names") {
     return (
@@ -243,6 +266,7 @@ export function MediaTile(props: TileProps) {
         data-testid="media-tile"
         data-name={item.name}
         data-selected={selected}
+        onContextMenu={onContextMenu}
         className={cn(
           "flex items-center gap-3 rounded-xl px-1.5 py-1",
           selected && "bg-primary/10",
@@ -289,6 +313,7 @@ export function MediaTile(props: TileProps) {
             ) : null}
           </button>
         )}
+        {menu}
         {selecting ? <RowCheck selected={selected} /> : null}
       </li>
     );
@@ -299,6 +324,7 @@ export function MediaTile(props: TileProps) {
       data-testid="media-tile"
       data-name={item.name}
       data-selected={selected}
+      onContextMenu={onContextMenu}
       className={cn("flex min-w-0 flex-col", drag.isDragging && "opacity-40")}
     >
       <button
@@ -323,14 +349,17 @@ export function MediaTile(props: TileProps) {
       {editing ? (
         <NameEditor initial={item.name} onDone={props.onRename} />
       ) : (
-        <button
-          type="button"
-          data-testid="media-name"
-          onClick={props.onStartRename}
-          className="flex min-h-11 w-full min-w-0 items-center px-1 text-left text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <span className="truncate">{item.name}</span>
-        </button>
+        <div className="flex min-w-0 items-center">
+          <button
+            type="button"
+            data-testid="media-name"
+            onClick={props.onStartRename}
+            className="flex min-h-11 min-w-0 flex-1 items-center px-1 text-left text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <span className="truncate">{item.name}</span>
+          </button>
+          {menu}
+        </div>
       )}
       {songTitle ? (
         <span
