@@ -14,3 +14,25 @@ export function parseLink(value: string): URL | null {
     return null;
   }
 }
+
+const DRIVE_ID = /^[\w-]{10,}$/;
+const DRIVE_PATHS = [
+  /^\/file\/(?:u\/\d+\/)?d\/([^/]+)/,
+  /^\/drive\/(?:u\/\d+\/)?folders\/([^/]+)/,
+];
+const DOCS_PATH =
+  /^\/(?:document|spreadsheets|presentation|forms)\/(?:u\/\d+\/)?d\/([^/]+)/;
+
+/** The Drive item id of a drive.google.com or docs.google.com file or folder link, else null. */
+export function driveItemId(value: string): string | null {
+  const url = parseLink(value);
+  if (!url) return null;
+  let id: string | null | undefined = null;
+  if (url.hostname === "drive.google.com") {
+    if (url.pathname === "/open") id = url.searchParams.get("id");
+    else for (const re of DRIVE_PATHS) id ??= re.exec(url.pathname)?.[1];
+  } else if (url.hostname === "docs.google.com") {
+    id = DOCS_PATH.exec(url.pathname)?.[1];
+  }
+  return id && DRIVE_ID.test(id) ? id : null;
+}
