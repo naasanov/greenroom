@@ -15,7 +15,9 @@ const uploadHref = (e: UploadEntry) =>
 const onMediaPage = (pathname: string) =>
   /^\/gigs\/[^/]+\/media\/?$/.test(pathname);
 
-/** Compact bottom bar shown on every page but the media page while uploads run. */
+const onFilesPage = (pathname: string) => /^\/files(\/|$)/.test(pathname);
+
+/** Compact bottom bar for running uploads, on pages that do not show them in a tray. */
 export function GlobalUploadIndicator() {
   const store = useUploadStore();
   const pathname = usePathname();
@@ -25,6 +27,13 @@ export function GlobalUploadIndicator() {
     () => [],
   );
   const media = onMediaPage(pathname);
+  // The Files tray sits where this bar goes, so the bar yields to it while it shows live work.
+  if (
+    onFilesPage(pathname) &&
+    entries.some((e) => e.gigId === null && isActive(e))
+  ) {
+    return null;
+  }
   const first = entries.find((e) => isActive(e) && !(media && e.gigId));
   if (!first) return null;
 

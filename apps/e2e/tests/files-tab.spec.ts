@@ -219,10 +219,18 @@ test("uploading into a gig folder is not offered and the server refusal shows", 
 
   await page.goto(`/files/${m.gigFolderId}`);
   await pickFiles(page, [textFile("nope.txt")]);
-  const alert = page.getByTestId("files-upload-errors").getByRole("alert");
-  await expect(alert).toContainText("Upload gig files from the gig");
-  await alert.getByRole("button", { name: /Dismiss upload/ }).click();
-  await expect(alert).toHaveCount(0);
+  const failed = page.locator(
+    '[data-testid="upload-tile"][data-name="nope.txt"]',
+  );
+  await expect(failed).toHaveAttribute("data-status", "error");
+  await expect(failed.getByTestId("upload-error")).toContainText(
+    "Upload gig files from the gig",
+  );
+  await failed.getByTestId("upload-cancel").click();
+  await page
+    .getByRole("button", { name: "Cancel upload", exact: true })
+    .click();
+  await expect(failed).toHaveCount(0);
 });
 
 test("renames an item", async ({ page }) => {

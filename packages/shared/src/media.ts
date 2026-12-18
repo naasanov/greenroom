@@ -194,12 +194,14 @@ export const patchUploadSchema = z
     folderId: z.string().uuid().nullable().optional(),
     fileName: z.string().trim().min(1).max(255).optional(),
     songId: z.string().uuid().nullable().optional(),
+    driveFolderId: z.string().min(1).max(200).optional(),
   })
   .refine(
     (v) =>
       v.folderId !== undefined ||
       v.fileName !== undefined ||
-      v.songId !== undefined,
+      v.songId !== undefined ||
+      v.driveFolderId !== undefined,
     { message: "Nothing to update" },
   );
 export type PatchUpload = z.infer<typeof patchUploadSchema>;
@@ -209,10 +211,15 @@ export const bulkPatchUploadsSchema = z
     ids: z.array(z.string().uuid()).min(1).max(500),
     folderId: z.string().uuid().nullable().optional(),
     songId: z.string().uuid().nullable().optional(),
+    driveFolderId: z.string().min(1).max(200).optional(),
   })
-  .refine((v) => v.folderId !== undefined || v.songId !== undefined, {
-    message: "Nothing to update",
-  });
+  .refine(
+    (v) =>
+      v.folderId !== undefined ||
+      v.songId !== undefined ||
+      v.driveFolderId !== undefined,
+    { message: "Nothing to update" },
+  );
 export type BulkPatchUploads = z.infer<typeof bulkPatchUploadsSchema>;
 
 export const uploadSessionSchema = z.object({
@@ -228,6 +235,8 @@ export const uploadSessionSchema = z.object({
   fingerprint: z.string(),
   folderId: z.string().uuid().nullable(),
   songId: z.string().uuid().nullable(),
+  /** The Drive folder a Files-tab upload lands in, null for gig uploads. */
+  driveFolderId: z.string().nullable(),
   createdAt: z.string(),
   /** Set once the upload is complete. */
   item: mediaItemSchema.nullable(),

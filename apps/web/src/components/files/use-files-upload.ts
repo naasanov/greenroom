@@ -5,8 +5,8 @@ import { useFilesUploads } from "@/components/media/upload/upload-provider";
 
 /**
  * Upload entry point for the Files tab. Files go through the shared upload
- * store; `folderId` is a Drive folder id or "root". `entries` are the
- * Files-tab queue entries (active, failed).
+ * store; `folderId` is a Drive folder id or "root". `entries` are the band's
+ * Files-tab queue entries, whichever folder they target.
  */
 export function useFilesUpload(bandId: string) {
   const { store, entries } = useFilesUploads();
@@ -31,11 +31,7 @@ export function useFilesUpload(bandId: string) {
     [startUpload],
   );
 
-  const failed = entries.filter(
-    (e) => e.bandId === bandId && e.status === "error",
-  );
-  const retry = useCallback((key: string) => store.retry(key), [store]);
-  const discard = useCallback((key: string) => store.cancel([key]), [store]);
+  const mine = entries.filter((e) => e.bandId === bandId);
 
-  return { startUpload, openPicker, failed, retry, discard };
+  return { store, startUpload, openPicker, entries: mine };
 }
