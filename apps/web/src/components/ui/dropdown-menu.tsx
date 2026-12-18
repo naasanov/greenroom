@@ -5,7 +5,7 @@ import { cn } from "cn";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import { CheckIcon, ChevronRightIcon } from "lucide-react";
 
-import { ignoreFeedbackWindow } from "@/lib/feedback-window";
+import { ignoreInsideLayers } from "@/lib/overlay-layers";
 
 function DropdownMenu({
   ...props
@@ -44,7 +44,7 @@ function DropdownMenuContent({
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
-        onPointerDownOutside={ignoreFeedbackWindow(onPointerDownOutside)}
+        onPointerDownOutside={ignoreInsideLayers(onPointerDownOutside)}
         sideOffset={sideOffset}
         align={align}
         className={cn(
