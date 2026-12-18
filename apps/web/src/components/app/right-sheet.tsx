@@ -8,6 +8,7 @@ import {
   type Ref,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { handlesEscape, rightSheetLayerProps } from "@/lib/overlay-layers";
 import { cn } from "@/lib/utils";
 
 /**
@@ -72,9 +73,7 @@ export function RightSheet({
   useEffect(() => {
     if (!open || !closeOnEscape) return;
     const onKey = (e: KeyboardEvent) => {
-      // A file viewer covers the sheet, so Escape belongs to it and its menus.
-      if (e.key === "Escape" && !document.querySelector("[data-viewer]"))
-        onOpenChange(false);
+      if (handlesEscape("right-sheet", e)) onOpenChange(false);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -90,7 +89,7 @@ export function RightSheet({
       aria-hidden={!open}
       inert={!open}
       data-state={open ? "open" : "closed"}
-      data-right-sheet=""
+      {...rightSheetLayerProps}
       data-testid={testId}
       className={cn(
         placement === "fixed"

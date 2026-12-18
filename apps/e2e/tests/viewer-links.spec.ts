@@ -341,6 +341,31 @@ test("song sheet: media and files are linkable and Back keeps the sheet", async 
   await expect(songSheet).toBeHidden();
 });
 
+test("song sheet: Escape peels a viewer menu, then the media viewer, then the sheet", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "needs a hardware keyboard");
+  await linkSong();
+  await openLibrary(page);
+  await cards(page).filter({ hasText: SONGS.skyline.title }).click();
+  const songSheet = sheet(page).filter({ visible: true });
+  await songSheet.getByTestId("song-video").click();
+  await expect(mediaViewer(page)).toBeVisible();
+  await expect.poll(() => focusIsInViewer(page)).toBe(true);
+  await page.getByTestId("viewer-menu").click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(mediaViewer(page)).toBeVisible();
+  await expect(songSheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(mediaViewer(page)).toHaveCount(0);
+  await expect(songSheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(songSheet).toBeHidden();
+});
+
 test("gig drawer: a song file link reopens the drawer, the sheet and the file", async ({
   page,
   isMobile,

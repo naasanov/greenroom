@@ -732,6 +732,28 @@ test("a marker note typed in the sheet shows truncated on the card", async ({
   );
 });
 
+test("an open loop select closes on Escape or an outside press without closing the viewer", async ({
+  page,
+  isMobile,
+}) => {
+  const viewer = await openPlayer(page);
+  await viewer.getByTestId("loop-button").click();
+  const start = viewer.getByTestId("loop-sheet").getByLabel("Loop start");
+  const list = page.getByRole("listbox");
+  if (!isMobile) {
+    await start.click();
+    await expect(list).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+    await expect(viewer).toBeVisible();
+  }
+  await start.click();
+  await expect(list).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(list).toHaveCount(0);
+  await expect(viewer).toBeVisible();
+});
+
 test("the A-B loop survives a reload", async ({ page }) => {
   await addMarkerVia("Intro", 1000);
   await addMarkerVia("Mid", 3000);
