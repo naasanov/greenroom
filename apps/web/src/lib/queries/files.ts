@@ -1,8 +1,14 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { z } from "zod";
 import {
+  bandDriveItemSchema,
   fileEntrySchema,
   filesFolderListingSchema,
   setFileSongsResultSchema,
@@ -167,4 +173,30 @@ export function useAddSongsToFiles(bandId: string) {
     },
     onSettled: invalidate,
   });
+}
+
+/** The query for a Drive item inside the band's Files root; a 404 means outside it. */
+export const driveItemQuery = (bandId: string, itemId: string) => ({
+  queryKey: [...filesKeys.all(bandId), "item", itemId] as const,
+  retry: false,
+  staleTime: 60_000,
+  queryFn: () =>
+    api(`${base(bandId)}/items/${encodeURIComponent(itemId)}`, {
+      schema: bandDriveItemSchema,
+    }),
+});
+
+/** The item behind a pasted Drive link, or no data when it is outside the band's Drive or unreadable. */
+export function useBandDriveItem(bandId: string, itemId: string | null) {
+  return useQuery({
+    ...driveItemQuery(bandId, itemId ?? ""),
+    enabled: itemId !== null,
+  });
+}
+
+/** True while any song link change to a Drive item is in flight. */
+export function useIsSettingFileSongs(bandId: string) {
+  return (
+    useIsMutating({ mutationKey: [...filesKeys.all(bandId), "set-songs"] }) > 0
+  );
 }

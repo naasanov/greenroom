@@ -118,3 +118,12 @@ export const songFileSchema = z.object({
   gig: fileGigSchema.nullable(),
 });
 export type SongFile = z.infer<typeof songFileSchema>;
+
+/** A Drive item inside the band's Files root, with the songs it is linked to. */
+export const bandDriveItemSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  isFolder: z.boolean(),
+  songLinks: z.array(fileSongLinkSchema),
+});
+export type BandDriveItem = z.infer<typeof bandDriveItemSchema>;

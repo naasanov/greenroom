@@ -33,6 +33,7 @@ import {
   useSongSummary,
   useUpdateSong,
 } from "@/lib/queries/songs";
+import { useIsSettingFileSongs } from "@/lib/queries/files";
 import { useFileParam } from "@/lib/use-file-param";
 import { SongChordsSection } from "@/components/chords/song-chords-section";
 import { SongFiles } from "./song-files";
@@ -237,6 +238,7 @@ function ReferencesSection({
   song: SongDetail;
 }) {
   const update = useUpdateSong(bandId, song.id);
+  const linking = useIsSettingFileSongs(bandId);
   const [rows, setRows] = useState<SongFormValues["references"] | null>(null);
   const done = () => {
     if (!rows) return;
@@ -258,7 +260,7 @@ function ReferencesSection({
         rows ? (
           <Button
             size="sm"
-            disabled={update.isPending || hasInvalidMagicRow(rows)}
+            disabled={update.isPending || linking || hasInvalidMagicRow(rows)}
             onClick={done}
           >
             {update.isPending ? "Saving..." : "Done"}
@@ -269,7 +271,7 @@ function ReferencesSection({
             size="icon"
             aria-label="Change references"
             className="-my-1.5"
-            disabled={update.isPending}
+            disabled={update.isPending || linking}
             onClick={() => {
               if (!update.isPending) update.reset();
               setRows(valuesFromSong(song).references);
@@ -283,6 +285,7 @@ function ReferencesSection({
       {rows ? (
         <div data-testid="references-edit" className="flex flex-col gap-3">
           <SongLinkEditor
+            songId={song.id}
             rows={rows}
             onChange={setRows}
             extra={
@@ -618,6 +621,7 @@ export function SongSheet({
   const showNav = !adding && !editing && !desktop && index >= 0;
   const formId = adding ? "add-song-form" : "edit-song-form";
   const showForm = adding ? draft !== null : editing && !!song;
+  const linking = useIsSettingFileSongs(bandId);
   const saving = create.isPending || update.isPending;
   const songSaving = useIsSongSaving(bandId, songId ?? "");
 
@@ -727,6 +731,7 @@ export function SongSheet({
         key={`${song.id}-${song.updatedAt}`}
         formId={formId}
         bandId={bandId}
+        songId={song.id}
         defaults={valuesFromSong(song)}
         art={songArt(song)}
         onSubmit={submitEdit}
@@ -805,7 +810,7 @@ export function SongSheet({
                     variant="ghost"
                     size="icon"
                     aria-label="Edit"
-                    disabled={songSaving}
+                    disabled={songSaving || linking}
                     onClick={() => changeEditing(true)}
                   >
                     <Pencil />
@@ -822,7 +827,7 @@ export function SongSheet({
               form={formId}
               size="lg"
               className="w-full"
-              disabled={saving}
+              disabled={saving || linking}
             >
               {saving ? "Saving..." : adding ? "Done" : "Save"}
             </Button>
