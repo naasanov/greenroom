@@ -14,6 +14,8 @@ export interface SelectionAction {
   /** "any" (default) shows for every selection, "single" only for exactly one. */
   when?: "any" | "single";
   destructive?: boolean;
+  /** Greys the button out, e.g. while the action's request is in flight. */
+  disabled?: boolean;
 }
 
 /**
@@ -74,6 +76,7 @@ export function SelectionBar({
             key={a.key}
             variant={a.destructive ? "destructive" : "secondary"}
             onClick={a.onSelect}
+            disabled={a.disabled}
             aria-label={a.label}
             className="shrink-0 px-3"
           >
