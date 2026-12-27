@@ -580,16 +580,6 @@ export function FilesView({
         onClear={stopSelecting}
         actions={[
           {
-            key: "link-songs",
-            label: "Link to songs",
-            icon: <Music2 />,
-            disabled: busy,
-            onSelect: () => {
-              setLinkError(null);
-              setLinkTarget({ entries: selectedEntries, mode: "add" });
-            },
-          },
-          {
             key: "download",
             label: "Download",
             icon: <Download />,
@@ -597,9 +587,21 @@ export function FilesView({
             onSelect: () => void filesDownload.download(selectedEntries),
           },
           {
+            key: "link-songs",
+            label: "Link to songs",
+            icon: <Music2 />,
+            overflow: true,
+            disabled: busy,
+            onSelect: () => {
+              setLinkError(null);
+              setLinkTarget({ entries: selectedEntries, mode: "add" });
+            },
+          },
+          {
             key: "move",
             label: "Move to folder",
             icon: <FolderTree />,
+            overflow: true,
             disabled: busy,
             onSelect: () => mover.open(selectedEntries),
           },
@@ -612,7 +614,7 @@ export function FilesView({
             onSelect: () => setTrashTargets(selectedEntries),
           },
         ]}
-        // Four actions overflow the bar's width with labels.
+        // Icon-only keeps the bar compact beside the three-dots menu.
         labels={false}
       />
 

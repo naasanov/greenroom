@@ -1,8 +1,14 @@
 "use client";
 
-import { X } from "lucide-react";
+import { MoreVertical, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { Placement } from "@/components/app/event-types";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +22,8 @@ export interface SelectionAction {
   destructive?: boolean;
   /** Greys the button out, e.g. while the action's request is in flight. */
   disabled?: boolean;
+  /** Lists the action in the three-dots menu instead of as its own button. */
+  overflow?: boolean;
 }
 
 /**
@@ -42,6 +50,8 @@ export function SelectionBar({
 }) {
   const visible = count > 0;
   const shown = actions.filter((a) => a.when !== "single" || count === 1);
+  const buttons = shown.filter((a) => !a.overflow);
+  const menu = shown.filter((a) => a.overflow);
   return (
     <div
       role="toolbar"
@@ -71,7 +81,7 @@ export function SelectionBar({
         <span data-testid="selection-count">{count}</span> {noun}
       </p>
       <div className="flex min-w-0 flex-1 items-center justify-end gap-1 overflow-x-auto">
-        {shown.map((a) => (
+        {buttons.map((a) => (
           <Button
             key={a.key}
             variant={a.destructive ? "destructive" : "secondary"}
@@ -86,6 +96,31 @@ export function SelectionBar({
             ) : null}
           </Button>
         ))}
+        {menu.length > 0 ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="secondary"
+                size="icon"
+                aria-label="More actions"
+                className="shrink-0"
+              >
+                <MoreVertical />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" side="top" className="min-w-52">
+              {menu.map((a) => (
+                <DropdownMenuItem
+                  key={a.key}
+                  disabled={a.disabled}
+                  onSelect={a.onSelect}
+                >
+                  {a.icon} {a.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
       </div>
     </div>
   );

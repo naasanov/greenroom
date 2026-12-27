@@ -173,7 +173,8 @@ test.describe("move", () => {
     );
     await page.goto("/files");
     await select(page, "chart.txt", "stage-plot.png");
-    await bar(page).getByRole("button", { name: "Move to folder" }).click();
+    await bar(page).getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Move to folder" }).click();
     const dialog = drawer(page);
     await expect(dialog).toBeVisible();
     // Gig folders and the gigs root are not offered; the current folder is not a destination.
