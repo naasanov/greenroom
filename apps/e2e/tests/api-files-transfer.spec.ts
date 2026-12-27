@@ -405,13 +405,13 @@ test("zip: folders zip recursively with deduped names, empty folders, and skippe
     files: 3,
     bytes: 8,
     skippedDocs: 1,
-    zipName: "Music.zip",
+    zipName: "music.zip",
   });
 
   const res = await ava.get(zipUrl, { params: { ids: music.id } });
   expect(res.status()).toBe(200);
   expect(res.headers()["content-type"]).toBe("application/zip");
-  expect(res.headers()["content-disposition"]).toContain("Music.zip");
+  expect(res.headers()["content-disposition"]).toContain("music.zip");
   const entries = listZip(Buffer.from(await res.body()));
   expect(Object.keys(entries).sort()).toEqual([
     "Music/Empty/",
@@ -428,7 +428,16 @@ test("zip: folders zip recursively with deduped names, empty folders, and skippe
   const two = await ava.get(zipUrl, {
     params: { ids: `${music.id},${loose.id}` },
   });
-  expect(two.headers()["content-disposition"]).toContain("Greenroom files.zip");
+  expect(two.headers()["content-disposition"]).toMatch(
+    /greenroom-files-\d{4}-\d{2}-\d{2}\.zip/,
+  );
+  // Items that share a folder below the root are named after that folder.
+  const inMusic = await ava.get(zipUrl, {
+    params: { ids: `${sub.id},${(await fake.byName("Empty"))!.id}` },
+  });
+  expect(inMusic.headers()["content-disposition"]).toMatch(
+    /music-\d{4}-\d{2}-\d{2}\.zip/,
+  );
   expect(Object.keys(listZip(Buffer.from(await two.body()))).sort()).toContain(
     "loose.txt",
   );

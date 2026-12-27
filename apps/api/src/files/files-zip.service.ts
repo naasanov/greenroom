@@ -39,6 +39,29 @@ const segment = (name: string): string => {
   return !safe || safe === "." || safe === ".." ? "_" : safe;
 };
 
+/** Lowercase, hyphen-separated form of a name for use in a zip file name. */
+const zipSlug = (name: string): string =>
+  name
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+    .replace(/-+$/, "") || "files";
+
+/**
+ * A lone folder zips as `<folder>.zip`. Anything else is `<parent>-<date>.zip`
+ * when every item shares a parent below the root, else `greenroom-files-<date>.zip`.
+ */
+function zipNameFor(selected: DriveFile[], chains: DriveFile[][]): string {
+  if (selected.length === 1 && isFolder(selected[0]!))
+    return `${zipSlug(selected[0]!.name)}.zip`;
+  const parents = new Set(chains.map((c) => c[1]?.id));
+  const parent =
+    chains[0]!.length > 2 && parents.size === 1 ? chains[0]![1] : null;
+  const base = parent ? zipSlug(parent.name) : "greenroom-files";
+  return `${base}-${new Date().toISOString().slice(0, 10)}.zip`;
+}
+
 interface ZipEntry {
   path: string;
   file: DriveFile;
@@ -205,10 +228,7 @@ export class FilesZipService {
       emptyDirs: [],
       skippedDocs: [],
       bytes: 0,
-      zipName:
-        selected.length === 1 && isFolder(selected[0]!)
-          ? `${segment(selected[0]!.name)}.zip`
-          : "Greenroom files.zip",
+      zipName: zipNameFor(selected, chains as DriveFile[][]),
     };
     const used = new Map<string, Set<string>>();
     const uniqueIn = (dir: string, name: string, folder: boolean): string => {

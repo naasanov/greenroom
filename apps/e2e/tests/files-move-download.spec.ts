@@ -104,7 +104,9 @@ test.describe("download", () => {
       page.waitForEvent("download"),
       bar(page).getByRole("button", { name: "Download" }).click(),
     ]);
-    expect(download.suggestedFilename()).toBe("Greenroom files.zip");
+    expect(download.suggestedFilename()).toMatch(
+      /^greenroom-files-\d{4}-\d{2}-\d{2}\.zip$/,
+    );
     await expect(page.getByTestId("files-toast")).toHaveText(
       "Downloading 2 files as a zip.",
     );
@@ -121,7 +123,7 @@ test.describe("download", () => {
       page.waitForEvent("download"),
       page.getByRole("menuitem", { name: "Download" }).click(),
     ]);
-    expect(download.suggestedFilename()).toBe("Rehearsal Notes.zip");
+    expect(download.suggestedFilename()).toBe("rehearsal-notes.zip");
   });
 
   test("Google documents are skipped and the toast says so", async ({
