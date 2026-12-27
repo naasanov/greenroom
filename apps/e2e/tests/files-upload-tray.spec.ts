@@ -315,3 +315,28 @@ test("cancel all stops queued uploads", async ({ page }) => {
     .click();
   await expect(tray(page)).toHaveCount(0);
 });
+
+test("the tray does not slide in again when moving between folders", async ({
+  page,
+}) => {
+  await page.goto("/files");
+  const release = await holdChunks(page);
+  await pickFiles(page, [textFile("stay.txt")]);
+  await expect(utile(page, "stay.txt")).toBeVisible();
+  await expect(tray(page)).toHaveClass(/slide-in-from-bottom/);
+
+  await page.getByRole("link", { name: "Open Rehearsal Notes" }).click();
+  await expect(page).toHaveURL(new RegExp(`/files/${notesId}$`));
+  await expect(utile(page, "stay.txt")).toBeVisible();
+  await expect(tray(page)).not.toHaveClass(/slide-in-from-bottom/);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/files$/);
+  await expect(row(page, "Rehearsal Notes")).toBeVisible();
+  await expect(utile(page, "stay.txt")).toBeVisible();
+  await expect(tray(page)).not.toHaveClass(/slide-in-from-bottom/);
+
+  release();
+  await expect(utile(page, "stay.txt")).toHaveAttribute("data-status", "done");
+  await dismissTray(page);
+});

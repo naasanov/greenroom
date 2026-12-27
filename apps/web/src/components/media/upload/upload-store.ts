@@ -115,6 +115,12 @@ export class UploadStore {
   /** Session ids that already showed up and left (or were dismissed). */
   private settled = new Set<string>();
   private seq = 0;
+  /** True while Files-tab entries are queued; a tray mounting then skips its entrance animation. */
+  filesTrayShown = false;
+
+  setFilesTrayShown(shown: boolean) {
+    this.filesTrayShown = shown;
+  }
 
   constructor(private readonly qc: QueryClient) {}
 

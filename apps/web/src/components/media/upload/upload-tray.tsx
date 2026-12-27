@@ -34,6 +34,7 @@ export function UploadTray({
   className,
   cancelAllDescription = "Unfinished uploads will be stopped and discarded. Finished files stay in the gallery.",
   folderTitle,
+  animate = true,
 }: {
   entries: UploadEntry[];
   /** Entries shown in the gallery instead of the tray list. */
@@ -64,6 +65,8 @@ export function UploadTray({
   cancelAllDescription?: string;
   /** Files tab: label for the folder an entry was moved to. */
   folderTitle?: (e: UploadEntry) => string | null;
+  /** Plays the slide-in on mount; false when the tray replaces one already on screen. */
+  animate?: boolean;
 }) {
   const [confirm, setConfirm] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -96,7 +99,7 @@ export function UploadTray({
       aria-label="Uploads"
       className={cn(
         "fixed inset-x-0 bottom-0 z-30 border-t bg-background shadow-lift",
-        "animate-in duration-300 slide-in-from-bottom",
+        animate && "animate-in duration-300 slide-in-from-bottom",
         className,
       )}
     >

@@ -36,6 +36,8 @@ export function FilesUploadTray({
   subfolders: FolderChoice[];
   onHeight: (px: number) => void;
 }) {
+  // A tray replacing one that was on screen (folder change) appears without sliding in again.
+  const [animate] = useState(() => !store.filesTrayShown);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [moveMenu, setMoveMenu] = useState<string[] | null>(null);
@@ -91,6 +93,7 @@ export function FilesUploadTray({
   return (
     <>
       <UploadTray
+        animate={animate}
         entries={entries}
         selected={live}
         editingKey={editingKey}
