@@ -7,9 +7,19 @@ import { Button } from "@/components/ui/button";
 export const PICKER_HINT =
   "Large batches can take a minute to prepare after you pick them.";
 
+/** True on touch-first phones and tablets; false on desktop and during SSR. */
+export function isPhoneClass(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    window.matchMedia("(pointer: coarse)").matches ||
+    /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent)
+  );
+}
+
 /**
  * Tracks the wait between opening a file input's picker and its files arriving.
  * Every way of opening the picker clicks the input, and drag and drop does not.
+ * The wait is only tracked on phone-class devices, checked at click time.
  * The listeners are native because React only listens for `cancel` on dialogs.
  */
 export function usePickerWait() {
@@ -20,7 +30,7 @@ export function usePickerWait() {
     (el: HTMLInputElement | null) => {
       if (!el) return;
       input.current = el;
-      const start = () => setWaiting(true);
+      const start = () => setWaiting(isPhoneClass());
       el.addEventListener("click", start);
       el.addEventListener("change", dismiss);
       el.addEventListener("cancel", dismiss);

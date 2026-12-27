@@ -327,6 +327,7 @@ test("an interrupted chunk is retried from the server offset", async ({
 
 test("after a reload unfinished items say Re-add to finish; re-picking resumes", async ({
   page,
+  isMobile,
 }) => {
   await openGallery(page, m.gigId);
   await dropLaterChunks(page);
@@ -346,7 +347,8 @@ test("after a reload unfinished items say Re-add to finish; re-picking resumes",
   await expect(page.getByTestId("upload-readd-hint")).toBeVisible();
   page.on("filechooser", () => {});
   await page.getByTestId("upload-readd-pick").click();
-  await expect(page.getByTestId("picker-notice")).toBeVisible();
+  // The waiting notice is for phones only; desktop never shows it.
+  await expect(page.getByTestId("picker-notice")).toHaveCount(isMobile ? 1 : 0);
 
   const puts: string[] = [];
   page.on("request", (r) => {

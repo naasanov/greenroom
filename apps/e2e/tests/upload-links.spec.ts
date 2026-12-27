@@ -125,12 +125,12 @@ test("an anonymous visitor uploads to the gig's Unsorted", async ({
   const notice = pub.getByTestId("picker-notice");
   await expect(drop).toContainText("Large batches can take a minute");
   pub.on("filechooser", () => {});
+  // The waiting notice is for phones only; this spec runs on desktop.
   await drop.click();
-  await expect(notice).toBeVisible();
-  await input.dispatchEvent("cancel");
   await expect(notice).toHaveCount(0);
+  await input.dispatchEvent("cancel");
   await drop.click();
-  await expect(notice).toBeVisible();
+  await expect(notice).toHaveCount(0);
   await input.setInputFiles({
     name: "first.png",
     mimeType: "image/png",
