@@ -93,11 +93,10 @@ test("changing folder clears the selection", async ({ page }) => {
   ).toHaveCount(0);
 });
 
-test("opening a folder from a scrolled listing starts it at the top", async ({
-  page,
-}) => {
-  test.setTimeout(60_000);
-  const pad = (n: number) => String(n).padStart(2, "0");
+const pad = (n: number) => String(n).padStart(2, "0");
+
+// A root of many folders plus `zz-last`, which holds many files.
+async function seedLong() {
   const last = await fake.external({
     action: "folder",
     name: `zz-last`,
@@ -123,15 +122,83 @@ test("opening a folder from a scrolled listing starts it at the top", async ({
       }),
     ),
   );
+}
+
+const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
+
+test("opening a folder from a scrolled listing starts it at the top", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await seedLong();
   await page.goto("/files");
   const target = page.getByRole("link", { name: "Open zz-last" });
   await expect(target).toBeVisible();
   await target.scrollIntoViewIfNeeded();
-  await expect
-    .poll(() => page.evaluate(() => window.scrollY))
-    .toBeGreaterThan(0);
+  await expect.poll(() => scrollY(page)).toBeGreaterThan(0);
   await target.click();
   await expect(current(page)).toHaveText("zz-last");
   await expect(row(page, "take-00.txt")).toBeVisible();
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await expect.poll(() => scrollY(page)).toBe(0);
+});
+
+test("opening an already cached folder from a scrolled listing starts it at the top", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await seedLong();
+  await page.goto("/files");
+  const target = page.getByRole("link", { name: "Open zz-last" });
+  await target.click();
+  await expect(row(page, "take-00.txt")).toBeVisible();
+  await page.goBack();
+  await expect(current(page)).toHaveText("Files");
+  await expect(target).toBeVisible();
+  await target.scrollIntoViewIfNeeded();
+  await expect.poll(() => scrollY(page)).toBeGreaterThan(0);
+
+  // The folder's listing is cached now, so it shows at once at the same height.
+  await target.click();
+  await expect(current(page)).toHaveText("zz-last");
+  await expect(row(page, "take-00.txt")).toBeVisible();
+  await expect.poll(() => scrollY(page)).toBe(0);
+});
+
+test("history back into a folder address that carries a Google document id does not open the viewer", async ({
+  page,
+}) => {
+  const gdocs = await fake.external({
+    action: "folder",
+    name: "Gdocs",
+    parentId: rootId,
+  });
+  await fake.external({
+    action: "add",
+    name: "Set notes",
+    parentId: gdocs.id,
+    mimeType: "application/vnd.google-apps.document",
+    content: "doc",
+  });
+  // A blocked popup makes a tap show the document in the viewer, at `?file=`.
+  await page.addInitScript(() => {
+    window.open = () => null;
+  });
+  await page.goto("/files");
+  await page.getByRole("link", { name: "Open Gdocs" }).click();
+  await page.getByRole("button", { name: "Open Set notes" }).click();
+  await expect(page.getByTestId("file-viewer")).toBeVisible();
+  await expect(page).toHaveURL(/\?file=/);
+
+  // Leave for the root through the router, so the entry with `?file=` stays in history.
+  await page.evaluate(() =>
+    (
+      window as unknown as { next: { router: { push(u: string): void } } }
+    ).next.router.push("/files"),
+  );
+  await expect(row(page, "chart.txt")).toBeVisible();
+  await expect(page.getByTestId("file-viewer")).toBeHidden();
+
+  await page.goBack();
+  await expect(row(page, "Set notes")).toBeVisible();
+  await expect(page.getByTestId("file-viewer")).toBeHidden();
 });

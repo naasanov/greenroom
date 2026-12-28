@@ -1,5 +1,6 @@
+import { asciiSlug } from "@greenroom/shared";
+
 const FILES_ROOT = "/files";
-const MAX_SLUG = 40;
 const FALLBACK_SLUG = "folder";
 // Real Drive ids are never shorter; the slug scan stops before eating into one.
 const MIN_ID_LENGTH = 19;
@@ -7,17 +8,8 @@ const MIN_ID_LENGTH = 19;
 const FAKE_ID_TAIL = /(?:^|-)(fake-drive-\d+)$/;
 
 /** Lowercase ascii words joined by hyphens, capped at 40 characters; `folder` when nothing survives. */
-export function folderSlug(name: string): string {
-  const slug = name
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, MAX_SLUG)
-    .replace(/-+$/g, "");
-  return slug || FALLBACK_SLUG;
-}
+export const folderSlug = (name: string): string =>
+  asciiSlug(name) || FALLBACK_SLUG;
 
 /**
  * The address of a Files folder: `/files/<name-slug>-<driveId>`, or `/files`

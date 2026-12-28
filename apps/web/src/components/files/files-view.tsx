@@ -234,6 +234,34 @@ export function FilesView({
     setSelected(new Set());
     mover.close();
   }
+  // Mutation state and an in-flight move belong to the folder they started in.
+  const previousFolder = useRef(folderId);
+  const { reset: resetMover } = mover;
+  const { reset: resetCreate } = createFolder;
+  const { reset: resetRename } = rename;
+  const { reset: resetTrash } = trash;
+  const { reset: resetSetSongs } = setSongs;
+  const { reset: resetAddSongs } = addSongs;
+  useEffect(() => {
+    if (previousFolder.current === folderId) return;
+    previousFolder.current = folderId;
+    reconciled.current = false;
+    resetMover();
+    resetCreate();
+    resetRename();
+    resetTrash();
+    resetSetSongs();
+    resetAddSongs();
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [
+    folderId,
+    resetMover,
+    resetCreate,
+    resetRename,
+    resetTrash,
+    resetSetSongs,
+    resetAddSongs,
+  ]);
 
   const actions: EntryActions = {
     onOpen: (e) => {
