@@ -34,6 +34,18 @@ const names = (page: Page, testId: string, attr: string) =>
     .getByTestId(testId)
     .evaluateAll((els, a) => els.map((e) => e.getAttribute(a)), attr);
 
+test("the view switch reads as a group-by and fits a phone-width screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const sw = page.getByTestId("media-view-switch");
+  await expect(sw).toContainText("Group:");
+  await expect(sw).toContainText("Folders");
+  const box = await sw.boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(380);
+});
+
 test("grouped views flatten folders and keep item actions", async ({
   page,
 }) => {
