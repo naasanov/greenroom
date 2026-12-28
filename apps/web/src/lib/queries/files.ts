@@ -1,6 +1,11 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { z } from "zod";
 import {
   fileEntrySchema,
@@ -53,17 +58,22 @@ export function useFilesFolder(
   return useQuery({ ...filesFolderQuery(bandId, folderId), enabled });
 }
 
-/** The same listing for pickers and labels: one attempt, null is the root. */
+/**
+ * The same listing for pickers and labels: one attempt, null is the root.
+ * `keepPrevious` keeps showing the last folder while the next one loads.
+ */
 export function useFolderListing(
   bandId: string,
   folderId: string | null,
   enabled = true,
+  keepPrevious = false,
 ) {
   return useQuery({
     ...filesFolderQuery(bandId, folderId ?? "root"),
     enabled,
     gcTime: 0,
     retry: false,
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
   });
 }
 

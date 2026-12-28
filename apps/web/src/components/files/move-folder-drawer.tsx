@@ -78,7 +78,9 @@ function FolderPicker({
   onMove: (to: Destination) => void;
 }) {
   const [at, setAt] = useState(startAt);
-  const listing = useFolderListing(bandId, at);
+  const listing = useFolderListing(bandId, at, true, true);
+  // The previous folder stays on screen while the next one loads.
+  const stale = listing.isPlaceholderData;
   const rootRef = useRef<HTMLDivElement>(null);
   useDrawerFocus(rootRef);
   const data = listing.data;
@@ -94,7 +96,7 @@ function FolderPicker({
       ref={rootRef}
       tabIndex={-1}
       data-testid="move-picker"
-      className="flex flex-col gap-3 outline-none"
+      className="flex min-h-full flex-col gap-3 outline-none"
     >
       {!data && !listing.isError ? <PickerSkeleton /> : null}
       {data ? (
@@ -141,7 +143,13 @@ function FolderPicker({
           No folders here.
         </p>
       ) : (
-        <ul className="flex flex-col">
+        <ul
+          aria-busy={stale}
+          className={cn(
+            "flex flex-col transition-opacity",
+            stale && "opacity-50",
+          )}
+        >
           {folders.map((f) => (
             <li key={f.id}>
               <button
@@ -170,7 +178,7 @@ function FolderPicker({
         </p>
       ) : null}
       <Button
-        disabled={saving || !data || here || blocked}
+        disabled={saving || !data || stale || here || blocked}
         onClick={() =>
           data &&
           onMove({
@@ -178,7 +186,7 @@ function FolderPicker({
             name: data.folder.isRoot ? "Files" : data.folder.name,
           })
         }
-        className="sticky bottom-0"
+        className="sticky bottom-0 mt-auto"
       >
         {here ? "Already here" : "Move here"}
       </Button>
