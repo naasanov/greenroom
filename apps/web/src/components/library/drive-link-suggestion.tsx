@@ -130,11 +130,11 @@ export function DriveLinkSuggestion({
       className="flex flex-col gap-2 rounded-xl bg-muted px-3 py-2 text-sm"
     >
       <p className="truncate">Add this as a linked file instead?</p>
-      <div className="flex gap-1.5">
+      <div className="flex gap-1">
         <Button
           type="button"
           size="sm"
-          className="shrink-0 px-2 text-xs whitespace-nowrap"
+          className="shrink-0 px-1.5 text-xs whitespace-nowrap"
           disabled={link.pending}
           onClick={() => void link.run()}
         >
@@ -144,7 +144,7 @@ export function DriveLinkSuggestion({
           type="button"
           size="sm"
           variant="outline"
-          className="shrink-0 px-2 text-xs whitespace-nowrap"
+          className="shrink-0 px-1.5 text-xs whitespace-nowrap"
           disabled={link.pending}
           onClick={() => {
             try {
@@ -161,7 +161,7 @@ export function DriveLinkSuggestion({
           type="button"
           size="sm"
           variant="ghost"
-          className="shrink-0 px-2 text-xs whitespace-nowrap"
+          className="shrink-0 px-1.5 text-xs whitespace-nowrap"
           disabled={link.pending}
           onClick={() => {
             setHiddenNow(true);
