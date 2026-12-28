@@ -204,6 +204,13 @@
       "when": 1796595067941,
       "tag": "0028_audio_markers",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798453806993,
+      "tag": "0029_user_music_provider",
+      "breakpoints": true
     }
   ]
 }

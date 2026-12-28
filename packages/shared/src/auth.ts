@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { musicProviderSchema } from "./songs.js";
 
 export const userSchema = z.object({
   id: z.string().uuid(),
@@ -7,6 +8,8 @@ export const userSchema = z.object({
   avatarUrl: z.string().nullable(),
   calendarEmail: z.string().nullable(),
   calendarInvitesEnabled: z.boolean(),
+  /** The music app the song button opens; null until chosen. */
+  musicProvider: musicProviderSchema.nullable(),
   lastBandId: z.string().uuid().nullable(),
 });
 export type User = z.infer<typeof userSchema>;
@@ -40,6 +43,7 @@ export const updateProfileSchema = z.object({
   avatarUrl: z.string().url().max(2048).nullable().optional(),
   calendarEmail: calendarEmailSchema.optional(),
   calendarInvitesEnabled: z.boolean().optional(),
+  musicProvider: musicProviderSchema.nullable().optional(),
 });
 export type UpdateProfile = z.infer<typeof updateProfileSchema>;
 

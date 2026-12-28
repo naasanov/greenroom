@@ -413,7 +413,7 @@ test("references-only editing shows chips, and a tap saves through Done", async 
   await chip(page, "Spotify").click();
   await s.getByRole("button", { name: "Done" }).click();
   await expect(s.getByTestId("references-edit")).toHaveCount(0);
-  await expect(s.getByText("open.spotify.com")).toBeVisible();
+  await expect(s.getByTestId("music-provider-button")).toBeVisible();
 });
 
 async function viewModeSong(
@@ -474,7 +474,7 @@ test("view mode shows chips without editing, and a tap saves the reference right
     });
   });
   await chip(page, "Spotify").click();
-  await expect(s.getByText("open.spotify.com")).toBeVisible();
+  await expect(s.getByTestId("music-provider-button")).toBeVisible();
   await expect(chips(page)).toHaveText(["Apple Music"]);
   await expect(s.getByTestId("references-edit")).toHaveCount(0);
   // Both chips (the tapped one and its sibling) were disabled during the save.
@@ -535,11 +535,11 @@ test("a failed view mode save shows the error and keeps the chip, then a retry s
     "Could not save your changes",
   );
   await expect(chip(page, "Spotify")).toBeEnabled();
-  await expect(s.getByText("open.spotify.com")).toHaveCount(0);
+  await expect(s.getByTestId("music-provider-button")).toHaveCount(0);
 
   await page.unroute("**/bands/*/songs/*", failPatch);
   await chip(page, "Spotify").click();
-  await expect(s.getByText("open.spotify.com")).toBeVisible();
+  await expect(s.getByTestId("music-provider-button")).toBeVisible();
   await expect(chips(page)).toHaveCount(0);
   await expect(s.getByRole("alert")).toHaveCount(0);
 });
@@ -577,7 +577,7 @@ test("the pencils are disabled while a view mode chip save is in flight", async 
   await expect(headerPencil).toBeDisabled();
 
   release();
-  await expect(s.getByText("open.spotify.com")).toBeVisible();
+  await expect(s.getByTestId("music-provider-button")).toBeVisible();
   await expect(sectionPencil).toBeEnabled();
   await expect(headerPencil).toBeEnabled();
   await page.unroute("**/bands/*/songs/*", holdPatch);

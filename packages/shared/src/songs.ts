@@ -244,6 +244,48 @@ export const spotifyReferenceUrl = (refs: readonly LabeledValue[]) =>
 export const youtubeReferenceUrl = (refs: readonly LabeledValue[]) =>
   firstReferenceValue(refs, "youtube");
 
+/** The music apps a user can pick as their default listening provider. */
+export const MUSIC_PROVIDERS = [
+  "spotify",
+  "youtube-music",
+  "apple-music",
+] as const;
+export const musicProviderSchema = z.enum(MUSIC_PROVIDERS);
+export type MusicProvider = z.infer<typeof musicProviderSchema>;
+
+export const MUSIC_PROVIDER_LABELS: Record<MusicProvider, string> = {
+  spotify: "Spotify",
+  "youtube-music": "YouTube Music",
+  "apple-music": "Apple Music",
+};
+
+/** The value of the first "Apple Music" reference row, or null. */
+export const appleMusicReferenceUrl = (refs: readonly LabeledValue[]) =>
+  firstReferenceValue(refs, "appleMusic");
+
+/** True for a reference label that the provider button shows instead of the list. */
+export function isMusicProviderReference(label: string): boolean {
+  const key = findMagicReference(label)?.key;
+  return key === "spotify" || key === "youtubeMusic" || key === "appleMusic";
+}
+
+/**
+ * The song's link per music provider, or null where it has none. Spotify
+ * prefers its reference row and falls back to the stored track id.
+ */
+export function songProviderLinks(
+  refs: readonly LabeledValue[],
+  columns: { spotifyTrackId: string | null },
+): Record<MusicProvider, string | null> {
+  return {
+    spotify:
+      spotifyReferenceUrl(refs) ??
+      (columns.spotifyTrackId ? spotifyTrackUrl(columns.spotifyTrackId) : null),
+    "youtube-music": youtubeMusicReferenceUrl(refs),
+    "apple-music": appleMusicReferenceUrl(refs),
+  };
+}
+
 /** The canonical link for a Spotify track id. */
 export const spotifyTrackUrl = (id: string): string =>
   `https://open.spotify.com/track/${id}`;

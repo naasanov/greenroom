@@ -26,6 +26,8 @@ export const users = pgTable("users", {
   calendarInvitesEnabled: boolean("calendar_invites_enabled")
     .notNull()
     .default(false),
+  // The music app the song button opens: spotify, youtube-music, apple-music; null until chosen.
+  musicProvider: text("music_provider"),
   googleSub: text("google_sub").unique(),
   // Roster-only member with no login. `email` holds a unique unroutable address.
   isPlaceholder: boolean("is_placeholder").notNull().default(false),

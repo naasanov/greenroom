@@ -5,14 +5,21 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import type { PresetInstrumentKey, User } from "@greenroom/shared";
+import type {
+  MusicProvider,
+  PresetInstrumentKey,
+  User,
+} from "@greenroom/shared";
 import { FormField } from "@/components/app/form-field";
 import { InstrumentPicker } from "@/components/app/instrument-picker";
 import { findInstrument } from "@/components/app/instruments";
+import { MusicProviderChoice } from "@/components/app/music-provider-choice";
 import { AuthLayout, Brand } from "@/components/onboarding/auth-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useMe, useSaveProfile } from "@/lib/queries";
+import { useSetMusicProvider } from "@/lib/queries/music-provider";
+import { connectSpotify, useSpotifyStatus } from "@/lib/queries/spotify";
 import { safeRedirectTo, signInUrl } from "@/lib/redirect";
 import { setWelcomePending } from "@/lib/welcome-pending";
 
@@ -20,8 +27,63 @@ const profileSchema = z.object({
   displayName: z.string().trim().min(1).max(100),
 });
 
-function ProfileForm({ user, onDone }: { user: User; onDone: () => void }) {
+/** Optional Spotify connect prompt; the choice is saved first so it survives the login redirect. */
+function SpotifyConnectPrompt({ returnTo }: { returnTo: string }) {
+  const status = useSpotifyStatus();
+  const setProvider = useSetMusicProvider();
+  const failed = useSearchParams().get("spotify") === "error";
+  if (!status.data) return null;
+  return (
+    <div
+      data-testid="welcome-spotify-connect"
+      className="flex flex-col gap-2 rounded-2xl bg-muted p-3"
+    >
+      {status.data.connected ? (
+        <p role="status" className="text-sm">
+          Spotify connected.
+        </p>
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">
+            Optional: connect Spotify to import playlists and export setlists.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            className="self-start"
+            disabled={setProvider.isPending}
+            onClick={() =>
+              setProvider.mutate("spotify", {
+                onSuccess: () => connectSpotify(returnTo),
+              })
+            }
+          >
+            Connect Spotify
+          </Button>
+          {failed ? (
+            <p role="alert" className="text-sm text-destructive">
+              Couldn&apos;t connect Spotify. You can try again in settings.
+            </p>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+function ProfileForm({
+  user,
+  returnTo,
+  onDone,
+}: {
+  user: User;
+  returnTo: string;
+  onDone: () => void;
+}) {
   const [instruments, setInstruments] = useState<string[]>([]);
+  const [provider, setProvider] = useState<MusicProvider | null>(
+    user.musicProvider,
+  );
   const save = useSaveProfile();
   const form = useForm({
     resolver: zodResolver(profileSchema),
@@ -31,7 +93,10 @@ function ProfileForm({ user, onDone }: { user: User; onDone: () => void }) {
   const submit = form.handleSubmit((v) =>
     save.mutate(
       {
-        profile: { displayName: v.displayName },
+        profile: {
+          displayName: v.displayName,
+          ...(provider ? { musicProvider: provider } : {}),
+        },
         instruments: {
           presets: instruments.filter((i) =>
             findInstrument(i),
@@ -64,6 +129,21 @@ function ProfileForm({ user, onDone }: { user: User; onDone: () => void }) {
       <div className="flex flex-col gap-2">
         <p className="text-sm font-medium">What do you play?</p>
         <InstrumentPicker value={instruments} onChange={setInstruments} />
+      </div>
+
+      <div className="flex flex-col gap-2" data-testid="welcome-music-provider">
+        <p className="text-sm font-medium">Where do you listen to music?</p>
+        <p className="text-xs text-muted-foreground">
+          Optional. Song links open in this app.
+        </p>
+        <MusicProviderChoice
+          idPrefix="welcome-provider"
+          value={provider}
+          onChange={setProvider}
+        />
+        {provider === "spotify" ? (
+          <SpotifyConnectPrompt returnTo={returnTo} />
+        ) : null}
       </div>
 
       {save.isError ? (
@@ -102,6 +182,7 @@ export function WelcomeView() {
         {me.data ? (
           <ProfileForm
             user={me.data}
+            returnTo={`/welcome?${new URLSearchParams({ redirectTo: dest })}`}
             onDone={() => {
               setWelcomePending(false);
               router.replace(dest);

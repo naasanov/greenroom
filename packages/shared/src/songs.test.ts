@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import {
   deriveSpotifyTrackId,
   deriveYoutubeUrl,
+  isMusicProviderReference,
   isSpotifyShortLink,
+  songProviderLinks,
   spotifyReferenceUrl,
   spotifyTrackIdFromUrl,
   youtubeMusicReferenceUrl,
@@ -117,4 +119,41 @@ test("isSpotifyShortLink matches only https spotify.link", () => {
     isSpotifyShortLink("https://spotify.link.evil.example/x"),
     false,
   );
+});
+
+test("songProviderLinks reads each provider's row and falls back to the Spotify track id", () => {
+  const refs = [
+    { label: "Apple Music", value: "https://music.apple.com/us/song/a" },
+    { label: "youtube music", value: "https://music.youtube.com/watch?v=b" },
+    { label: "YouTube", value: "https://www.youtube.com/watch?v=aaaaaaaaaaa" },
+  ];
+  assert.deepEqual(songProviderLinks(refs, { spotifyTrackId: "abc" }), {
+    spotify: "https://open.spotify.com/track/abc",
+    "youtube-music": "https://music.youtube.com/watch?v=b",
+    "apple-music": "https://music.apple.com/us/song/a",
+  });
+  assert.deepEqual(
+    songProviderLinks(
+      [{ label: "Spotify", value: "https://spotify.link/xyz" }],
+      { spotifyTrackId: "abc" },
+    ),
+    {
+      spotify: "https://spotify.link/xyz",
+      "youtube-music": null,
+      "apple-music": null,
+    },
+  );
+  assert.deepEqual(songProviderLinks([], { spotifyTrackId: null }), {
+    spotify: null,
+    "youtube-music": null,
+    "apple-music": null,
+  });
+});
+
+test("isMusicProviderReference is true for provider labels only, not YouTube", () => {
+  assert.equal(isMusicProviderReference(" Spotify "), true);
+  assert.equal(isMusicProviderReference("apple music"), true);
+  assert.equal(isMusicProviderReference("YouTube Music"), true);
+  assert.equal(isMusicProviderReference("YouTube"), false);
+  assert.equal(isMusicProviderReference("Chart"), false);
 });

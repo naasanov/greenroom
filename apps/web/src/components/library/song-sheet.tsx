@@ -42,6 +42,11 @@ import { SongViewer, songMediaSections } from "./song-viewer";
 import { CandidatePreview } from "./candidate-preview";
 import { SmartInput } from "./smart-input";
 import { SongLinkEditor } from "./song-link-editor";
+import {
+  isButtonReference,
+  MusicProviderButton,
+  providerHrefs,
+} from "./music-provider-button";
 import { SongForm } from "./song-form";
 import { SuggestedReferenceChips } from "./suggested-reference-chips";
 import {
@@ -241,6 +246,8 @@ function ReferencesSection({
   const update = useUpdateSong(bandId, song.id);
   const linking = useIsSettingFileSongs(bandId);
   const [rows, setRows] = useState<SongFormValues["references"] | null>(null);
+  const listed = song.references.filter((r) => !isButtonReference(r));
+  const hasProviderButton = Object.values(providerHrefs(song)).some(Boolean);
   const done = () => {
     if (!rows) return;
     const { references } = toSongBody({
@@ -313,13 +320,17 @@ function ReferencesSection({
         </div>
       ) : (
         <div className="flex flex-col">
-          <LinkList
-            rows={song.references.map((r) => ({
-              id: r.id,
-              label: r.label,
-              value: r.value,
-            }))}
-          />
+          <MusicProviderButton song={song} />
+          {listed.length === 0 && hasProviderButton ? null : (
+            <LinkList
+              className={hasProviderButton ? "mt-3" : undefined}
+              rows={listed.map((r) => ({
+                id: r.id,
+                label: r.label,
+                value: r.value,
+              }))}
+            />
+          )}
           <div
             data-testid="references-suggestions"
             className="flex flex-wrap items-center gap-2 has-[button,[data-testid=suggestion-chip-skeleton]]:mt-3"
