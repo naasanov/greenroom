@@ -1,7 +1,8 @@
 "use client";
 
 import { Music2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useDndContext } from "@dnd-kit/core";
 import { Popover } from "radix-ui";
 import type { FileEntry } from "@greenroom/shared";
 
@@ -16,6 +17,13 @@ export function SongLinkMark({ entry }: { entry: FileEntry }) {
   const [open, setOpen] = useState(false);
   const mouse = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dragging = useDndContext().active !== null;
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
   if (links.length === 0) return null;
 
   const cancel = () => {
@@ -23,7 +31,7 @@ export function SongLinkMark({ entry }: { entry: FileEntry }) {
     timer.current = null;
   };
   const hoverOpen = (e: React.PointerEvent) => {
-    if (e.pointerType !== "mouse") return;
+    if (e.pointerType !== "mouse" || dragging) return;
     mouse.current = true;
     cancel();
     setOpen(true);
@@ -46,6 +54,9 @@ export function SongLinkMark({ entry }: { entry: FileEntry }) {
           onPointerDown={(e) => {
             mouse.current = e.pointerType === "mouse";
           }}
+          onKeyDown={() => {
+            mouse.current = false;
+          }}
           onClick={(e) => {
             // A mouse click lands on a popover that hover already opened; keep it open.
             if (mouse.current && open) e.preventDefault();
@@ -59,6 +70,9 @@ export function SongLinkMark({ entry }: { entry: FileEntry }) {
       <Popover.Portal>
         <Popover.Content
           data-testid="file-song-popover"
+          aria-label="Linked songs"
+          onMouseDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
           side="top"
           align="start"
           sideOffset={4}

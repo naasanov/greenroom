@@ -400,12 +400,20 @@ export class DriveStructureService {
   }
 
   private async recreatePhotosFolder(ctx: DriveContext): Promise<string> {
-    const chain = await this.ancestry(
-      ctx.token,
-      ctx.photosFolderId,
-      ctx.rootFolderId,
-    );
-    if (chain?.[0]?.mimeType === DRIVE_FOLDER_MIME) return ctx.photosFolderId;
+    // A direct lookup sees a Drive-side trash that the 60s ancestry cache would still hide.
+    const direct = await this.lookupFile(ctx.token, ctx.photosFolderId);
+    if (
+      direct.status === "ok" &&
+      !direct.file.trashed &&
+      direct.file.mimeType === DRIVE_FOLDER_MIME
+    ) {
+      const chain = await this.ancestry(
+        ctx.token,
+        ctx.photosFolderId,
+        ctx.rootFolderId,
+      );
+      if (chain) return ctx.photosFolderId;
+    }
     const children = await this.drive.listChildren(ctx.token, ctx.rootFolderId);
     const photos =
       children.find(

@@ -122,6 +122,7 @@ test("the drag overlay is centered on the cursor", async ({
 }) => {
   test.skip(!!isMobile, "Drag is mouse-only; touch uses the Move drawer");
   await page.goto("/files");
+  await expect(row(page, "chart.txt")).toBeVisible();
   const from = (await row(page, "chart.txt").boundingBox())!;
   const startX = from.x + 40;
   const startY = from.y + from.height / 2;
@@ -174,6 +175,9 @@ test.describe("Profile photos is protected", () => {
     await expect(picker).toHaveCount(0);
 
     test.skip(!!isMobile, "Drag is mouse-only; touch uses the Move drawer");
+    await expect(row(page, "Profile photos")).toBeVisible();
+    await expect(row(page, "Rehearsal Notes")).toBeVisible();
+    await expect(row(page, "chart.txt")).toBeVisible();
     const photos = (await row(page, "Profile photos").boundingBox())!;
     const notes = (await row(page, "Rehearsal Notes").boundingBox())!;
     const chart = (await row(page, "chart.txt").boundingBox())!;
@@ -206,8 +210,11 @@ test.describe("Profile photos is protected", () => {
       "true",
     );
     await page.mouse.up();
+    // A move would be a PATCH after the drop; give it time to land, then assert nothing changed.
+    await page.waitForTimeout(1000);
     await expect(page.getByTestId("files-toast")).toHaveCount(0);
-    expect(await parentOf("chart.txt")).toBe(rootId);
+    await expect(row(page, "chart.txt")).toBeVisible();
+    await expect.poll(() => parentOf("chart.txt")).toBe(rootId);
   });
 
   test("an empty Profile photos can be trashed from the menu", async ({
