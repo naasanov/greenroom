@@ -659,6 +659,7 @@ export function FilesView({
         bandId={bandId}
         targets={mover.targets}
         currentFolderId={data?.folder.id ?? folderId}
+        startAt={folderId}
         saving={mover.pending}
         error={mover.error}
         onMove={(to) => void mover.submit(to)}

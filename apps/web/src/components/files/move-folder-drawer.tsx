@@ -39,10 +39,32 @@ function useDrawerFocus(ref: React.RefObject<HTMLElement | null>) {
   }, [ref]);
 }
 
+/** Rows and path placeholder that hold the picker's height while a listing loads. */
+function PickerSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading folders"
+      className="flex flex-col gap-3"
+    >
+      <div className="h-5 w-40 animate-pulse rounded bg-muted/60 motion-reduce:animate-none" />
+      <div className="flex flex-col gap-1">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div
+            key={i}
+            className="h-11 animate-pulse rounded-xl bg-muted/60 motion-reduce:animate-none"
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function FolderPicker({
   bandId,
   targets,
   currentFolderId,
+  startAt,
   saving,
   error,
   onMove,
@@ -50,11 +72,12 @@ function FolderPicker({
   bandId: string;
   targets: FileEntry[];
   currentFolderId: string;
+  startAt: string;
   saving: boolean;
   error: string | null;
   onMove: (to: Destination) => void;
 }) {
-  const [at, setAt] = useState(currentFolderId);
+  const [at, setAt] = useState(startAt);
   const listing = useFolderListing(bandId, at);
   const rootRef = useRef<HTMLDivElement>(null);
   useDrawerFocus(rootRef);
@@ -73,6 +96,7 @@ function FolderPicker({
       data-testid="move-picker"
       className="flex flex-col gap-3 outline-none"
     >
+      {!data && !listing.isError ? <PickerSkeleton /> : null}
       {data ? (
         <nav
           aria-label="Destination path"
@@ -112,11 +136,7 @@ function FolderPicker({
             Retry
           </Button>
         </div>
-      ) : !data ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">
-          Loading folders
-        </p>
-      ) : folders.length === 0 ? (
+      ) : !data ? null : folders.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted-foreground">
           No folders here.
         </p>
@@ -171,6 +191,7 @@ export function MoveFolderDrawer({
   bandId,
   targets,
   currentFolderId,
+  startAt,
   saving,
   error,
   onMove,
@@ -180,6 +201,8 @@ export function MoveFolderDrawer({
   targets: FileEntry[] | null;
   /** Drive id of the folder the Files view is showing, where the picker starts. */
   currentFolderId: string;
+  /** The listing key the Files view already has cached ("root" or a Drive id), so the picker opens without a fetch. */
+  startAt: string;
   saving: boolean;
   error: string | null;
   onMove: (to: Destination) => void;
@@ -207,6 +230,7 @@ export function MoveFolderDrawer({
           bandId={bandId}
           targets={shown}
           currentFolderId={currentFolderId}
+          startAt={startAt}
           saving={saving}
           error={error}
           onMove={onMove}
