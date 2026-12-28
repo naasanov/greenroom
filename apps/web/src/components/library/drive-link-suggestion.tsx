@@ -153,7 +153,7 @@ export function DriveLinkSuggestion({
             setKept(itemId);
           }}
         >
-          Keep as link
+          Keep as reference
         </Button>
         <Button
           type="button"

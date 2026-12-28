@@ -168,14 +168,16 @@ test("greenroom Files and api content links to a band file offer Link file too",
   await expect(suggestion(page).first()).toContainText(PHRASE);
 });
 
-test("Keep as link hides the suggestion and the reference saves as typed", async ({
+test("Keep as reference hides the suggestion and the reference saves as typed", async ({
   page,
 }) => {
   await setReferences([{ label: "My chart", value: fileUrl(chartId) }]);
   await editReferences(page);
   const s = sheet(page);
   await expect(suggestion(page)).toHaveCount(1);
-  await suggestion(page).getByRole("button", { name: "Keep as link" }).click();
+  await suggestion(page)
+    .getByRole("button", { name: "Keep as reference" })
+    .click();
   await expect(suggestion(page)).toHaveCount(0);
   await s.getByLabel("Reference label").fill("Renamed chart");
   await s.getByRole("button", { name: "Done" }).click();
@@ -185,7 +187,7 @@ test("Keep as link hides the suggestion and the reference saves as typed", async
   expect(await songFileNames()).toEqual([]);
 });
 
-test("Keep as link is remembered for that link when the editor is reopened", async ({
+test("Keep as reference is remembered for that link when the editor is reopened", async ({
   page,
 }) => {
   const otherId = (
@@ -205,7 +207,7 @@ test("Keep as link is remembered for that link when the editor is reopened", asy
   await expect(suggestion(page)).toHaveCount(2);
   await suggestion(page)
     .first()
-    .getByRole("button", { name: "Keep as link" })
+    .getByRole("button", { name: "Keep as reference" })
     .click();
   await expect(suggestion(page)).toHaveCount(1);
   await page.reload();
