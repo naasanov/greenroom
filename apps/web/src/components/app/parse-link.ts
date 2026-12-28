@@ -24,6 +24,8 @@ const DOCS_PATH =
   /^\/(?:document|spreadsheets|presentation|forms)\/(?:u\/\d+\/)?d\/([^/]+)/;
 
 const FILES_FOLDER_PATH = /^\/files\/([^/]+)\/?$/;
+const API_ITEM_PATH =
+  /^\/bands\/[^/]+\/files\/items\/([^/]+)(?:\/(?:content|thumbnail))?\/?$/;
 
 /** True for greenroom.fyi and its subdomains. */
 function isAppHost(hostname: string): boolean {
@@ -32,7 +34,8 @@ function isAppHost(hostname: string): boolean {
 
 /**
  * The Drive item id of a drive.google.com or docs.google.com file or folder link,
- * or of a Files link on a greenroom host (`/files?file=<id>`, `/files/<folderId>`), else null.
+ * or of a Files link on a greenroom host (`/files?file=<id>`, `/files/<folderId>`, or an api
+ * `/bands/<band>/files/items/<id>[/content]` link), else null.
  */
 export function driveItemId(value: string): string | null {
   const url = parseLink(value);
@@ -45,7 +48,9 @@ export function driveItemId(value: string): string | null {
     id = DOCS_PATH.exec(url.pathname)?.[1];
   } else if (isAppHost(url.hostname)) {
     const file = url.searchParams.get("file");
-    if (url.pathname === "/files" || url.pathname === "/files/") id = file;
+    const apiItem = API_ITEM_PATH.exec(url.pathname)?.[1];
+    if (apiItem) id = apiItem;
+    else if (url.pathname === "/files" || url.pathname === "/files/") id = file;
     else {
       const folder = FILES_FOLDER_PATH.exec(url.pathname)?.[1];
       if (folder) id = file ?? folder;

@@ -54,6 +54,17 @@ test("greenroom Files links yield the file or folder id", () => {
     [`https://staging.greenroom.fyi/files/${folder}?file=${id}`, id],
     [`https://staging.greenroom.fyi/files/${folder}`, folder],
     [`https://greenroom.fyi/files/${folder}/`, folder],
+    [
+      `https://api.staging.greenroom.fyi/bands/b5fcdc99-c84e-431f-8033-8af521d7db52/files/items/${id}/content`,
+      id,
+    ],
+    [
+      `https://api.greenroom.fyi/bands/b5fcdc99/files/items/${id}/content?download=1`,
+      id,
+    ],
+    [`https://api.greenroom.fyi/bands/b5fcdc99/files/items/${id}`, id],
+    [`https://api.greenroom.fyi/bands/b5fcdc99/files/items/${id}/move`, null],
+    [`https://api.evil.com/bands/b5fcdc99/files/items/${id}/content`, null],
     ["https://greenroom.fyi/files", null],
     ["https://greenroom.fyi/files/root", null],
     [`https://greenroom.fyi/songs/abc?file=${id}`, null],

@@ -150,7 +150,7 @@ test("an existing in-band reference offers Link file, which links once and drops
   ).toEqual([SONG.id, SONGS.originalOne.id].sort());
 });
 
-test("a greenroom Files link to a band file offers Link file too", async ({
+test("greenroom Files and api content links to a band file offer Link file too", async ({
   page,
 }) => {
   await setReferences([
@@ -158,10 +158,14 @@ test("a greenroom Files link to a band file offers Link file too", async ({
       label: "Chart in the app",
       value: `https://staging.greenroom.fyi/files?file=${chartId}`,
     },
+    {
+      label: "Chart download",
+      value: `https://api.staging.greenroom.fyi/bands/${BAND}/files/items/${chartId}/content`,
+    },
   ]);
   await editReferences(page);
-  await expect(suggestion(page)).toHaveCount(1);
-  await expect(suggestion(page)).toContainText(PHRASE);
+  await expect(suggestion(page)).toHaveCount(2);
+  await expect(suggestion(page).first()).toContainText(PHRASE);
 });
 
 test("Keep as link hides the suggestion and the reference saves as typed", async ({
