@@ -118,14 +118,17 @@ function FolderPicker({
                   <ChevronRight className="size-3.5 text-muted-foreground" />
                 ) : null}
                 {last ? (
-                  <span aria-current="page" className="font-medium">
+                  <span
+                    aria-current="page"
+                    className="max-w-[12rem] truncate font-medium"
+                  >
                     {i === 0 ? "Files" : c.name}
                   </span>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setAt(c.id)}
-                    className="rounded text-muted-foreground hover:text-foreground"
+                    className="max-w-[12rem] truncate rounded text-muted-foreground hover:text-foreground"
                   >
                     {i === 0 ? "Files" : c.name}
                   </button>
