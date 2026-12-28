@@ -45,3 +45,23 @@ test("Drive and Docs links yield the item id", () => {
     assert.equal(driveItemId(text), expected, text);
   }
 });
+
+test("greenroom Files links yield the file or folder id", () => {
+  const id = "1AbC_dEf-GhIjKlMnOpQrStUvWxYz012";
+  const folder = "0ZyX_wVu-TsRqPoNmLkJiHgFeDcBa9876";
+  const cases: [string, string | null][] = [
+    [`https://greenroom.fyi/files?file=${id}`, id],
+    [`https://staging.greenroom.fyi/files/${folder}?file=${id}`, id],
+    [`https://staging.greenroom.fyi/files/${folder}`, folder],
+    [`https://greenroom.fyi/files/${folder}/`, folder],
+    ["https://greenroom.fyi/files", null],
+    ["https://greenroom.fyi/files/root", null],
+    [`https://greenroom.fyi/songs/abc?file=${id}`, null],
+    [`https://greenroom.fyi.evil.com/files?file=${id}`, null],
+    [`https://notgreenroom.fyi/files?file=${id}`, null],
+    [`https://other.example/files?file=${id}`, null],
+  ];
+  for (const [text, expected] of cases) {
+    assert.equal(driveItemId(text), expected, text);
+  }
+});

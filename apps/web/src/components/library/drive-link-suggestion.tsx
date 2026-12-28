@@ -13,8 +13,8 @@ import { useSingleFlight } from "@/lib/use-single-flight";
 import { useDebounced } from "./use-debounced";
 
 /**
- * Offers to link the song to the Drive file or folder a reference row points at,
- * when that item is inside the band's Drive. Renders nothing for any other value.
+ * Offers to link the song to the Drive file or folder a reference row points at
+ * (a Google link or a greenroom Files link), when that item is inside the band's Drive. Renders nothing for any other value.
  * Linking drops the row through `onLinked`; keeping the link hides the offer for that item.
  */
 export function DriveLinkSuggestion({
