@@ -40,7 +40,7 @@ export function toEntry(file: SongFile): FileEntry {
     songLinks: [],
   };
 }
-
+/** Images and audio open in the in-app viewer, Google Docs in Drive, other files in the Files tab. */
 /** Images and audio open in the in-app viewer; everything else opens outside it. */
 function opensInApp(file: SongFile): boolean {
   const kind = previewKind(toEntry(file));
