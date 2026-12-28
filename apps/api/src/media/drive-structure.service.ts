@@ -59,6 +59,7 @@ export const NOT_LINKED = {
 export class DriveStructureService {
   private readonly log = new Logger(DriveStructureService.name);
   private gigLocks = new Map<string, Promise<string>>();
+  private photosLocks = new Map<string, Promise<string>>();
 
   constructor(
     @Inject(DRIZZLE) private readonly db: Database,
@@ -382,6 +383,51 @@ export class DriveStructureService {
       );
     if (!gig) throw new NotFoundException("Gig not found");
     return gig;
+  }
+
+  /**
+   * The Profile photos folder id. A folder that was trashed or removed is replaced by a live
+   * folder of that name under the Files root, or a new one, and the band row follows.
+   */
+  ensurePhotosFolder(ctx: DriveContext): Promise<string> {
+    const pending = this.photosLocks.get(ctx.bandId);
+    if (pending) return pending;
+    const run = this.recreatePhotosFolder(ctx).finally(() =>
+      this.photosLocks.delete(ctx.bandId),
+    );
+    this.photosLocks.set(ctx.bandId, run);
+    return run;
+  }
+
+  private async recreatePhotosFolder(ctx: DriveContext): Promise<string> {
+    // A direct lookup sees a Drive-side trash that the 60s ancestry cache would still hide.
+    const direct = await this.lookupFile(ctx.token, ctx.photosFolderId);
+    if (
+      direct.status === "ok" &&
+      !direct.file.trashed &&
+      direct.file.mimeType === DRIVE_FOLDER_MIME
+    ) {
+      const chain = await this.ancestry(
+        ctx.token,
+        ctx.photosFolderId,
+        ctx.rootFolderId,
+      );
+      if (chain) return ctx.photosFolderId;
+    }
+    const children = await this.drive.listChildren(ctx.token, ctx.rootFolderId);
+    const photos =
+      children.find(
+        (c) => c.mimeType === DRIVE_FOLDER_MIME && c.name === "Profile photos",
+      ) ??
+      (await this.drive.createFolder(ctx.token, {
+        name: "Profile photos",
+        parentId: ctx.rootFolderId,
+      }));
+    await this.db
+      .update(bands)
+      .set({ drivePhotosFolderId: photos.id })
+      .where(eq(bands.id, ctx.bandId));
+    return photos.id;
   }
 
   /** Returns the gig's Drive folder id, creating `YY-MM-DD title` on first use. */

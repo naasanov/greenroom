@@ -38,6 +38,7 @@ export function toEntry(file: SongFile): FileEntry {
     modifiedTime: file.modifiedTime ?? "",
     thumbnailAvailable: file.thumbnailAvailable,
     isGigsRoot: false,
+    isPhotosFolder: false,
     gig: file.gig,
     songLinks: [],
   };

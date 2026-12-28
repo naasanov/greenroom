@@ -17,6 +17,7 @@ import {
   formatSize,
 } from "./file-utils";
 import { ItemMenu, type EntryActions } from "./item-menu";
+import { SongLinkMark } from "./song-link-mark";
 
 export interface EntryProps {
   bandId: string;
@@ -147,16 +148,20 @@ function SongChips({ entry }: { entry: FileEntry }) {
 function NameBlock({
   entry,
   subtitle,
+  trailing,
 }: {
   entry: FileEntry;
   subtitle: string;
+  /** Sits inline after the title. */
+  trailing?: ReactNode;
 }) {
   return (
     <span className="flex min-w-0 flex-col">
-      <span className="flex min-w-0 flex-wrap items-center gap-x-2">
-        <span className="max-w-full truncate text-sm font-medium">
+      <span className="flex min-w-0 items-center gap-x-1.5">
+        <span className="min-w-0 truncate text-sm font-medium">
           {displayName(entry)}
         </span>
+        {trailing}
       </span>
       {subtitle ? (
         <span className="truncate text-xs text-muted-foreground">
@@ -294,8 +299,8 @@ export function FileTile(props: EntryProps) {
           <NameBlock
             entry={entry}
             subtitle={gigDate ? `Gig · ${gigDate}` : ""}
+            trailing={<SongLinkMark entry={entry} />}
           />
-          <SongChips entry={entry} />
         </div>
         <ItemMenu
           entry={entry}
