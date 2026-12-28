@@ -1,4 +1,8 @@
-import type { CreatedComment, GithubIssue } from "./github.adapter.js";
+import type {
+  CreatedComment,
+  GithubIssue,
+  GithubIssueComment,
+} from "./github.adapter.js";
 import {
   GithubNotConfiguredError,
   type CreateIssueInput,
@@ -159,5 +163,54 @@ export class RealGithubAdapter implements GithubAdapter {
       if (comments.length < 100) break;
     }
     return false;
+  }
+
+  private async getJson<T>(path: string): Promise<T> {
+    const { token, repo } = this.config();
+    const res = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
+      headers: this.headers(token, false),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(
+        `GitHub read failed with ${res.status} repo=${repo}: ${detail.slice(0, 300)}`,
+      );
+    }
+    return (await res.json()) as T;
+  }
+
+  // Reactions are fetched only for comments whose summary counts any.
+  async listIssueComments(number: number): Promise<GithubIssueComment[]> {
+    const out: GithubIssueComment[] = [];
+    for (let page = 1; page <= COMMENT_PAGES; page++) {
+      const batch = await this.getJson<
+        {
+          id: number;
+          body?: string | null;
+          reactions?: { total_count?: number };
+        }[]
+      >(`issues/${number}/comments?per_page=100&page=${page}`);
+      out.push(
+        ...(await Promise.all(
+          batch.map(async (c) => ({
+            id: c.id,
+            body: c.body ?? "",
+            reactions: c.reactions?.total_count
+              ? (
+                  await this.getJson<
+                    { content: string; user?: { login?: string } | null }[]
+                  >(`issues/comments/${c.id}/reactions?per_page=100`)
+                ).map((r) => ({
+                  content: r.content,
+                  login: r.user?.login ?? "",
+                }))
+              : [],
+          })),
+        )),
+      );
+      if (batch.length < 100) break;
+    }
+    return out;
   }
 }

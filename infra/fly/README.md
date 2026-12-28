@@ -149,7 +149,7 @@ One-time owner setup:
 
 1. Sign in to staging, create a band named "Agent test band", link Google Drive for it, and note its band id and your user id.
 2. `factory secret set STAGING_AGENT_TOKEN` (32+ random chars) and `factory secret set STAGING_AGENT_BAND_ID` on the laptop, so agents on the box have both.
-3. On the staging api (stdin, never on the command line): `STAGING_AGENT_TOKEN` (same value), `STAGING_AGENT_BAND_ID`, `STAGING_AGENT_USER_ID` (your user id, the account the agent acts as) and `STAGING_FEEDBACK_OWNER_IDS` (comma-separated user ids allowed to send ticket feedback).
+3. On the staging api (stdin, never on the command line): `STAGING_AGENT_TOKEN` (same value), `STAGING_AGENT_BAND_ID`, `STAGING_AGENT_USER_ID` (your user id, the account the agent acts as) and `STAGING_FEEDBACK_OWNER_IDS` (comma-separated user ids allowed to send ticket feedback). Also set `STAGING_PIPELINE_GITHUB_LOGIN` (the pipeline's GitHub login) so reactions show as note status; unset, notes stay "not seen".
 4. Make sure your email is in `FEEDBACK_RATE_LIMIT_EXEMPT_EMAILS` on the staging api.
 
 Outbound calendar invites for the Agent test band are suppressed on staging whenever `STAGING_AGENT_BAND_ID` is set, even without the token.

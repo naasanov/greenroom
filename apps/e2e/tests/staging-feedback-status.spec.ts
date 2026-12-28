@@ -1,0 +1,198 @@
+import { USERS } from "@greenroom/db";
+import { request as pwRequest, type Page } from "@playwright/test";
+import { API_URL } from "../src/env.js";
+import { expect, test } from "../src/fixtures.js";
+import type { ChangelogRepoData } from "../src/test-api.js";
+
+// Needs a staging web build (NEXT_PUBLIC_STAGING=1), like staging-changelog.spec.ts.
+test.skip(process.env.NEXT_PUBLIC_STAGING !== "1", "needs a staging web build");
+
+const IN_STAGING = "factory:in-staging";
+const PIPELINE = "factory-bot";
+const repoData: ChangelogRepoData = {
+  prs: [
+    {
+      number: 7,
+      title: "Add setlist export",
+      url: "https://github.test/pull/7",
+      headSha: "aaaaaaa",
+      isCrossRepository: false,
+      stagingState: "success",
+      issues: [
+        {
+          number: 70,
+          title: "Export setlists",
+          url: "https://github.test/issues/70",
+          labels: [IN_STAGING],
+          openPath: null,
+        },
+      ],
+      commits: [],
+    },
+  ],
+};
+
+async function setup(
+  loginAs: (email: string) => Promise<{ user: { id: string } }>,
+  testApi: {
+    seed(s: string): Promise<unknown>;
+    setChangelog(d: ChangelogRepoData): Promise<void>;
+  },
+) {
+  await testApi.seed("band");
+  const { user } = await loginAs(USERS.ava.email);
+  const control = await pwRequest.newContext({ baseURL: API_URL });
+  await control.post("/__test__/github-tickets/owners", {
+    data: { ids: [user.id] },
+  });
+  await control.post("/__test__/github-tickets/issues", {
+    data: { number: 70, labels: [IN_STAGING] },
+  });
+  await testApi.setChangelog(repoData);
+  const react = (commentId: number, content: string, login = PIPELINE) =>
+    control.post("/__test__/github-tickets/reactions", {
+      data: { commentId, content, login },
+    });
+  const comments = async (): Promise<{ id: number }[]> =>
+    (await control.get("/__test__/github-tickets/comments")).json();
+  return { control, react, comments };
+}
+
+const POLL_MS = 5_000;
+const isStatusCall = (url: string) => url.includes("/feedback/status");
+
+async function openPanel(page: Page) {
+  await page.getByTestId("staging-changelog-button").click();
+  await expect(page.getByTestId("staging-group")).toBeVisible();
+}
+
+// Resolves once the next status poll has been answered.
+async function poll(page: Page) {
+  await Promise.all([
+    page.waitForResponse((r) => isStatusCall(r.url())),
+    page.clock.fastForward(POLL_MS + 100),
+  ]);
+}
+
+test("a note's icon follows the pipeline's reactions, polling only while the panel is open", async ({
+  page,
+  loginAs,
+  testApi,
+}) => {
+  const { control, react, comments } = await setup(loginAs, testApi);
+  const post = await page.request.post(`${API_URL}/feedback`, {
+    data: { message: "Export drops the last row", ticket: 70 },
+  });
+  expect(post.status()).toBe(201);
+  const [{ id }] = await comments();
+  let calls = 0;
+  page.on("request", (r) => {
+    if (isStatusCall(r.url())) calls++;
+  });
+
+  await page.clock.install();
+  await page.goto("/events");
+  await openPanel(page);
+  const note = page.getByTestId("staging-group").getByTestId("staging-note");
+  await expect(note).toHaveCount(1);
+  await expect(note).toContainText("Export drops the last row");
+  await expect(note).toHaveAttribute("data-status", "none");
+  await expect(note.getByRole("img", { name: "Not seen yet" })).toBeVisible();
+
+  // Reactions from anyone but the pipeline's login change nothing.
+  await react(id, "rocket", "someone-else");
+  await poll(page);
+  await expect(note).toHaveAttribute("data-status", "none");
+
+  await react(id, "eyes");
+  await poll(page);
+  await expect(note).toHaveAttribute("data-status", "eyes");
+  await expect(note.getByRole("img", { name: "Picked up" })).toBeVisible();
+
+  await react(id, "rocket");
+  await poll(page);
+  await expect(note).toHaveAttribute("data-status", "rocket");
+  await expect(
+    note.getByRole("img", { name: "Fix live on staging" }),
+  ).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("staging-changelog-sheet")).toBeHidden();
+  const before = calls;
+  await page.clock.fastForward(POLL_MS * 4);
+  expect(calls).toBe(before);
+  await control.dispose();
+});
+
+test("a note sent from the panel shows at once as not seen and is not duplicated once listed", async ({
+  page,
+  loginAs,
+  testApi,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop only, like the other ticket feedback sends");
+  const { control, comments } = await setup(loginAs, testApi);
+  await page.clock.install();
+  await page.goto("/events");
+  await openPanel(page);
+  await page.getByRole("button", { name: "Send feedback on this" }).click();
+  const sheet = page.getByTestId("feedback-sheet");
+  await sheet.getByLabel("Message").fill("Button label is cut off");
+  await sheet.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByTestId("feedback-sent")).toBeVisible();
+  await sheet.getByRole("button", { name: "Done" }).click();
+
+  await openPanel(page);
+  const note = page.getByTestId("staging-group").getByTestId("staging-note");
+  await expect(note).toHaveCount(1);
+  await expect(note).toContainText("Button label is cut off");
+  await expect(note).toHaveAttribute("data-status", "none");
+  await expect.poll(async () => (await comments()).length).toBe(1);
+
+  await poll(page);
+  await expect(note).toHaveCount(1);
+  await expect(note).toHaveAttribute("data-status", "none");
+  await control.dispose();
+});
+
+test("only the feedback owner reads notes, and only for staged issues", async ({
+  testApi,
+  isMobile,
+}) => {
+  test.skip(isMobile, "API-level check, desktop only");
+  const as = async (email: string) => {
+    const { user, cookie } = await testApi.login(email);
+    const api = await pwRequest.newContext({
+      baseURL: API_URL,
+      extraHTTPHeaders: { Cookie: `${cookie.name}=${cookie.value}` },
+    });
+    return { user, api };
+  };
+  const owner = await as("status-owner@example.com");
+  const member = await as("status-member@example.com");
+  const control = await pwRequest.newContext({ baseURL: API_URL });
+  await control.post("/__test__/github-tickets/owners", {
+    data: { ids: [owner.user.id] },
+  });
+  // Issue 71 carries the label but is not in the changelog.
+  for (const number of [70, 71]) {
+    await control.post("/__test__/github-tickets/issues", {
+      data: { number, labels: [IN_STAGING] },
+    });
+  }
+  await testApi.setChangelog(repoData);
+  for (const ticket of [70, 71]) {
+    const res = await owner.api.post("/feedback", {
+      data: { message: `note on ${ticket}`, ticket },
+    });
+    expect(res.status()).toBe(201);
+  }
+  const denied = await member.api.get("/feedback/status");
+  expect(denied.status()).toBe(403);
+  expect((await denied.json()).code).toBe("FEEDBACK_TICKET_NOT_ALLOWED");
+  const res = await owner.api.get("/feedback/status");
+  expect((await res.json()).notes).toEqual([
+    expect.objectContaining({ issue: 70, note: "note on 70", status: "none" }),
+  ]);
+  await control.dispose();
+});

@@ -64,3 +64,22 @@ export function pickOpenPath(
 export function ticketBuildSha(sha: string): string | undefined {
   return /^[0-9a-f]{7,40}$/.test(sha) ? sha : undefined;
 }
+
+export interface SentTicketNote {
+  issue: number;
+  submissionId: string;
+  note: string;
+}
+
+// Notes sent this session that the api has not listed yet; the panel shows them at once.
+let sentNotes: readonly SentTicketNote[] = [];
+
+/** Records a delivered ticket note so the changelog panel can show it immediately. */
+export function addSentTicketNote(note: SentTicketNote) {
+  sentNotes = [...sentNotes, note];
+  for (const l of listeners) l();
+}
+
+export function getSentTicketNotes(): readonly SentTicketNote[] {
+  return sentNotes;
+}

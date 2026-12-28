@@ -4,6 +4,8 @@ import type {
   CreatedIssue,
   GithubAdapter,
   GithubIssue,
+  GithubIssueComment,
+  GithubReaction,
 } from "./github.adapter.js";
 
 export type FakeIssue = CreateIssueInput & CreatedIssue;
@@ -13,6 +15,7 @@ export interface FakeComment {
   id: number;
   url: string;
   body: string;
+  reactions?: GithubReaction[];
 }
 
 export class FakeGithubAdapter implements GithubAdapter {
@@ -61,7 +64,25 @@ export class FakeGithubAdapter implements GithubAdapter {
     );
   }
 
+  async listIssueComments(number: number): Promise<GithubIssueComment[]> {
+    return this.comments
+      .filter((c) => c.issue === number)
+      .map((c) => ({
+        id: c.id,
+        body: c.body,
+        reactions: (c.reactions ?? []).map((r) => ({ ...r })),
+      }));
+  }
+
   // ---- test controls ----
+
+  /** Adds a reaction by `login` to a recorded comment; false if it is unknown. */
+  seedReaction(commentId: number, reaction: GithubReaction): boolean {
+    const comment = this.comments.find((c) => c.id === commentId);
+    if (!comment) return false;
+    (comment.reactions ??= []).push({ ...reaction });
+    return true;
+  }
 
   createdIssues(): FakeIssue[] {
     return this.issues.map((i) => ({ ...i }));
