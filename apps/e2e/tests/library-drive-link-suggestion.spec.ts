@@ -246,6 +246,27 @@ test("Don't show again turns the suggestion off for every link and survives a re
   await expect(suggestion(page)).toHaveCount(0);
 });
 
+test("the three suggestion buttons stay on one row at phone width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await setReferences([{ label: "My chart", value: fileUrl(chartId) }]);
+  await editReferences(page);
+  await expect(suggestion(page)).toHaveCount(1);
+  const tops = await suggestion(page)
+    .getByRole("button")
+    .evaluateAll((els) =>
+      els.map((e) => Math.round(e.getBoundingClientRect().top)),
+    );
+  expect(tops).toHaveLength(3);
+  expect(new Set(tops).size).toBe(1);
+  const box = await suggestion(page).boundingBox();
+  const last = await suggestion(page)
+    .getByRole("button", { name: "Don't show again" })
+    .boundingBox();
+  expect(last!.x + last!.width).toBeLessThanOrEqual(box!.x + box!.width);
+});
+
 test("typing a link suggests only for items inside the band Drive", async ({
   page,
 }) => {
