@@ -659,7 +659,10 @@ export class UploadsService implements OnModuleInit {
       : { stored: cur, name: s.fileName, converted: false };
   }
 
-  /** Completes a Files upload: the Drive file is the result, no media item exists. */
+  /**
+   * Completes a Files upload: the Drive file is the result, no media item exists.
+   * `complete` is the last write, so a failure before it leaves a session a retry finishes.
+   */
   private async finalizeFile(
     start: SessionRow,
     ctx: DriveContext,
@@ -816,7 +819,10 @@ export class UploadsService implements OnModuleInit {
     return updated!;
   }
 
-  /** Files uploads only support renaming; folder and song choices are gig media concepts. */
+  /**
+   * Files uploads only support renaming; folder and song choices are gig media concepts.
+   * The row is written before Drive, and a failed Drive rename restores the row.
+   */
   private async applyFilesPatch(
     row: SessionRow,
     patch: PatchUpload,
@@ -828,20 +834,34 @@ export class UploadsService implements OnModuleInit {
       });
     }
     if (patch.fileName === undefined) return row;
-    if (row.status === "complete" && row.driveFileId) {
-      const ctx = await this.structure.requireContext(row.bandId);
-      await this.structure.drive.rename(
-        ctx.token,
-        row.driveFileId,
-        patch.fileName,
-      );
-    }
+    const fileId = row.status === "complete" ? row.driveFileId : null;
+    const ctx = fileId ? await this.structure.requireContext(row.bandId) : null;
     const [updated] = await this.db
       .update(uploadSessions)
       .set({ fileName: patch.fileName, nameCustomized: true })
       .where(eq(uploadSessions.id, row.id))
       .returning();
+    if (ctx && fileId) {
+      try {
+        await this.structure.drive.rename(ctx.token, fileId, patch.fileName);
+      } catch (err) {
+        await this.restoreName(row);
+        throw err;
+      }
+    }
     return updated!;
+  }
+
+  /** Puts the row's previous name back after a failed Drive rename; if that fails too, a retry of the patch converges both. */
+  private async restoreName(row: SessionRow): Promise<void> {
+    try {
+      await this.db
+        .update(uploadSessions)
+        .set({ fileName: row.fileName, nameCustomized: row.nameCustomized })
+        .where(eq(uploadSessions.id, row.id));
+    } catch (err) {
+      this.log.warn(`Name restore failed for ${row.id}: ${String(err)}`);
+    }
   }
 
   cancel(
