@@ -36,7 +36,13 @@ export interface ChangelogRepoData {
     headSha: string;
     isCrossRepository: boolean;
     stagingState: string | null;
-    issues: { number: number; title: string; url: string; labels: string[] }[];
+    issues: {
+      number: number;
+      title: string;
+      url: string;
+      labels: string[];
+      openPath?: string | null;
+    }[];
     commits: ChangelogCommit[];
   }[];
   mainHistory?: (ChangelogCommit & { stagingState: string | null })[];

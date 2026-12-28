@@ -342,3 +342,28 @@ describe("changelog openPath", () => {
     assert.equal(open(issue(undefined, "/songs/9")), "/songs/9");
   });
 });
+
+describe("changelog slug", () => {
+  const slugOf = (labels: string[]) =>
+    buildChangelog(
+      raw({
+        prs: [
+          pr(1, {
+            issues: [{ number: 10, title: "t", url: "u", labels }],
+          }),
+        ],
+      }),
+    ).groups[0].issues[0].slug;
+
+  it("reads the slug from the slug: label", () => {
+    assert.equal(
+      slugOf(["factory:in-staging", "slug:greenroom.files-bulk-actions"]),
+      "greenroom.files-bulk-actions",
+    );
+  });
+
+  it("is null without a slug label or with an empty one", () => {
+    assert.equal(slugOf(["factory:in-staging"]), null);
+    assert.equal(slugOf(["factory:in-staging", "slug:"]), null);
+  });
+});
