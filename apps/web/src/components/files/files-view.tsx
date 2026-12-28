@@ -436,6 +436,8 @@ export function FilesView({
       onToggle: () => toggle(entry),
       onLongPress: () => {
         if (!canAct) return;
+        // Protected entries cannot be selected, so a press only shows the hint.
+        if (isProtected(entry)) return setToast(PROTECTED_HINT);
         setSelecting(true);
         toggle(entry);
       },

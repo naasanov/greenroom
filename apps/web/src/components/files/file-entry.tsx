@@ -202,7 +202,7 @@ export function FileRow(props: EntryProps) {
         props.onMenuOpenChange(true);
       }}
       className={cn(
-        "grid min-h-14 [-webkit-touch-callout:none] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b px-2 py-1 last:border-b-0 md:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_8rem_5rem_2.75rem] md:px-3",
+        "grid min-h-14 [-webkit-touch-callout:none] select-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b px-2 py-1 last:border-b-0 md:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_8rem_5rem_2.75rem] md:px-3",
         selected && "bg-primary/10",
         (props.dropActive || dnd.over) &&
           "bg-primary/15 ring-2 ring-primary ring-inset",
@@ -277,7 +277,7 @@ export function FileTile(props: EntryProps) {
         props.onMenuOpenChange(true);
       }}
       className={cn(
-        "flex min-w-0 [-webkit-touch-callout:none] flex-col overflow-hidden rounded-2xl border bg-card",
+        "flex min-w-0 [-webkit-touch-callout:none] select-none flex-col overflow-hidden rounded-2xl border bg-card",
         (selected || props.dropActive || dnd.over) &&
           "border-primary ring-2 ring-primary",
         dnd.dragging && "opacity-40",

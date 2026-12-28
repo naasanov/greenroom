@@ -36,15 +36,15 @@ function CrumbLink({
   href: string;
   droppable: boolean;
 }) {
-  const drop = useCrumbDrop(crumb.id, !droppable);
+  const { setNode, over } = useCrumbDrop(crumb.id, !droppable);
   return (
     <Link
-      ref={drop.ref}
+      ref={setNode}
       href={href}
-      data-move-over={drop.over || undefined}
+      data-move-over={over || undefined}
       className={cn(
         "flex min-h-11 min-w-0 items-center rounded-lg px-2 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
-        drop.over && "bg-primary/15 text-foreground ring-2 ring-primary",
+        over && "bg-primary/15 text-foreground ring-2 ring-primary",
       )}
     >
       <span className="truncate">{crumbLabel(crumb, index)}</span>

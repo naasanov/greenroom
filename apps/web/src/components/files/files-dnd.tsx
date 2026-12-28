@@ -45,9 +45,9 @@ const snapToCursor: Modifier = ({
 };
 
 /**
- * Mouse drag of Files entries onto folder rows. `countFor` is how many entries a drag
- * of that id carries (the whole selection when it is selected); `onDrop` gets the dragged
- * id and the folder id. Touch keeps scrolling and uses the Move drawer instead.
+ * Mouse drag of Files entries onto folder rows and breadcrumb drop targets. `countFor` is
+ * how many entries a drag carries; `onDrop` gets the dragged id and the folder id.
+ * Touch keeps scrolling and uses the Move drawer instead.
  */
 export function FilesDnd({
   countFor,
@@ -93,7 +93,7 @@ export function FilesDnd({
 /** Makes a breadcrumb segment a drop target; `over` is true while a drag hovers it. */
 export function useCrumbDrop(id: string, disabled: boolean) {
   const drop = useDroppable({ id: `${DROP_PREFIX}${id}`, disabled });
-  return { ref: drop.setNodeRef, over: drop.isOver };
+  return { setNode: drop.setNodeRef, over: drop.isOver };
 }
 
 /** Props (node callback and mouse handlers) that make an entry draggable, and a folder entry a drop target. */
