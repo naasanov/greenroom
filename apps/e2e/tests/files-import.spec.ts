@@ -423,7 +423,9 @@ test.describe("song detail Files section", () => {
     expect(res.status()).toBe(200);
     const files = await openSong(page);
     await files.getByRole("link", { name: "Open Skyline charts" }).click();
-    await expect(page).toHaveURL(new RegExp(`/files/${folder.id}$`));
+    await expect(page).toHaveURL(
+      new RegExp(`/files/skyline-charts-${folder.id}$`),
+    );
     await expect(page.getByTestId("files-breadcrumbs")).toContainText(
       "Skyline charts",
     );

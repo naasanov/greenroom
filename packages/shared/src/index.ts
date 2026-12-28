@@ -14,6 +14,7 @@ export * from "./files.js";
 export * from "./files-transfer.js";
 export * from "./feedback.js";
 export * from "./public-calendar.js";
+export * from "./slug.js";
 export * from "./gig-path.js";
 export * from "./chords.js";
 export * from "./load-in.js";

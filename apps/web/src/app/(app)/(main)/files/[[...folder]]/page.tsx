@@ -2,8 +2,7 @@ import { previewMetadata } from "@/lib/link-preview";
 
 export const metadata = previewMetadata("Files");
 
-import { FilesTab } from "@/components/files/files-tab";
-
+// The Files view lives in the layout above this segment.
 export default function FilesPage() {
-  return <FilesTab />;
+  return null;
 }

@@ -1,3 +1,5 @@
+import { parseFolderParam } from "@/lib/files-path";
+
 const BARE_HOST =
   /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i;
 
@@ -34,7 +36,7 @@ function isAppHost(hostname: string): boolean {
 
 /**
  * The Drive item id of a drive.google.com or docs.google.com file or folder link,
- * or of a Files link on a greenroom host (`/files?file=<id>`, `/files/<folderId>`, or an api
+ * or of a Files link on a greenroom host (`/files?file=<id>`, `/files/<name>-<folderId>`, or an api
  * `/bands/<band>/files/items/<id>[/content]` link), else null.
  */
 export function driveItemId(value: string): string | null {
@@ -53,7 +55,7 @@ export function driveItemId(value: string): string | null {
     else if (url.pathname === "/files" || url.pathname === "/files/") id = file;
     else {
       const folder = FILES_FOLDER_PATH.exec(url.pathname)?.[1];
-      if (folder) id = file ?? folder;
+      if (folder) id = file ?? parseFolderParam(folder);
     }
   }
   return id && DRIVE_ID.test(id) ? id : null;

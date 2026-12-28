@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   FILES_ERROR_CODES,
@@ -45,6 +45,8 @@ export function useFilesMove(
   const qc = useQueryClient();
   const [targets, setTargets] = useState<FileEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Bumped by reset(); a move started before it settles silently.
+  const epoch = useRef(0);
   const mutation = useMutation({
     mutationFn: (v: { ids: string[]; folderId: string }) =>
       api(`/bands/${bandId}/files/items/move`, {
@@ -83,6 +85,7 @@ export function useFilesMove(
       fromDrawer: boolean,
     ) => {
       // The drawer and selection close at once; a refused move reopens the drawer with the reason.
+      const started = epoch.current;
       setTargets(null);
       onMoved();
       try {
@@ -90,6 +93,7 @@ export function useFilesMove(
           ids: entries.map((e) => e.id),
           folderId: folder.id,
         });
+        if (epoch.current !== started) return;
         const what =
           entries.length === 1
             ? `"${entries[0]!.name}"`
@@ -100,6 +104,7 @@ export function useFilesMove(
             : `Moved ${what} to "${folder.name}"`,
         );
       } catch (e) {
+        if (epoch.current !== started) return;
         if (fromDrawer) {
           setError(moveErrorText(e));
           setTargets(entries);
@@ -116,6 +121,12 @@ export function useFilesMove(
       setTargets(entries);
     },
     close: () => setTargets(null),
+    /** Closes the drawer, clears its error, and mutes any move still in flight. */
+    reset: () => {
+      epoch.current++;
+      setError(null);
+      setTargets(null);
+    },
     /** Moves the drawer's entries into `folder`. */
     submit: (folder: { id: string; name: string }) =>
       targets ? run(targets, folder, true) : undefined,

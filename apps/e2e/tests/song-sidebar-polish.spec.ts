@@ -66,12 +66,12 @@ test.describe("song sidebar Files section", () => {
     const link = s.getByRole("link", { name: "Open nested.pdf" });
     await expect(link).toHaveAttribute(
       "href",
-      `/files/${folder.id}?file=${nested}`,
+      `/files/folder-${folder.id}?file=${nested}`,
     );
     await expect(link).not.toHaveAttribute("target", "_blank");
     await link.click();
     await expect(page).toHaveURL(
-      new RegExp(`/files/${folder.id}\\?file=${nested}$`),
+      new RegExp(`/files/charts-${folder.id}\\?file=${nested}$`),
     );
     await expect(page.getByTestId("file-viewer")).toBeVisible();
   });

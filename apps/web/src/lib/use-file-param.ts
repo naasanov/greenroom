@@ -30,9 +30,17 @@ export function useFileParam(songId?: string) {
     params.get("song") === songId;
   const id = mine ? params.get("file") : null;
 
-  // The id this surface mounted with, which a shared link or a reload supplied.
-  const [linked, setLinked] = useState(id);
-  if (linked !== null && linked !== id) setLinked(null);
+  // The id this surface arrived at its path with, which a shared link, a reload or
+  // history navigation supplied; moving to another path starts over from the current id.
+  const [arrival, setArrival] = useState({ pathname, linked: id });
+  let linked = arrival.linked;
+  if (arrival.pathname !== pathname) {
+    linked = id;
+    setArrival({ pathname, linked });
+  } else if (linked !== null && linked !== id) {
+    linked = null;
+    setArrival({ pathname, linked });
+  }
 
   const open = useCallback(
     (fileId: string) => {

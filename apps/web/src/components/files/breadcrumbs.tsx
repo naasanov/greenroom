@@ -11,10 +11,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { folderPath } from "@/lib/files-path";
 import { cn } from "@/lib/utils";
 
 const hrefFor = (crumbs: FilesBreadcrumb[], i: number) =>
-  i === 0 ? "/files" : `/files/${crumbs[i]!.id}`;
+  i === 0 ? "/files" : folderPath(crumbs[i]!.id, crumbs[i]!.name);
 const labelFor = (c: FilesBreadcrumb, i: number) =>
   i === 0 ? "Files" : c.name;
 
