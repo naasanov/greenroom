@@ -342,3 +342,70 @@ describe("changelog openPath", () => {
     assert.equal(open(issue(undefined, "/songs/9")), "/songs/9");
   });
 });
+
+describe("changelog slug", () => {
+  const slugOf = (labels: string[]) =>
+    buildChangelog(
+      raw({
+        prs: [
+          pr(1, {
+            issues: [{ number: 10, title: "t", url: "u", labels }],
+          }),
+        ],
+      }),
+    ).groups[0].issues[0].slug;
+
+  it("reads the slug from the slug: label", () => {
+    assert.equal(
+      slugOf(["factory:in-staging", "slug:greenroom.files-bulk-actions"]),
+      "greenroom.files-bulk-actions",
+    );
+  });
+
+  it("is null without a slug label or with an empty one", () => {
+    assert.equal(slugOf(["factory:in-staging"]), null);
+    assert.equal(slugOf(["factory:in-staging", "slug:"]), null);
+    assert.equal(slugOf(["factory:in-staging", "slug:   "]), null);
+  });
+
+  it("matches the prefix case-insensitively and trims the value", () => {
+    assert.equal(
+      slugOf(["factory:in-staging", "Slug:greenroom.a"]),
+      "greenroom.a",
+    );
+    assert.equal(
+      slugOf(["factory:in-staging", "SLUG:  greenroom.b  "]),
+      "greenroom.b",
+    );
+  });
+
+  it("picks the first slug label in sorted order", () => {
+    assert.equal(
+      slugOf([
+        "factory:in-staging",
+        "slug:greenroom.zeta",
+        "slug:greenroom.alpha",
+      ]),
+      "greenroom.alpha",
+    );
+    assert.equal(
+      slugOf(["factory:in-staging", "slug:", "slug:greenroom.b"]),
+      "greenroom.b",
+    );
+  });
+
+  it("rejects values with invalid characters or length", () => {
+    assert.equal(slugOf(["factory:in-staging", "slug:has space"]), null);
+    assert.equal(slugOf(["factory:in-staging", "slug:-leading"]), null);
+    assert.equal(slugOf(["factory:in-staging", "slug:a/b"]), null);
+    assert.equal(slugOf(["factory:in-staging", "slug:<b>x</b>"]), null);
+    assert.equal(
+      slugOf(["factory:in-staging", "slug:" + "a".repeat(61)]),
+      null,
+    );
+    assert.equal(
+      slugOf(["factory:in-staging", "slug:" + "a".repeat(60)]),
+      "a".repeat(60),
+    );
+  });
+});
