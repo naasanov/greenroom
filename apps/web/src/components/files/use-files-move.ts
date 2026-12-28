@@ -130,18 +130,16 @@ export function useFilesMove(
     /** Moves the drawer's entries into `folder`. */
     submit: (folder: { id: string; name: string }) =>
       targets ? run(targets, folder, true) : undefined,
-    /** Moves what a drag of `draggedId` carries into a folder row of `items`; dropping a folder on itself does nothing. */
+    /** Moves what a drag of `draggedId` carries into `folder`; dropping a folder on itself does nothing. */
     dropOn: (
       draggedId: string,
-      folderId: string,
+      folder: { id: string; name: string },
       items: FileEntry[],
       selected: Set<string> | null,
     ) => {
       const group = dragGroup(draggedId, items, selected);
-      const folder = items.find((i) => i.id === folderId);
-      if (!folder || !group.length || group.some((g) => g.id === folder.id))
-        return;
-      return run(group, { id: folder.id, name: folder.name }, false);
+      if (!group.length || group.some((g) => g.id === folder.id)) return;
+      return run(group, folder, false);
     },
   };
 }

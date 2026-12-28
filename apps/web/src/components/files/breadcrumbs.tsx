@@ -13,11 +13,44 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { folderPath } from "@/lib/files-path";
 import { cn } from "@/lib/utils";
+import { useCrumbDrop } from "./files-dnd";
 
 const hrefFor = (crumbs: FilesBreadcrumb[], i: number) =>
   i === 0 ? "/files" : folderPath(crumbs[i]!.id, crumbs[i]!.name);
-const labelFor = (c: FilesBreadcrumb, i: number) =>
+export const crumbLabel = (c: FilesBreadcrumb, i: number) =>
   i === 0 ? "Files" : c.name;
+
+/** Drop targets are plain folders above the current one; the gigs folder and everything under it is protected. */
+const droppableAt = (crumbs: FilesBreadcrumb[], i: number) =>
+  i < crumbs.length - 1 && !crumbs.slice(0, i + 1).some((c) => c.isGigsRoot);
+
+/** Link to an ancestor folder that highlights while an item is dragged over it. */
+function CrumbLink({
+  crumb,
+  index,
+  href,
+  droppable,
+}: {
+  crumb: FilesBreadcrumb;
+  index: number;
+  href: string;
+  droppable: boolean;
+}) {
+  const drop = useCrumbDrop(crumb.id, !droppable);
+  return (
+    <Link
+      ref={drop.ref}
+      href={href}
+      data-move-over={drop.over || undefined}
+      className={cn(
+        "flex min-h-11 min-w-0 items-center rounded-lg px-2 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+        drop.over && "bg-primary/15 text-foreground ring-2 ring-primary",
+      )}
+    >
+      <span className="truncate">{crumbLabel(crumb, index)}</span>
+    </Link>
+  );
+}
 
 function Chevron() {
   return (
@@ -78,15 +111,15 @@ export function Breadcrumbs({ crumbs }: { crumbs: FilesBreadcrumb[] }) {
                     aria-current="page"
                     className="flex min-h-11 min-w-0 items-center px-2 font-semibold"
                   >
-                    <span className="truncate">{labelFor(c, i)}</span>
+                    <span className="truncate">{crumbLabel(c, i)}</span>
                   </span>
                 ) : (
-                  <Link
+                  <CrumbLink
+                    crumb={c}
+                    index={i}
                     href={hrefFor(crumbs, i)}
-                    className="flex min-h-11 min-w-0 items-center rounded-lg px-2 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-                  >
-                    <span className="truncate">{labelFor(c, i)}</span>
-                  </Link>
+                    droppable={droppableAt(crumbs, i)}
+                  />
                 )}
               </li>
             </Fragment>

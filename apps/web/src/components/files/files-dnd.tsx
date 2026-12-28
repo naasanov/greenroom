@@ -90,6 +90,12 @@ export function FilesDnd({
   );
 }
 
+/** Makes a breadcrumb segment a drop target; `over` is true while a drag hovers it. */
+export function useCrumbDrop(id: string, disabled: boolean) {
+  const drop = useDroppable({ id: `${DROP_PREFIX}${id}`, disabled });
+  return { ref: drop.setNodeRef, over: drop.isOver };
+}
+
 /** Props (node callback and mouse handlers) that make an entry draggable, and a folder entry a drop target. */
 export function useEntryDnd(entry: FileEntry) {
   const drag = useDraggable({ id: entry.id, disabled: isProtected(entry) });
