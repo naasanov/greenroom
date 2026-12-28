@@ -1,11 +1,12 @@
 "use client";
 
 import { ChevronRight, Folder } from "lucide-react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { FileEntry } from "@greenroom/shared";
 import { BottomDrawer } from "@/components/app/bottom-drawer";
 import { Button } from "@/components/ui/button";
-import { useFolderListing } from "@/lib/queries/files";
+import { filesFolderQuery } from "@/lib/queries/files";
 import { cn } from "@/lib/utils";
 
 interface Destination {
@@ -78,7 +79,12 @@ function FolderPicker({
   onMove: (to: Destination) => void;
 }) {
   const [at, setAt] = useState(startAt);
-  const listing = useFolderListing(bandId, at, true, true);
+  const listing = useQuery({
+    ...filesFolderQuery(bandId, at),
+    gcTime: 0,
+    retry: false,
+    placeholderData: keepPreviousData,
+  });
   // The previous folder stays on screen while the next one loads.
   const stale = listing.isPlaceholderData;
   const rootRef = useRef<HTMLDivElement>(null);
