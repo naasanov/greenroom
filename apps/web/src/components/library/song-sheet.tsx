@@ -36,6 +36,7 @@ import {
 import { useIsSettingFileSongs } from "@/lib/queries/files";
 import { useFileParam } from "@/lib/use-file-param";
 import { SongChordsSection } from "@/components/chords/song-chords-section";
+import { isInsideLayer, SIBLING_KINDS } from "@/lib/overlay-layers";
 import { SongFiles } from "./song-files";
 import { SongViewer, songMediaSections } from "./song-viewer";
 import { CandidatePreview } from "./candidate-preview";
@@ -597,6 +598,7 @@ export function SongSheet({
     const onDown = (e: PointerEvent) => {
       const t = e.target as Element | null;
       if (!t || !t.isConnected) return;
+      if (isInsideLayer(t, SIBLING_KINDS)) return;
       if (
         t.closest(
           '[data-testid="right-sheet"], [data-song-select], [role="menu"], [role="listbox"], [role="alertdialog"], [data-radix-popper-content-wrapper], [role="dialog"]:not([data-vaul-drawer])',

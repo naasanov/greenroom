@@ -208,3 +208,23 @@ for (const scheme of ["light", "dark"] as const) {
     await control.dispose();
   });
 }
+
+test("new-version toast closes from its Dismiss button", async ({
+  page,
+  loginAs,
+  testApi,
+}) => {
+  const control = await setup(loginAs, testApi);
+  await page.clock.install();
+  await page.goto("/events");
+  await expect(page.getByTestId("staging-changelog-button")).toBeVisible();
+  const data = repoData();
+  data.prs![0]!.headSha = "bbbbbbb";
+  await testApi.setChangelog(data);
+  await refetch(page);
+  const toast = page.getByTestId("staging-toast");
+  await expect(toast).toBeVisible();
+  await toast.getByRole("button", { name: "Dismiss" }).click();
+  await expect(toast).toHaveCount(0);
+  await control.dispose();
+});
