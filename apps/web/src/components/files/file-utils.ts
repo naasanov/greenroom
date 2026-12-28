@@ -27,8 +27,9 @@ export function previewKind(e: FileEntry): PreviewKind {
   return "none";
 }
 
-/** Gig folders and the gigs root cannot be trashed; the API refuses them. */
-export const isProtected = (e: FileEntry) => e.isGigsRoot || !!e.gig;
+/** Gig folders, the gigs root and Profile photos cannot be moved or dragged; the API refuses them. */
+export const isProtected = (e: FileEntry) =>
+  e.isGigsRoot || e.isPhotosFolder || !!e.gig;
 
 /** Where activating an entry goes: its folder listing, or the gig's media page. */
 export function entryHref(e: FileEntry): string | null {

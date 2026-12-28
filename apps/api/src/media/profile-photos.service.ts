@@ -90,7 +90,7 @@ export class ProfilePhotosService {
     const name = `${prefix}-${clock.now()}.${ext}`;
     const { sessionUri } = await this.drive.startResumableUpload(ctx.token, {
       name,
-      parentId: ctx.photosFolderId,
+      parentId: await this.structure.ensurePhotosFolder(ctx),
       mimeType: file.mimetype,
       totalSize: file.buffer.length,
     });

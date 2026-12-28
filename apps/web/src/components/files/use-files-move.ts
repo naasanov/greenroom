@@ -22,7 +22,7 @@ function moveErrorText(e: unknown): string {
     return "Gig folders, the gigs folder, and Profile photos can't be moved.";
   if (isApiError(e, 422)) {
     if (e.code === FILES_ERROR_CODES.moveInvalidTarget)
-      return "A folder can't be moved into itself or its subfolders.";
+      return "Items can't be moved into themselves, their subfolders, the gigs folder, or Profile photos.";
     if (e.code === FILES_ERROR_CODES.useGigMedia)
       return "Gig media is moved from the gig's media page.";
     if (e.code === FILES_ERROR_CODES.outsideRoot)

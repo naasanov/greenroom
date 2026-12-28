@@ -2,7 +2,6 @@
 
 import {
   Download,
-  ExternalLink,
   Link2,
   FolderInput,
   FolderTree,
@@ -47,6 +46,8 @@ export function ItemMenu({
   actions: EntryActions;
 }) {
   const locked = isProtected(entry);
+  // Profile photos cannot move but can be trashed while empty; the API checks that.
+  const trashLocked = entry.isGigsRoot || !!entry.gig;
   const canLinkGig = entry.kind === "folder" && !locked;
   const canDownload = entry.kind === "file" && !isGoogleDoc(entry);
   // A folder downloads as a zip of its contents.
@@ -64,9 +65,6 @@ export function ItemMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52">
-        <DropdownMenuItem onSelect={() => actions.onOpen(entry)}>
-          <ExternalLink /> Open
-        </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <a
             href={driveOpenUrl(entry)}
@@ -103,7 +101,7 @@ export function ItemMenu({
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        {locked ? (
+        {trashLocked ? (
           <>
             <DropdownMenuItem disabled variant="destructive">
               <Trash2 /> Move to trash

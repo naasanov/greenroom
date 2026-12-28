@@ -12,6 +12,7 @@ const entry = (id: string): FileEntry => ({
   modifiedTime: "2026-01-01T00:00:00.000Z",
   thumbnailAvailable: false,
   isGigsRoot: false,
+  isPhotosFolder: false,
   gig: null,
   songLinks: [],
 });
