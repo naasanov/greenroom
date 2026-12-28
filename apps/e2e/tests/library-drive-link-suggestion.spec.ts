@@ -214,6 +214,36 @@ test("Keep as link is remembered for that link when the editor is reopened", asy
   await expect(suggestion(page)).toHaveCount(1);
 });
 
+test("Don't show again turns the suggestion off for every link and survives a reload", async ({
+  page,
+}) => {
+  const otherId = (
+    await fake.external({
+      action: "add",
+      name: "Other.pdf",
+      parentId: (await fake.byName("Band stuff"))!.id,
+      mimeType: "application/pdf",
+      content: "other",
+    })
+  ).id;
+  await setReferences([
+    { label: "My chart", value: fileUrl(chartId) },
+    { label: "Other", value: fileUrl(otherId) },
+  ]);
+  await editReferences(page);
+  await expect(suggestion(page)).toHaveCount(2);
+  await suggestion(page)
+    .first()
+    .getByRole("button", { name: "Don't show again" })
+    .click();
+  await expect(suggestion(page)).toHaveCount(0);
+  await page.reload();
+  await editReferences(page);
+  await expect(sheet(page).getByTestId("link-row")).toHaveCount(2);
+  await page.waitForLoadState("networkidle");
+  await expect(suggestion(page)).toHaveCount(0);
+});
+
 test("typing a link suggests only for items inside the band Drive", async ({
   page,
 }) => {
