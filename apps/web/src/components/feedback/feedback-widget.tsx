@@ -163,6 +163,18 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
     setOpen(next);
   }
 
+  // Back to an empty form; a ticket request stays selected for the next note.
+  function sendAnother() {
+    setSent(false);
+    setError(null);
+    setAreaPick(null);
+    requestAnimationFrame(() =>
+      document
+        .getElementById("feedback-category")
+        ?.focus({ preventScroll: true }),
+    );
+  }
+
   // A ticket comment needs no category; general feedback still does.
   const categoryRequired = !ticket;
   const canSend =
@@ -237,14 +249,24 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
                       ? "Thanks! Your feedback was added to the ticket."
                       : "Thanks! Your feedback was sent."}
                   </p>
-                  <Button
-                    size="lg"
-                    autoFocus
-                    className="mt-4 w-full"
-                    onClick={() => changeOpen(false)}
-                  >
-                    Done
-                  </Button>
+                  <div className="mt-4 grid gap-2">
+                    <Button
+                      size="lg"
+                      autoFocus
+                      data-testid="feedback-done"
+                      onClick={() => changeOpen(false)}
+                    >
+                      Done
+                    </Button>
+                    <Button
+                      size="lg"
+                      variant="outline"
+                      data-testid="feedback-another"
+                      onClick={sendAnother}
+                    >
+                      Send another
+                    </Button>
+                  </div>
                 </>
               ) : (
                 <form

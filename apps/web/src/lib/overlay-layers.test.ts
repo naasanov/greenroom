@@ -39,6 +39,11 @@ test("a drawer counts menus, dialogs and the feedback window as inside", () => {
   assert.ok(!isInsideLayer(null, kinds));
 });
 
+test("header opener buttons count as inside a sibling layer", () => {
+  const kinds = ["menu", "dialog", "feedback", "opener"] as const;
+  assert.ok(isInsideLayer(fake("[data-layer-opener]"), kinds));
+});
+
 test("dialogs and menus treat only the feedback window as inside", () => {
   const calls: string[] = [];
   const wrapped = ignoreInsideLayers<Event>(() => calls.push("handler"));
