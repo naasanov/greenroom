@@ -8,6 +8,7 @@ import {
   ignoreInsideLayers,
   isInDrawerAbove,
   isInsideLayer,
+  SIBLING_KINDS,
 } from "@/lib/overlay-layers";
 import {
   useKeyboardViewport,
@@ -76,7 +77,7 @@ function DrawerOverlay({
 }
 
 // Layers opened from inside a drawer; clicks in them are not "outside".
-const INSIDE_KINDS = ["menu", "dialog", "feedback"] as const;
+const INSIDE_KINDS = ["menu", "dialog", ...SIBLING_KINDS] as const;
 
 /**
  * Swallows clicks outside `el` and reports them instead, so a guarded drawer
