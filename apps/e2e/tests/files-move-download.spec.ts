@@ -128,6 +128,7 @@ test.describe("download", () => {
 
   test("Google documents are skipped and the toast says so", async ({
     page,
+    browserName,
   }) => {
     await m.fake.external({
       action: "add",
@@ -142,6 +143,8 @@ test.describe("download", () => {
     await expect(page.getByTestId("files-toast")).toHaveText(
       "Google documents can't be downloaded here. Open it in Drive instead.",
     );
+    // WebKit navigates for a single-file download, which outlives the toast.
+    if (browserName !== "chromium") return;
     await page.getByRole("button", { name: "Select chart.txt" }).click();
     await bar(page).getByRole("button", { name: "Download" }).click();
     await expect(page.getByTestId("files-toast")).toHaveText(
