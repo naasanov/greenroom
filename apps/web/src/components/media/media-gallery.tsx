@@ -1038,17 +1038,20 @@ export function MediaGallery({
             ) : null}
           </div>
           {data?.driveFolderUrl ? (
-            <Button asChild variant="ghost" size="sm">
+            <Button
+              asChild
+              variant="ghost"
+              size="icon"
+              className="text-muted-foreground"
+            >
               <a
                 href={data.driveFolderUrl}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
+                aria-label="Open in Drive"
                 data-testid="open-in-drive"
               >
                 <ExternalLink />
-                <span>
-                  <span className="hidden sm:inline">Open in </span>Drive
-                </span>
               </a>
             </Button>
           ) : null}
