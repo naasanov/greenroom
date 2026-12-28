@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  Check,
   Guitar,
+  Layers,
   Loader2,
   MoreHorizontal,
   Pencil,
@@ -9,7 +11,7 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CHORD_ERROR_CODES,
   isUltimateGuitarUrl,
@@ -22,6 +24,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -33,9 +38,6 @@ import {
   useDeleteChords,
   useImportChords,
 } from "@/lib/queries/chords";
-import { useMediaQuery } from "@/lib/use-media-query";
-import { ChordsEditor } from "./chords-editor";
-import { ChordsReader } from "./chords-reader";
 
 interface SectionSong {
   id: string;
@@ -44,8 +46,28 @@ interface SectionSong {
   durationSeconds: number | null;
 }
 
-const autoKey = (songId: string, url: string) =>
-  `chords-auto-import:${songId}:${url}`;
+const autoKey = (songId: string) => `chords-auto-import:${songId}`;
+
+// Storage can throw (private mode, quota), so both sides swallow errors.
+function autoGuarded(songId: string): boolean {
+  try {
+    return !!localStorage.getItem(autoKey(songId));
+  } catch {
+    return false;
+  }
+}
+
+function setAutoGuard(songId: string) {
+  try {
+    localStorage.setItem(autoKey(songId), "1");
+  } catch {
+    // Without storage the guard simply does not persist.
+  }
+}
+
+// A 4xx (other than rate limiting) will not succeed on a retry.
+const isDefinitiveError = (e: unknown) =>
+  isApiError(e) && e.status >= 400 && e.status < 500 && e.status !== 429;
 
 function importMessage(error: unknown): string {
   return isApiError(error) && error.code === CHORD_ERROR_CODES.official
@@ -67,17 +89,18 @@ export function SongChordsSection({
   references: { value: string }[];
 }) {
   const router = useRouter();
-  const desktop = useMediaQuery("(min-width: 768px)");
   const index = useChordsIndex(bandId);
   const enabled = index.data?.enabled === true;
   const inIndex = index.data?.songIds.includes(song.id) ?? false;
   const sheetQuery = useChordSheet(bandId, song.id, enabled && inIndex);
   const sheet = sheetQuery.data;
   const hasSheet = !!sheet || inIndex;
+  const editHref = `/songs/${song.id}/chords/edit`;
 
   const importer = useImportChords(bandId, song.id);
   const remove = useDeleteChords(bandId, song.id);
-  const [mode, setMode] = useState<"detail" | "reader" | "editor">("detail");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [pendingVersion, setPendingVersion] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [paste, setPaste] = useState("");
   const [pasteError, setPasteError] = useState(false);
@@ -88,16 +111,24 @@ export function SongChordsSection({
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removeFailed, setRemoveFailed] = useState(false);
 
+  const autoStarted = useRef<string | null>(null);
+
   const startImport = useCallback(
-    (url: string) => {
+    (url: string, auto = false) => {
       importer.mutate(url, {
-        onSuccess: () => setAdding(false),
-        onError: (e) => setFailed({ url, message: importMessage(e) }),
+        onSuccess: () => {
+          setAdding(false);
+          if (auto) setAutoGuard(song.id);
+        },
+        onError: (e) => {
+          if (auto && isDefinitiveError(e)) setAutoGuard(song.id);
+          setFailed({ url, message: importMessage(e) });
+        },
       });
     },
     // `mutate` is stable across renders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [importer.mutate],
+    [importer.mutate, song.id],
   );
   const runImport = (url: string) => {
     setFailed(null);
@@ -108,83 +139,29 @@ export function SongChordsSection({
     .map((r) => r.value.trim())
     .find(isUltimateGuitarUrl);
   const ready = enabled && !hasSheet;
-  useEffect(() => {
-    if (!ready || !ugReference) return;
-    const key = autoKey(song.id, ugReference);
-    if (localStorage.getItem(key)) return;
-    localStorage.setItem(key, "1");
-    startImport(ugReference);
-  }, [ready, ugReference, song.id, startImport]);
-
+  // Without a UG reference the lookup's best match is the song's link; it also
+  // feeds the version picker once the menu is open.
   const suggestion = useChordsSuggestion(
     bandId,
     song.title,
     song.artist,
-    ready && adding,
+    (ready && !ugReference) || (hasSheet && menuOpen),
   );
+  const ugLink = ugReference ?? suggestion.data?.match?.url;
+  useEffect(() => {
+    if (hasSheet) setAutoGuard(song.id);
+  }, [hasSheet, song.id]);
+  useEffect(() => {
+    if (!ready || !ugLink || autoStarted.current === song.id) return;
+    // Known limit: a browser without this key can re-import after a band-wide removal.
+    if (autoGuarded(song.id)) return;
+    autoStarted.current = song.id;
+    startImport(ugLink, true);
+  }, [ready, ugLink, song.id, startImport]);
 
   if (!enabled) return null;
 
-  const openReader = () => {
-    if (desktop) setMode("reader");
-    else router.push(`/songs/${song.id}/chords`);
-  };
-  const close = () => setMode("detail");
-
-  if (mode !== "detail") {
-    return (
-      <div
-        data-testid="song-chords-panel"
-        className="absolute inset-0 z-10 overflow-y-auto bg-card"
-      >
-        {mode === "editor" ? (
-          <ChordsEditor
-            bandId={bandId}
-            songId={song.id}
-            existing={sheet ?? null}
-            onClose={close}
-          />
-        ) : sheet ? (
-          <ChordsReader
-            bandId={bandId}
-            songId={song.id}
-            title={song.title}
-            artist={song.artist}
-            durationSeconds={song.durationSeconds}
-            sheet={sheet}
-            variant="embedded"
-            onClose={close}
-            onFullscreen={() => router.push(`/songs/${song.id}/chords`)}
-          />
-        ) : sheetQuery.isError ? (
-          <div
-            role="alert"
-            data-testid="song-chords-load-error"
-            className="flex flex-col items-center gap-3 py-10 text-sm text-destructive"
-          >
-            <span>Could not load the chords</span>
-            <div className="flex gap-2">
-              <Button type="button" variant="outline" onClick={close}>
-                Back
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                data-testid="song-chords-load-retry"
-                onClick={() => void sheetQuery.refetch()}
-              >
-                Retry
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex justify-center py-10">
-            <Loader2 className="size-6 animate-spin text-muted-foreground" />
-          </div>
-        )}
-      </div>
-    );
-  }
+  const openReader = () => router.push(`/songs/${song.id}/chords`);
 
   const errorBlock = failed ? (
     <div
@@ -210,6 +187,15 @@ export function SongChordsSection({
     const refresh = () => {
       if (sheet?.sourceUrl) runImport(sheet.sourceUrl);
     };
+    const versions = suggestion.data?.match
+      ? [suggestion.data.match, ...suggestion.data.versions]
+      : [];
+    // Edited and hand-written sheets are replaced by a version, so ask first.
+    const pickVersion = (url: string) => {
+      if (url === sheet?.sourceUrl) return;
+      if (sheet?.editedAt || sheet?.source === "manual") setPendingVersion(url);
+      else runImport(url);
+    };
     return (
       <div className="flex flex-col gap-2" data-testid="song-chords">
         <div className="flex items-center gap-2">
@@ -222,7 +208,7 @@ export function SongChordsSection({
           >
             <Guitar /> Chords
           </Button>
-          <DropdownMenu modal={false}>
+          <DropdownMenu modal={false} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
@@ -242,7 +228,7 @@ export function SongChordsSection({
               <DropdownMenuItem
                 data-testid="song-chords-edit"
                 disabled={!sheet}
-                onSelect={() => setMode("editor")}
+                onSelect={() => router.push(editHref)}
               >
                 <Pencil /> Edit
               </DropdownMenuItem>
@@ -258,6 +244,35 @@ export function SongChordsSection({
                   {importer.isPending ? "Refreshing..." : "Refresh"}
                 </DropdownMenuItem>
               ) : null}
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger data-testid="song-chords-versions">
+                  <Layers /> Change version
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="w-56">
+                  {versions.length === 0 ? (
+                    <DropdownMenuItem disabled>
+                      {suggestion.isPending
+                        ? "Looking on Ultimate Guitar..."
+                        : "No versions found"}
+                    </DropdownMenuItem>
+                  ) : (
+                    versions.map((v) => (
+                      <DropdownMenuItem
+                        key={v.url}
+                        data-testid="song-chords-version"
+                        disabled={importer.isPending || !sheet}
+                        onSelect={() => pickVersion(v.url)}
+                      >
+                        {v.url === sheet?.sourceUrl ? <Check /> : null}
+                        {versionText(v)}
+                        {v.url === sheet?.sourceUrl ? (
+                          <span className="sr-only"> (current)</span>
+                        ) : null}
+                      </DropdownMenuItem>
+                    ))
+                  )}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
               <DropdownMenuItem
                 variant="destructive"
                 data-testid="song-chords-remove"
@@ -288,6 +303,15 @@ export function SongChordsSection({
           onConfirm={refresh}
         />
         <ConfirmDialog
+          open={pendingVersion !== null}
+          onOpenChange={(open) => !open && setPendingVersion(null)}
+          title="Replace custom chords?"
+          description="Switching version replaces your custom chords with the Ultimate Guitar version."
+          confirmLabel="Replace"
+          destructive
+          onConfirm={() => pendingVersion && runImport(pendingVersion)}
+        />
+        <ConfirmDialog
           open={confirmRemove}
           onOpenChange={setConfirmRemove}
           title="Remove chords?"
@@ -296,7 +320,10 @@ export function SongChordsSection({
           destructive
           onConfirm={() => {
             setRemoveFailed(false);
-            remove.mutate(undefined, { onError: () => setRemoveFailed(true) });
+            remove.mutate(undefined, {
+              onSuccess: () => setAutoGuard(song.id),
+              onError: () => setRemoveFailed(true),
+            });
           }}
         />
       </div>
@@ -314,7 +341,6 @@ export function SongChordsSection({
     );
   }
 
-  const match = suggestion.data?.match ?? null;
   const importPasted = () => {
     if (!isUltimateGuitarUrl(paste)) {
       setPasteError(true);
@@ -329,30 +355,6 @@ export function SongChordsSection({
       {errorBlock}
       {adding ? (
         <div className="flex flex-col gap-3 rounded-2xl border bg-card p-3">
-          {suggestion.isPending ? (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" /> Looking on Ultimate
-              Guitar...
-            </p>
-          ) : match ? (
-            <div
-              data-testid="song-chords-suggestion"
-              className="flex items-center justify-between gap-2 text-sm"
-            >
-              <span className="min-w-0">
-                Chords: {match.songName} by {match.artistName} (
-                {versionText(match)})
-              </span>
-              <Button
-                type="button"
-                size="sm"
-                data-testid="song-chords-import"
-                onClick={() => runImport(match.url)}
-              >
-                Import
-              </Button>
-            </div>
-          ) : null}
           <div className="flex flex-col gap-1">
             <div className="flex gap-2">
               <Input
@@ -386,7 +388,7 @@ export function SongChordsSection({
             variant="secondary"
             className="self-start"
             data-testid="song-chords-write"
-            onClick={() => setMode("editor")}
+            onClick={() => router.push(editHref)}
           >
             Write my own
           </Button>
