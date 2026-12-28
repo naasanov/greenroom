@@ -82,6 +82,7 @@ import {
 import { useGigSetlist, useSetlist } from "@/lib/queries/setlists";
 import { useSongPool } from "@/lib/queries/songs";
 import { useMyUploads } from "@/lib/queries/uploads";
+import { Toast } from "@/components/files/files-toast";
 import { useFileParam } from "@/lib/use-file-param";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { cn } from "@/lib/utils";
@@ -93,6 +94,7 @@ import {
   zipUrl,
 } from "./media-download";
 import { groupMedia, type GroupedBy } from "./media-groups";
+import { type MediaItemActions } from "./media-item-menu";
 import { MediaTile, type Density } from "./media-tile";
 import { MediaViewer } from "./media-viewer";
 import { PICKER_HINT, PickerNotice, usePickerWait } from "./picker-wait";
@@ -385,6 +387,7 @@ export function MediaGallery({
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
   const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [linkingFolder, setLinkingFolder] = useState(false);
   const shareSheet = useShareSheet("touch");
   const {
@@ -674,6 +677,24 @@ export function MediaGallery({
     );
   }
 
+  const itemActions: MediaItemActions = {
+    onOpen: (item) => file.open(item.id),
+    onRename: (item) => setEditingId(item.id),
+    onDownload: (item) => startDownload(downloadUrl(item), item.name),
+    onCopyLink: (item) => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("file", item.id);
+      const copy = navigator.clipboard?.writeText(url.toString());
+      if (!copy) return setToast("Could not copy the link.");
+      copy.then(
+        () => setToast("Link copied"),
+        () => setToast("Could not copy the link."),
+      );
+    },
+    onLinkSong: (item) => setPicker([item.id]),
+    onTrash: (item) => setConfirmDelete([item.id]),
+  };
+
   const { run: share } = useSingleFlight(
     async (items: MediaItem[], fallbackToZip: boolean) => {
       try {
@@ -942,6 +963,7 @@ export function MediaGallery({
                       onLongPress={() => startWith(item.id)}
                       onStartRename={() => setEditingId(item.id)}
                       onRename={(name) => commitRename(item, name)}
+                      actions={itemActions}
                       dragCount={selected.has(item.id) ? selectedIds.length : 1}
                       noDrag={!byFolder}
                     />
@@ -1414,6 +1436,8 @@ export function MediaGallery({
           }
         }}
       />
+
+      {toast ? <Toast text={toast} onDismiss={() => setToast(null)} /> : null}
     </div>
   );
 }

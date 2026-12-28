@@ -1,31 +1,14 @@
 import { useEffect, useRef, type SyntheticEvent } from "react";
-
-export const FEEDBACK_WINDOW_SELECTOR = "[data-feedback-window]";
-
-/** True when the target is the feedback opener or sits inside its window. */
-export function inFeedbackWindow(target: EventTarget | null): boolean {
-  return (
-    target instanceof Element && !!target.closest(FEEDBACK_WINDOW_SELECTOR)
-  );
-}
-
-/** Wraps a Radix outside-interaction handler so the feedback window never counts as outside. */
-export function ignoreFeedbackWindow<E extends Event>(
-  handler?: (event: E) => void,
-) {
-  return (event: E) => {
-    if (inFeedbackWindow(event.target)) {
-      event.preventDefault();
-      return;
-    }
-    handler?.(event);
-  };
-}
+import {
+  feedbackLayerProps,
+  handlesEscape,
+  inFeedbackWindow,
+} from "@/lib/overlay-layers";
 
 const stop = (e: SyntheticEvent) => e.stopPropagation();
 
 /** Marks the opener button so overlays treat pressing it as inside. */
-export const feedbackOpenerProps = { "data-feedback-window": "" };
+export const feedbackOpenerProps = feedbackLayerProps;
 
 // The window is portaled to body, so stopping focus, wheel and touch events there
 // keeps them from document listeners (Radix focus traps, react-remove-scroll).
@@ -52,9 +35,7 @@ export function useFeedbackWindowGuards(active: boolean, onEscape: () => void) {
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing || !inFeedbackWindow(e.target)) {
-        return;
-      }
+      if (!handlesEscape("feedback-window", e)) return;
       e.stopPropagation();
       escapeRef.current();
     };

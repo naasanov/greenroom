@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   MAGIC_REFERENCES,
   findMagicReference,
@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { useCurrentBand } from "@/lib/current-band";
 import { useReferenceTags } from "@/lib/queries/songs";
 import { cn } from "@/lib/utils";
+import { DriveLinkSuggestion } from "./drive-link-suggestion";
 import { invalidMagicKey } from "./song-utils";
 
 const MAX_SUGGESTIONS = 6;
@@ -165,9 +166,12 @@ export function SongLinkEditor({
   rows,
   onChange,
   extra,
+  songId,
 }: {
   rows: LinkRow[];
   onChange: (rows: LinkRow[]) => void;
+  /** The song being edited; Drive links in its rows offer to link the file instead. */
+  songId?: string;
   /** Rendered after the "Add row" button, wrapping with it. */
   extra?: React.ReactNode;
 }) {
@@ -175,6 +179,10 @@ export function SongLinkEditor({
   const tags = useReferenceTags(currentBand?.id).data ?? [];
   const update = (id: string, patch: Partial<LinkRow>) =>
     onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  const rowsRef = useRef(rows);
+  useEffect(() => {
+    rowsRef.current = rows;
+  });
 
   return (
     <div className="flex flex-col gap-2">
@@ -216,6 +224,16 @@ export function SongLinkEditor({
                 {invalid.label} needs an https link on{" "}
                 {invalid.hosts.join(" or ")}
               </p>
+            ) : null}
+            {songId && currentBand && !invalid ? (
+              <DriveLinkSuggestion
+                bandId={currentBand.id}
+                songId={songId}
+                value={row.value}
+                onLinked={() =>
+                  onChange(rowsRef.current.filter((r) => r.id !== row.id))
+                }
+              />
             ) : null}
           </div>
         );

@@ -28,7 +28,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { inFeedbackWindow } from "@/lib/feedback-window";
+import {
+  handlesEscape,
+  inFeedbackWindow,
+  isCovered,
+  viewerLayerProps,
+} from "@/lib/overlay-layers";
 import { cn } from "@/lib/utils";
 import { onVideoControls, swipeStep, type Point } from "./swipe";
 
@@ -53,21 +58,9 @@ export interface ViewerNav {
 export const viewerButtonClass =
   "text-white hover:bg-white/15 hover:text-white";
 
-// Layers that can open over the viewer. Right sheets always sit beneath it.
-const LAYERS =
-  '[role="menu"], [role="listbox"], [role="alertdialog"], [role="dialog"][data-state="open"]:not([data-right-sheet])';
 // A touch starting on one of these belongs to the control, not to the swipe.
 const NO_SWIPE =
   'button, a, input, textarea, select, [role="slider"], [role="dialog"], [data-no-swipe]';
-
-/** True when a menu, dialog or drawer portaled after the viewer sits above it. */
-function isCovered(root: Element): boolean {
-  return Array.from(document.querySelectorAll(LAYERS)).some(
-    (layer) =>
-      !root.contains(layer) &&
-      root.compareDocumentPosition(layer) & Node.DOCUMENT_POSITION_FOLLOWING,
-  );
-}
 
 function ViewerMenu({
   actions = {},
@@ -197,11 +190,7 @@ export function ViewerShell({
   useEffect(() => {
     // Window capture runs before the Escape listeners of sheets and drawers beneath.
     const onEscapeKey = (e: KeyboardEvent) => {
-      const el = root.current;
-      if (e.key !== "Escape" || !el) return;
-      const target = e.target instanceof Element ? e.target : null;
-      if (target?.closest('[data-owns-escape], [role="listbox"]')) return;
-      if (inFeedbackWindow(e.target) || isCovered(el)) return;
+      if (!handlesEscape("viewer", e, root.current)) return;
       e.stopImmediatePropagation();
       if (!onEscape?.()) onClose();
     };
@@ -267,7 +256,7 @@ export function ViewerShell({
         aria-modal="true"
         aria-label={label}
         data-testid={testId}
-        data-viewer=""
+        {...viewerLayerProps}
         className={cn(
           "fixed inset-0 z-50 flex flex-col text-white outline-none",
           className,

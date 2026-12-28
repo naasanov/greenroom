@@ -4,9 +4,11 @@ import * as React from "react";
 import { cn } from "cn";
 import { Drawer as DrawerPrimitive } from "vaul";
 import {
-  FEEDBACK_WINDOW_SELECTOR,
-  ignoreFeedbackWindow,
-} from "@/lib/feedback-window";
+  hasAlertDialog,
+  ignoreInsideLayers,
+  isInDrawerAbove,
+  isInsideLayer,
+} from "@/lib/overlay-layers";
 import {
   useKeyboardViewport,
   useRevealFocusedField,
@@ -74,7 +76,7 @@ function DrawerOverlay({
 }
 
 // Layers opened from inside a drawer; clicks in them are not "outside".
-const INSIDE_LAYERS = `[role="menu"], [role="listbox"], [role="alertdialog"], [data-radix-popper-content-wrapper], [role="dialog"]:not([data-vaul-drawer]), ${FEEDBACK_WINDOW_SELECTOR}`;
+const INSIDE_KINDS = ["menu", "dialog", "feedback"] as const;
 
 /**
  * Swallows clicks outside `el` and reports them instead, so a guarded drawer
@@ -90,17 +92,14 @@ function useOutsideClickGuard(el: HTMLElement | null, guard?: () => void) {
     if (!el || !active) return;
     const onClick = (e: MouseEvent) => {
       const target = e.target as Element | null;
-      if (!target || el.contains(target) || target.closest(INSIDE_LAYERS)) {
-        return;
-      }
-      const drawer = target.closest("[data-vaul-drawer]");
       if (
-        drawer &&
-        el.compareDocumentPosition(drawer) & Node.DOCUMENT_POSITION_FOLLOWING
+        !target ||
+        el.contains(target) ||
+        isInsideLayer(target, INSIDE_KINDS)
       ) {
         return;
       }
-      if (document.querySelector('[role="alertdialog"]')) return;
+      if (isInDrawerAbove(target, el) || hasAlertDialog()) return;
       e.preventDefault();
       e.stopPropagation();
       guardRef.current?.();
@@ -132,7 +131,7 @@ function DrawerContent({
   React.useEffect(() => {
     if (!el) return;
     const unhide = () => {
-      if (document.querySelector('[role="alertdialog"]')) return;
+      if (hasAlertDialog()) return;
       document.body.style.pointerEvents = "auto";
       document.querySelectorAll("[data-aria-hidden]").forEach((node) => {
         node.removeAttribute("aria-hidden");
@@ -169,7 +168,7 @@ function DrawerContent({
       <DrawerPrimitive.Content
         ref={setEl}
         data-slot="drawer-content"
-        onPointerDownOutside={ignoreFeedbackWindow(onPointerDownOutside)}
+        onPointerDownOutside={ignoreInsideLayers(onPointerDownOutside)}
         data-keyboard={keyboard.open ? "open" : undefined}
         // With the keyboard up, sit on its top edge and cap to the space above.
         style={

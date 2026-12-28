@@ -124,6 +124,33 @@ test("floats above a modal dialog and stays usable without closing it", async ({
   await expect(dialog).toBeHidden();
 });
 
+test("a menu opened over the window stays open on a press inside it and closes alone on Escape", async ({
+  page,
+  testApi,
+  loginAs,
+  isMobile,
+}) => {
+  test.skip(
+    isMobile,
+    "the phone sheet covers the page, so no menu opens under it",
+  );
+  await testApi.seed("band");
+  await loginAs(USERS.ava.email);
+  await openLibrary(page);
+  await opener(page).click();
+  const sheet = feedback(page);
+  await expect(sheet).toBeVisible();
+  // The window sits over the sort button, so open the menu from the keyboard.
+  await page.getByRole("button", { name: "Sort songs" }).press("Enter");
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await sheet.getByRole("heading", { name: "Send feedback" }).click();
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+});
+
 test("drags by its header, stays in the viewport, and keeps its place", async ({
   page,
   testApi,

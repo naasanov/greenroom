@@ -9,6 +9,7 @@ import {
   ViewerShell,
   viewerButtonClass,
 } from "@/components/viewer/viewer-shell";
+import { claimEscape, ownsEscapeProps } from "@/lib/overlay-layers";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { downloadUrl, shareItems, useShareSheet } from "./media-download";
 import { MediaThumb, isVideo } from "./media-tile";
@@ -130,7 +131,7 @@ export function MediaViewer({
               autoFocus
               aria-label="Item name"
               data-testid="viewer-name-input"
-              data-owns-escape=""
+              {...ownsEscapeProps}
               defaultValue={item.name}
               onFocus={(e) => e.currentTarget.select()}
               onBlur={(e) => {
@@ -140,8 +141,7 @@ export function MediaViewer({
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") e.currentTarget.blur();
-                if (e.key === "Escape") {
-                  e.stopPropagation();
+                if (claimEscape(e)) {
                   e.currentTarget.value = item.name;
                   e.currentTarget.blur();
                 }

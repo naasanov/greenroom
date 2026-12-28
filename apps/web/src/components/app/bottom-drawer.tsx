@@ -167,7 +167,9 @@ export function BottomDrawer({
                 {title}
               </DrawerTitle>
               {description ? (
-                <DrawerDescription>{description}</DrawerDescription>
+                <DrawerDescription className="line-clamp-2 [overflow-wrap:anywhere]">
+                  {description}
+                </DrawerDescription>
               ) : null}
               {headerLeading ? (
                 <div className="absolute top-1 left-3 flex items-center">

@@ -11,6 +11,7 @@ import { driveFileSongLinks, gigs, songs, type Database } from "@greenroom/db";
 import {
   FILES_ERROR_CODES,
   FILES_LISTING_CAP,
+  type BandDriveItem,
   type FileEntry,
   type FileGig,
   type FileSongLink,
@@ -328,6 +329,20 @@ export class FilesService {
     const { file } = await this.resolve(ctx, fileId, new Map());
     if (isFolder(file)) throw notFound();
     return file;
+  }
+
+  /** The item when it sits strictly inside the Files root; 404 for the root itself and anything outside. */
+  async driveItem(bandId: string, fileId: string): Promise<BandDriveItem> {
+    const ctx = await this.structure.requireContext(bandId);
+    const { file, chain } = await this.resolve(ctx, fileId, new Map());
+    if (chain.length < 2) throw notFound();
+    const links = (await this.linksByFile(bandId, [file.id])).get(file.id);
+    return {
+      id: file.id,
+      name: file.name,
+      isFolder: isFolder(file),
+      songLinks: links ?? [],
+    };
   }
 
   // ---- song links ----

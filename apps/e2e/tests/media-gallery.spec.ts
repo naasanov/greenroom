@@ -503,6 +503,7 @@ test("empty gallery shows one large upload button", async ({ page }) => {
 
 test("the picker hint and waiting notice cover each upload entry point", async ({
   page,
+  isMobile,
 }) => {
   await openGallery(page, seed.gigs.pastBar.id);
   page.on("filechooser", () => {});
@@ -513,20 +514,25 @@ test("the picker hint and waiting notice cover each upload entry point", async (
   const input = page.getByTestId("media-file-input");
   await expect(hints).toHaveCount(1);
 
+  // The waiting notice is for phones only; desktop never shows it.
   await page.getByTestId("media-empty").click();
-  await expect(notice).toContainText("prepare the photos");
-  await input.dispatchEvent("cancel");
+  if (isMobile) {
+    await expect(notice).toContainText("prepare the photos");
+    await input.dispatchEvent("cancel");
+  }
   await expect(notice).toHaveCount(0);
 
   await page.getByRole("button", { name: "Add media" }).click();
   await expect(hints).toHaveCount(2);
   await page.getByTestId("fab-action-upload").click();
-  await expect(notice).toBeVisible();
-  await notice.getByRole("button", { name: "Dismiss notice" }).click();
+  if (isMobile) {
+    await expect(notice).toBeVisible();
+    await notice.getByRole("button", { name: "Dismiss notice" }).click();
+  }
   await expect(notice).toHaveCount(0);
 
   await page.getByTestId("media-empty").click();
-  await expect(notice).toBeVisible();
+  if (isMobile) await expect(notice).toBeVisible();
   await input.setInputFiles({
     name: "picked.png",
     mimeType: "image/png",

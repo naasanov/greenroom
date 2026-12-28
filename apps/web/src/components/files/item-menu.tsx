@@ -5,6 +5,7 @@ import {
   ExternalLink,
   Link2,
   FolderInput,
+  FolderTree,
   HardDrive,
   Music2,
   MoreVertical,
@@ -28,6 +29,7 @@ export interface EntryActions {
   onDownload: (entry: FileEntry) => void;
   onLinkSongs: (entry: FileEntry) => void;
   onLinkGig: (entry: FileEntry) => void;
+  onMove: (entry: FileEntry) => void;
   onCopyLink: (entry: FileEntry) => void;
   onTrash: (entry: FileEntry) => void;
 }
@@ -47,6 +49,8 @@ export function ItemMenu({
   const locked = isProtected(entry);
   const canLinkGig = entry.kind === "folder" && !locked;
   const canDownload = entry.kind === "file" && !isGoogleDoc(entry);
+  // A folder downloads as a zip of its contents.
+  const canZip = entry.kind === "folder";
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
@@ -75,7 +79,7 @@ export function ItemMenu({
         <DropdownMenuItem onSelect={() => actions.onRename(entry)}>
           <Pencil /> Rename
         </DropdownMenuItem>
-        {canDownload ? (
+        {canDownload || canZip ? (
           <DropdownMenuItem onSelect={() => actions.onDownload(entry)}>
             <Download /> Download
           </DropdownMenuItem>
@@ -93,6 +97,11 @@ export function ItemMenu({
             <FolderInput /> Link to gig
           </DropdownMenuItem>
         ) : null}
+        {locked ? null : (
+          <DropdownMenuItem onSelect={() => actions.onMove(entry)}>
+            <FolderTree /> Move to folder
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         {locked ? (
           <>
