@@ -34,7 +34,7 @@ import {
   type SongCreated,
   type SongDetail,
   type SongSummary,
-  type ReferenceSuggestion,
+  type SuggestReferencesResult,
   type SuggestReferences,
   type UpdateSong,
   type User,
@@ -102,8 +102,8 @@ export class SongsController {
   @HttpCode(200)
   async suggestReferences(
     @Body(new ZodPipe(suggestReferencesSchema)) body: SuggestReferences,
-  ): Promise<{ suggestions: ReferenceSuggestion[] }> {
-    return { suggestions: await this.suggestions.suggest(body) };
+  ): Promise<SuggestReferencesResult> {
+    return this.suggestions.suggest(body);
   }
 
   @Post("import")

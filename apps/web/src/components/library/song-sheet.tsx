@@ -44,7 +44,7 @@ import { SmartInput } from "./smart-input";
 import { SongLinkEditor } from "./song-link-editor";
 import {
   MusicProviderButton,
-  useProviderButton,
+  useProviderRowIds,
 } from "./music-provider-button";
 import { SongForm } from "./song-form";
 import { SuggestedReferenceChips } from "./suggested-reference-chips";
@@ -245,10 +245,8 @@ function ReferencesSection({
   const update = useUpdateSong(bandId, song.id);
   const linking = useIsSettingFileSongs(bandId);
   const [rows, setRows] = useState<SongFormValues["references"] | null>(null);
-  const providerButton = useProviderButton(song);
-  const listed = song.references.filter(
-    (r) => !providerButton.hiddenIds.has(r.id),
-  );
+  const providerRowIds = useProviderRowIds(song);
+  const listed = song.references.filter((r) => !providerRowIds.has(r.id));
   const done = () => {
     if (!rows) return;
     const { references } = toSongBody({
@@ -321,10 +319,8 @@ function ReferencesSection({
         </div>
       ) : (
         <div className="flex flex-col">
-          <MusicProviderButton song={song} />
-          {listed.length === 0 && providerButton.visible ? null : (
+          {listed.length === 0 && providerRowIds.size > 0 ? null : (
             <LinkList
-              className={providerButton.visible ? "mt-3" : undefined}
               rows={listed.map((r) => ({
                 id: r.id,
                 label: r.label,
@@ -393,6 +389,7 @@ function SongView({
           </p>
         </div>
       </div>
+      {detail ? <MusicProviderButton song={detail} /> : null}
       {detail ? (
         <SongChordsSection
           bandId={bandId}

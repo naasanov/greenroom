@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ExternalLink, Headphones } from "lucide-react";
+import { ChevronDown, ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   MUSIC_PROVIDERS,
@@ -10,6 +10,7 @@ import {
   type MusicProvider,
   type SongDetail,
 } from "@greenroom/shared";
+import { MusicProviderIcon } from "@/components/app/music-provider-icon";
 import { parseLink } from "@/components/app/parse-link";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,29 +22,33 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useMe } from "@/lib/queries";
 import { useSetMusicProvider } from "@/lib/queries/music-provider";
+import { useSuggestedReferences } from "@/lib/queries/songs";
+import { providerSourceUrl } from "./song-utils";
 
-type Hrefs = Record<MusicProvider, string | null>;
+type Hrefs = Record<MusicProvider, string>;
 
 const toHref = (value: string) => parseLink(value)?.href ?? null;
 
-/** The song's openable link per provider; values that are not web links count as missing. */
-export function providerHrefs(song: SongDetail): Hrefs {
-  return songProviderLinks(song.references, song, toHref);
+/**
+ * The song's openable link per provider: its own reference row, the stored
+ * Spotify id, the link the backend resolved, else a provider search.
+ */
+export function useProviderHrefs(song: SongDetail): Hrefs {
+  const found = useSuggestedReferences(song.bandId, providerSourceUrl(song));
+  return songProviderLinks(song.references, song, {
+    toHref,
+    resolved: found.data?.providerLinks,
+  });
 }
 
-/**
- * Whether the provider button renders for this song, and the ids of the
- * reference rows it stands in for. Rows stay listed until the button can show.
- */
-export function useProviderButton(song: SongDetail) {
+/** Ids of the reference rows the button stands in for; empty until the user is known. */
+export function useProviderRowIds(song: SongDetail): Set<string> {
   const me = useMe();
-  const visible = !!me.data && Object.values(providerHrefs(song)).some(Boolean);
-  const hiddenIds = new Set<string>();
-  if (visible) {
-    const rows = songProviderRows(song.references, toHref);
-    for (const used of Object.values(rows)) hiddenIds.add(used.row.id);
-  }
-  return { visible, hiddenIds };
+  const ids = new Set<string>();
+  if (!me.data) return ids;
+  const rows = songProviderRows(song.references, toHref);
+  for (const used of Object.values(rows)) ids.add(used.row.id);
+  return ids;
 }
 
 const linkProps = {
@@ -51,7 +56,7 @@ const linkProps = {
   rel: "noreferrer noopener",
 } as const;
 
-/** One menu row: a real new-tab link, or a row marked "(no link)" when the song lacks one. */
+/** One menu row: a real new-tab link to the song on the provider. */
 function OpenItem({
   provider,
   href,
@@ -59,18 +64,15 @@ function OpenItem({
   label,
 }: {
   provider: MusicProvider;
-  href: string | null;
+  href: string;
   onOpen?: () => void;
   label?: ReactNode;
 }) {
-  const text = label ?? `Open in ${MUSIC_PROVIDER_LABELS[provider]}`;
-  if (!href) {
-    return <DropdownMenuItem disabled>{text} (no link)</DropdownMenuItem>;
-  }
   return (
     <DropdownMenuItem asChild>
       <a href={href} {...linkProps} onClick={onOpen}>
-        {text}
+        <MusicProviderIcon provider={provider} />
+        {label ?? `Open in ${MUSIC_PROVIDER_LABELS[provider]}`}
         <ExternalLink className="ml-auto text-muted-foreground" />
       </a>
     </DropdownMenuItem>
@@ -85,9 +87,8 @@ function OpenItem({
 export function MusicProviderButton({ song }: { song: SongDetail }) {
   const me = useMe();
   const save = useSetMusicProvider();
-  const hrefs = providerHrefs(song);
-  const available = MUSIC_PROVIDERS.filter((p) => hrefs[p]);
-  if (!me.data || available.length === 0) return null;
+  const hrefs = useProviderHrefs(song);
+  if (!me.data) return null;
   const chosen = me.data.musicProvider;
 
   if (!chosen) {
@@ -96,7 +97,7 @@ export function MusicProviderButton({ song }: { song: SongDetail }) {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" data-testid="music-provider-button">
-              <Headphones /> Open in music app
+              <MusicProviderIcon provider={null} /> Open in music app
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-auto min-w-56">
@@ -121,69 +122,37 @@ export function MusicProviderButton({ song }: { song: SongDetail }) {
     );
   }
 
-  const label = `Open in ${MUSIC_PROVIDER_LABELS[chosen]}`;
-  const others = available.filter((p) => p !== chosen);
-
-  if (!hrefs[chosen]) {
-    return (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="outline"
-            className="self-start"
-            data-testid="music-provider-button"
-          >
-            <Headphones /> {label} <ChevronDown />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-auto min-w-56">
-          <DropdownMenuLabel>
-            No {MUSIC_PROVIDER_LABELS[chosen]} link. This song has:{" "}
-            {available.map((p) => MUSIC_PROVIDER_LABELS[p]).join(", ")}
-          </DropdownMenuLabel>
-          {others.map((p) => (
-            <OpenItem key={p} provider={p} href={hrefs[p]} />
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    );
-  }
-
+  const others = MUSIC_PROVIDERS.filter((p) => p !== chosen);
   return (
     <div className="flex self-start" data-testid="music-provider-split">
-      <Button
-        asChild
-        variant="outline"
-        className={others.length ? "rounded-r-none border-r-0" : undefined}
-      >
+      <Button asChild variant="outline" className="rounded-r-none border-r-0">
         <a
           href={hrefs[chosen]}
           {...linkProps}
           data-testid="music-provider-button"
         >
-          <Headphones /> {label}
+          <MusicProviderIcon provider={chosen} /> Open in{" "}
+          {MUSIC_PROVIDER_LABELS[chosen]}
         </a>
       </Button>
-      {others.length ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              size="icon"
-              className="rounded-l-none"
-              aria-label="Open in another music app"
-              data-testid="music-provider-menu"
-            >
-              <ChevronDown />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-auto min-w-56">
-            {others.map((p) => (
-              <OpenItem key={p} provider={p} href={hrefs[p]} />
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : null}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="outline"
+            size="icon"
+            className="rounded-l-none"
+            aria-label="Open in another music app"
+            data-testid="music-provider-menu"
+          >
+            <ChevronDown />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-auto min-w-56">
+          {others.map((p) => (
+            <OpenItem key={p} provider={p} href={hrefs[p]} />
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

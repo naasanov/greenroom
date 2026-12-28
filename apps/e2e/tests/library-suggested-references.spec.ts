@@ -67,12 +67,9 @@ test("add mode: chips sit beside Add row, show label and icon only, tap adds a r
   await seedAll(testApi);
   await addFromSpotify(page);
   const s = sheet(page);
-  // Spotify is already a row, so it has no chip; tidal and deezer are not whitelisted.
-  await expect(chips(page)).toHaveText([
-    "YouTube Music",
-    "YouTube",
-    "Apple Music",
-  ]);
+  // Spotify is already a row, so it has no chip; YouTube Music and Apple Music
+  // are never suggested, and tidal and deezer are not whitelisted.
+  await expect(chips(page)).toHaveText(["YouTube"]);
   const lastRow = await s.getByTestId("link-row").last().boundingBox();
   const row = await chips(page).first().boundingBox();
   expect(row!.y).toBeGreaterThan(lastRow!.y + lastRow!.height - 1);
@@ -81,16 +78,16 @@ test("add mode: chips sit beside Add row, show label and icon only, tap adds a r
   // The URL is never shown.
   await expect(chips(page).first()).not.toContainText("http");
 
-  await chip(page, "Apple Music").click();
-  await expect(chip(page, "Apple Music")).toHaveCount(0);
+  await chip(page, "YouTube").click();
+  await expect(chip(page, "YouTube")).toHaveCount(0);
   const rows = s.getByTestId("link-row");
   await expect(rows).toHaveCount(2);
   await expect(
     rows.last().getByRole("combobox", { name: "Reference label" }),
-  ).toHaveValue("Apple Music");
+  ).toHaveValue("YouTube");
   await expect(
     rows.last().getByRole("textbox", { name: "Reference value" }),
-  ).toHaveValue("https://music.apple.com/us/song/tmo");
+  ).toHaveValue("https://www.youtube.com/watch?v=tmo");
 });
 
 test("edit mode shows chips and hides references the song already has", async ({
@@ -104,25 +101,22 @@ test("edit mode shows chips and hides references the song already has", async ({
       data: {
         title: "Take Me Out",
         artist: "Franz Ferdinand",
-        references: [
-          { label: "Spotify", value: SPOTIFY_URL },
-          { label: "youtube", value: "https://youtu.be/elsewhere" },
-        ],
+        references: [{ label: "Spotify", value: SPOTIFY_URL }],
       },
     })
   ).json();
-  expect(created.references).toHaveLength(2);
+  expect(created.references).toHaveLength(1);
   await openLibrary(page);
   await cards(page).filter({ hasText: "Take Me Out" }).click();
   await sheet(page).getByRole("button", { name: "Edit" }).click();
-  // No Spotify chip (row exists) and no YouTube chip (label matches a row).
-  await expect(chips(page)).toHaveText(["YouTube Music", "Apple Music"]);
-  await chip(page, "YouTube Music").click();
-  await expect(sheet(page).getByTestId("link-row")).toHaveCount(3);
-  await expect(chips(page)).toHaveText(["Apple Music"]);
+  // No Spotify chip (row exists), and no YouTube Music or Apple Music chips ever.
+  await expect(chips(page)).toHaveText(["YouTube"]);
+  await chip(page, "YouTube").click();
+  await expect(sheet(page).getByTestId("link-row")).toHaveCount(2);
+  await expect(chips(page)).toHaveCount(0);
   // Nothing is saved until the form is.
   const stored = await (await api.get(`${base}/${created.id}`)).json();
-  expect(stored.references).toHaveLength(2);
+  expect(stored.references).toHaveLength(1);
 });
 
 test("no match shows no chip and no error, and saving still works", async ({
@@ -164,7 +158,7 @@ test("ranking: most used labels first, whitelist order breaks ties, order holds"
   page,
   testApi,
 }) => {
-  // youtu.be differs from the suggested YouTube host, so all four chips stay.
+  // youtu.be differs from the suggested YouTube host, so both chips stay.
   const source = "https://youtu.be/rankvid1";
   await testApi.seedMusicLink(source, {
     spotify: "https://open.spotify.com/track/rank",
@@ -177,7 +171,7 @@ test("ranking: most used labels first, whitelist order breaks ties, order holds"
     data: {
       title: "Other Song",
       references: [
-        { label: "Apple Music", value: "https://music.apple.com/us/song/a" },
+        { label: "Spotify", value: "https://open.spotify.com/track/a" },
         { label: "YouTube", value: "https://youtu.be/y" },
       ],
     },
@@ -185,9 +179,7 @@ test("ranking: most used labels first, whitelist order breaks ties, order holds"
   await api.post(base, {
     data: {
       title: "Another Song",
-      references: [
-        { label: "Apple Music", value: "https://music.apple.com/us/song/b" },
-      ],
+      references: [{ label: "YouTube", value: "https://youtu.be/z" }],
     },
   });
   await api.post(base, {
@@ -199,16 +191,10 @@ test("ranking: most used labels first, whitelist order breaks ties, order holds"
   await openLibrary(page);
   await cards(page).filter({ hasText: "Ranked Song" }).click();
   await sheet(page).getByRole("button", { name: "Edit" }).click();
-  // Apple Music (2 songs) leads YouTube (1), then the unused ones in whitelist order.
-  // Four chips fit on desktop; on narrow viewports the rest sit behind the dots chip.
+  // YouTube (2 songs) leads Spotify (1).
   await expect(chips(page).first()).toBeVisible();
   await revealAll(page);
-  await expect(chips(page)).toHaveText([
-    "Apple Music",
-    "YouTube",
-    "Spotify",
-    "YouTube Music",
-  ]);
+  await expect(chips(page)).toHaveText(["YouTube", "Spotify"]);
   // Chips wrap instead of scrolling: none spills past the sheet's right edge.
   const sheetBox = (await sheet(page).boundingBox())!;
   for (const box of await chips(page).evaluateAll((els) =>
@@ -219,21 +205,13 @@ test("ranking: most used labels first, whitelist order breaks ties, order holds"
 
   await chip(page, "YouTube").click();
   await revealAll(page);
-  await expect(chips(page)).toHaveText([
-    "Apple Music",
-    "Spotify",
-    "YouTube Music",
-  ]);
+  await expect(chips(page)).toHaveText(["Spotify"]);
   // Title and artist edits neither reorder the chips nor trigger a new lookup.
   await sheet(page).getByLabel("Artist").fill("Franz Ferdinand");
   await sheet(page).getByLabel("Title").fill("Ranked Song Two");
   await page.waitForTimeout(900);
   await revealAll(page);
-  await expect(chips(page)).toHaveText([
-    "Apple Music",
-    "Spotify",
-    "YouTube Music",
-  ]);
+  await expect(chips(page)).toHaveText(["Spotify"]);
   expect((await testApi.suggestionCalls()).musiclink).toEqual([source]);
 });
 
@@ -409,11 +387,11 @@ test("references-only editing shows chips, and a tap saves through Done", async 
   await cards(page).filter({ hasText: "Ref Only Song" }).click();
   const s = sheet(page);
   await s.getByRole("button", { name: "Change references" }).click();
-  await expect(chips(page)).toHaveText(["Spotify", "Apple Music"]);
+  await expect(chips(page)).toHaveText(["Spotify"]);
   await chip(page, "Spotify").click();
   await s.getByRole("button", { name: "Done" }).click();
   await expect(s.getByTestId("references-edit")).toHaveCount(0);
-  await expect(s.getByTestId("music-provider-button")).toBeVisible();
+  await expect(chip(page, "Spotify")).toHaveCount(0);
 });
 
 async function viewModeSong(
@@ -437,7 +415,7 @@ test("view mode shows chips without editing, and a tap saves the reference right
   const source = "https://youtu.be/viewmode1";
   const links = {
     spotify: "https://open.spotify.com/track/viewmode",
-    apple_music: "https://music.apple.com/us/song/viewmode",
+    youtube: "https://www.youtube.com/watch?v=viewmode",
   };
   await testApi.seedMusicLink(source, links);
   // Spotify becomes the lookup source once saved, and resolves to the same links.
@@ -447,7 +425,7 @@ test("view mode shows chips without editing, and a tap saves the reference right
   await cards(page).filter({ hasText: "View Mode Song" }).click();
   const s = sheet(page);
   await expect(s.getByTestId("references-edit")).toHaveCount(0);
-  await expect(chips(page)).toHaveText(["Spotify", "Apple Music"]);
+  await expect(chips(page)).toHaveText(["Spotify", "YouTube"]);
   // Chips share a wrapping row beneath the reference list.
   const list = await s.getByTestId("reference-link").last().boundingBox();
   const first = await chips(page).first().boundingBox();
@@ -474,8 +452,8 @@ test("view mode shows chips without editing, and a tap saves the reference right
     });
   });
   await chip(page, "Spotify").click();
-  await expect(s.getByTestId("music-provider-button")).toBeVisible();
-  await expect(chips(page)).toHaveText(["Apple Music"]);
+  await expect(chip(page, "Spotify")).toHaveCount(0);
+  await expect(chips(page)).toHaveText(["YouTube"]);
   await expect(s.getByTestId("references-edit")).toHaveCount(0);
   // Both chips (the tapped one and its sibling) were disabled during the save.
   expect(
@@ -535,11 +513,11 @@ test("a failed view mode save shows the error and keeps the chip, then a retry s
     "Could not save your changes",
   );
   await expect(chip(page, "Spotify")).toBeEnabled();
-  await expect(s.getByTestId("music-provider-button")).toHaveCount(0);
+  await expect(s.getByTestId("reference-link")).toHaveCount(1);
 
   await page.unroute("**/bands/*/songs/*", failPatch);
   await chip(page, "Spotify").click();
-  await expect(s.getByTestId("music-provider-button")).toBeVisible();
+  await expect(chip(page, "Spotify")).toHaveCount(0);
   await expect(chips(page)).toHaveCount(0);
   await expect(s.getByRole("alert")).toHaveCount(0);
 });
@@ -577,7 +555,7 @@ test("the pencils are disabled while a view mode chip save is in flight", async 
   await expect(headerPencil).toBeDisabled();
 
   release();
-  await expect(s.getByTestId("music-provider-button")).toBeVisible();
+  await expect(chip(page, "Spotify")).toHaveCount(0);
   await expect(sectionPencil).toBeEnabled();
   await expect(headerPencil).toBeEnabled();
   await page.unroute("**/bands/*/songs/*", holdPatch);
@@ -654,22 +632,28 @@ test("chips past two rows hide behind a dots chip that reveals them inline", asy
   testApi,
 }) => {
   await seedAll(testApi);
-  await page.setViewportSize({ width: 300, height: 800 });
+  await page.setViewportSize({ width: 240, height: 800 });
   await addFromSpotify(page);
   const s = sheet(page);
+  // The chords lookup adds an Ultimate Guitar chip once the title settles.
+  await s.getByLabel("Title").fill("Wonderwall");
+  await s.getByLabel("Artist").fill("");
   const more = s.getByTestId("suggestion-chips-more");
   await expect(more).toBeVisible();
   await expect(more).toHaveAttribute("aria-expanded", "false");
   const label = (await more.getAttribute("aria-label"))!;
   const hidden = Number(/Show (\d+) more suggestion/.exec(label)![1]);
-  // Spotify is already a row, so three suggestions exist in total.
-  expect(await chips(page).count()).toBe(3 - hidden);
+  const all = s.locator(
+    '[data-testid="suggestion-chip"], [data-testid="reference-chip-ultimate-guitar"]',
+  );
+  // Spotify is already a row, so YouTube and Ultimate Guitar are the two suggestions.
+  expect(await all.count()).toBe(2 - hidden);
   // Add row, the visible chips and the dots chip share two rows.
   const tops = async () =>
     new Set(
       await s
         .locator(
-          'button:has-text("Add row"), [data-testid="suggestion-chip"], [data-testid="suggestion-chips-more"]',
+          'button:has-text("Add row"), [data-testid="suggestion-chip"], [data-testid="reference-chip-ultimate-guitar"], [data-testid="suggestion-chips-more"]',
         )
         .evaluateAll((els) =>
           els.map((e) => Math.round(e.getBoundingClientRect().top)),
@@ -679,13 +663,9 @@ test("chips past two rows hide behind a dots chip that reveals them inline", asy
 
   await more.click();
   await expect(more).toHaveAttribute("aria-expanded", "true");
-  await expect(chips(page)).toHaveText([
-    "YouTube Music",
-    "YouTube",
-    "Apple Music",
-  ]);
+  await expect(all).toHaveText(["YouTube", "Ultimate Guitar"]);
   expect(await tops()).toBeGreaterThan(2);
   await more.click();
   await expect(more).toHaveAttribute("aria-expanded", "false");
-  expect(await chips(page).count()).toBe(3 - hidden);
+  expect(await all.count()).toBe(2 - hidden);
 });

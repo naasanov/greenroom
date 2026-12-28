@@ -165,41 +165,48 @@ export interface ResolveResult {
   candidates: SongCandidate[];
 }
 
+const SPOTIFY_REFERENCE = {
+  key: "spotify",
+  label: "Spotify",
+  musiclink: "spotify",
+  hosts: ["open.spotify.com", "spotify.link"],
+} as const;
+const YOUTUBE_MUSIC_REFERENCE = {
+  key: "youtubeMusic",
+  label: "YouTube Music",
+  musiclink: "youtube_music",
+  hosts: ["music.youtube.com"],
+} as const;
+const YOUTUBE_REFERENCE = {
+  key: "youtube",
+  label: "YouTube",
+  musiclink: "youtube",
+  hosts: ["www.youtube.com", "youtube.com", "m.youtube.com", "youtu.be"],
+} as const;
+const APPLE_MUSIC_REFERENCE = {
+  key: "appleMusic",
+  label: "Apple Music",
+  musiclink: "apple_music",
+  hosts: ["music.apple.com"],
+} as const;
+
 /**
  * The references MusicLink can suggest, in tie-break order. `musiclink` is the
- * MusicLink platform key and `hosts` the only hosts a value may use.
+ * MusicLink platform key and `hosts` the only hosts a value may use. YouTube
+ * Music and Apple Music are provider-button links, never suggestions.
  */
 export const SUGGESTIBLE_REFERENCES = [
-  {
-    key: "spotify",
-    label: "Spotify",
-    musiclink: "spotify",
-    hosts: ["open.spotify.com", "spotify.link"],
-  },
-  {
-    key: "youtubeMusic",
-    label: "YouTube Music",
-    musiclink: "youtube_music",
-    hosts: ["music.youtube.com"],
-  },
-  {
-    key: "youtube",
-    label: "YouTube",
-    musiclink: "youtube",
-    hosts: ["www.youtube.com", "youtube.com", "m.youtube.com", "youtu.be"],
-  },
-  {
-    key: "appleMusic",
-    label: "Apple Music",
-    musiclink: "apple_music",
-    hosts: ["music.apple.com"],
-  },
+  SPOTIFY_REFERENCE,
+  YOUTUBE_REFERENCE,
 ] as const;
 export type SuggestibleKey = (typeof SUGGESTIBLE_REFERENCES)[number]["key"];
 
-/** Every magic label key: the suggestible references plus Ultimate Guitar. */
+/** Every magic label key: the suggestible references, the provider-only ones and Ultimate Guitar. */
 export const MAGIC_REFERENCES = [
-  ...SUGGESTIBLE_REFERENCES,
+  SPOTIFY_REFERENCE,
+  YOUTUBE_MUSIC_REFERENCE,
+  YOUTUBE_REFERENCE,
+  APPLE_MUSIC_REFERENCE,
   {
     key: "ultimateGuitar",
     label: "Ultimate Guitar",
@@ -295,22 +302,88 @@ export function songProviderRows<R extends LabeledValue>(
   return out;
 }
 
+/** MusicLink platform key per provider. */
+export const MUSIC_PROVIDER_PLATFORMS: Record<MusicProvider, string> = {
+  spotify: SPOTIFY_REFERENCE.musiclink,
+  "youtube-music": YOUTUBE_MUSIC_REFERENCE.musiclink,
+  "apple-music": APPLE_MUSIC_REFERENCE.musiclink,
+};
+
+/** Every MusicLink platform the backend keeps: the suggestible references and the providers. */
+export const MUSICLINK_PLATFORMS: readonly string[] = [
+  ...new Set([
+    ...SUGGESTIBLE_REFERENCES.map((r) => r.musiclink),
+    ...Object.values(MUSIC_PROVIDER_PLATFORMS),
+  ]),
+];
+
+/** Links the backend resolved per provider; absent where MusicLink had none. */
+export type ProviderLinks = Partial<Record<MusicProvider, string>>;
+
+/** The provider links in a MusicLink result, keeping only https links on the provider's own hosts. */
+export function providerLinksFromPlatforms(
+  platforms: Readonly<Record<string, string>>,
+): ProviderLinks {
+  const out: ProviderLinks = {};
+  for (const p of MUSIC_PROVIDERS) {
+    const value = platforms[MUSIC_PROVIDER_PLATFORMS[p]];
+    const entry = MAGIC_REFERENCES.find(
+      (r) => r.key === PROVIDER_MAGIC_KEYS[p],
+    );
+    if (value && entry && validateMagicReferenceValue(entry, value)) {
+      out[p] = value;
+    }
+  }
+  return out;
+}
+
+/** A search on the provider for the song, used when no direct link is known. */
+export function providerSearchUrl(
+  provider: MusicProvider,
+  song: { title: string; artist: string | null },
+): string {
+  const q = encodeURIComponent(
+    [song.title, song.artist].filter(Boolean).join(" ").trim(),
+  );
+  switch (provider) {
+    case "spotify":
+      return `https://open.spotify.com/search/${q}`;
+    case "youtube-music":
+      return `https://music.youtube.com/search?q=${q}`;
+    case "apple-music":
+      return `https://music.apple.com/search?term=${q}`;
+  }
+}
+
 /**
- * The song's link per music provider, or null where it has none. Spotify
- * falls back to the stored track id when no row yields a link.
+ * The song's link per music provider; every provider has one. In order: the
+ * song's own reference row, the stored Spotify track id, the link the backend
+ * resolved, then a provider search for the title and artist.
  */
 export function songProviderLinks(
   refs: readonly LabeledValue[],
-  columns: { spotifyTrackId: string | null },
-  toHref?: (value: string) => string | null,
-): Record<MusicProvider, string | null> {
-  const rows = songProviderRows(refs, toHref);
+  song: {
+    title: string;
+    artist: string | null;
+    spotifyTrackId: string | null;
+  },
+  options: {
+    toHref?: (value: string) => string | null;
+    resolved?: ProviderLinks;
+  } = {},
+): Record<MusicProvider, string> {
+  const rows = songProviderRows(refs, options.toHref);
+  const link = (p: MusicProvider) =>
+    rows[p]?.href ??
+    (p === "spotify" && song.spotifyTrackId
+      ? spotifyTrackUrl(song.spotifyTrackId)
+      : null) ??
+    options.resolved?.[p] ??
+    providerSearchUrl(p, song);
   return {
-    spotify:
-      rows.spotify?.href ??
-      (columns.spotifyTrackId ? spotifyTrackUrl(columns.spotifyTrackId) : null),
-    "youtube-music": rows["youtube-music"]?.href ?? null,
-    "apple-music": rows["apple-music"]?.href ?? null,
+    spotify: link("spotify"),
+    "youtube-music": link("youtube-music"),
+    "apple-music": link("apple-music"),
   };
 }
 
@@ -431,6 +504,12 @@ export interface ReferenceSuggestion {
   key: SuggestibleKey;
   label: string;
   value: string;
+}
+
+/** The suggest-references response: chips for the form and per-provider links for the open button. */
+export interface SuggestReferencesResult {
+  suggestions: ReferenceSuggestion[];
+  providerLinks: ProviderLinks;
 }
 
 export const importPlaylistSchema = z.object({

@@ -53,6 +53,16 @@ test("provider links leave the references list and become one button", async ({
   await openSong(page, "Provider Song");
   const s = sheet(page);
   await expect(button(page)).toHaveText("Open in music app");
+  // The button sits above the Reference section, not inside it.
+  const section = s.locator("section", {
+    has: page.getByRole("heading", { name: "Reference" }),
+  });
+  await expect(section.getByTestId("music-provider-button")).toHaveCount(0);
+  const buttonBox = (await button(page).boundingBox())!;
+  const headingBox = (await section
+    .getByRole("heading", { name: "Reference" })
+    .boundingBox())!;
+  expect(buttonBox.y + buttonBox.height).toBeLessThanOrEqual(headingBox.y);
   await expect(s.getByTestId("reference-link")).toHaveCount(1);
   await expect(s.getByTestId("reference-link")).toContainText("Chart");
   await expect(s.getByText("open.spotify.com")).toHaveCount(0);
@@ -80,6 +90,9 @@ test("the first tap asks for a music app, saves it, and opens the link", async (
     "YouTube Music",
     "Apple Music",
   ]);
+  for (const p of ["spotify", "youtube-music", "apple-music"]) {
+    await expect(menu.locator(`svg[data-provider-icon="${p}"]`)).toHaveCount(1);
+  }
   const pick = menu.getByRole("menuitem", { name: "YouTube Music" });
   await expect(pick).toHaveAttribute("href", YT_MUSIC);
   await expect(pick).toHaveAttribute("target", "_blank");
@@ -103,7 +116,7 @@ test("the first tap asks for a music app, saves it, and opens the link", async (
   await expect(button(page)).toHaveText("Open in YouTube Music");
 });
 
-test("the first-use picker disables apps the song has no link for", async ({
+test("the first-use picker opens every app from stored links, with no references", async ({
   page,
   testApi,
   db,
@@ -111,21 +124,61 @@ test("the first-use picker disables apps the song has no link for", async ({
   await createSong(testApi, "Half Song", [
     { label: "Spotify", value: SPOTIFY },
   ]);
+  // The backend already holds this track's other links from MusicLink.
+  await testApi.seedMusicLink(SPOTIFY, {
+    youtube_music: YT_MUSIC,
+    apple_music: APPLE,
+  });
   await openSong(page, "Half Song");
   await button(page).click();
-  const none = page
-    .getByRole("menu")
-    .getByRole("menuitem", { name: "Apple Music (no link)" });
-  await expect(none).toHaveAttribute("aria-disabled", "true");
-  await expect(none).not.toHaveAttribute("href", /.*/);
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: "Spotify" })).toHaveAttribute(
+    "href",
+    SPOTIFY,
+  );
   await expect(
-    page.getByRole("menu").getByRole("menuitem", { name: "Spotify" }),
-  ).toHaveAttribute("href", SPOTIFY);
+    menu.getByRole("menuitem", { name: "YouTube Music" }),
+  ).toHaveAttribute("href", YT_MUSIC);
+  await expect(
+    menu.getByRole("menuitem", { name: "Apple Music" }),
+  ).toHaveAttribute("href", APPLE);
+  await expect(menu).not.toContainText("(no link)");
   const [row] = await db
     .select({ p: users.musicProvider })
     .from(users)
     .where(eq(users.id, USERS.ava.id));
   expect(row?.p ?? null).toBeNull();
+});
+
+test("a song with no links anywhere opens a provider search from its title", async ({
+  page,
+  testApi,
+  db,
+}) => {
+  await createSong(testApi, "Plain Song", [
+    { label: "Chart", value: "https://charts.example.com/plain" },
+  ]);
+  await setProvider(db, "apple-music");
+  await openSong(page, "Plain Song");
+  await expect(sheet(page).getByTestId("reference-link")).toHaveCount(1);
+  await expect(button(page)).toHaveText("Open in Apple Music");
+  await expect(button(page)).toHaveAttribute(
+    "href",
+    "https://music.apple.com/search?term=Plain%20Song",
+  );
+  await sheet(page)
+    .getByRole("button", { name: "Open in another music app" })
+    .click();
+  const items = page.getByRole("menu").getByRole("menuitem");
+  await expect(items).toHaveText(["Open in Spotify", "Open in YouTube Music"]);
+  await expect(items.nth(0)).toHaveAttribute(
+    "href",
+    "https://open.spotify.com/search/Plain%20Song",
+  );
+  await expect(items.nth(1)).toHaveAttribute(
+    "href",
+    "https://music.youtube.com/search?q=Plain%20Song",
+  );
 });
 
 for (const [provider, label, href] of [
@@ -178,7 +231,7 @@ test("the menu opens the same song in another provider", async ({
   expect(row?.p).toBe("spotify");
 });
 
-test("a song without the chosen provider's link lists the ones it has", async ({
+test("the chosen provider opens the backend's stored link, not a reference row", async ({
   page,
   testApi,
   db,
@@ -187,35 +240,43 @@ test("a song without the chosen provider's link lists the ones it has", async ({
     { label: "Spotify", value: SPOTIFY },
     { label: "YouTube Music", value: YT_MUSIC },
   ]);
+  await testApi.seedMusicLink(SPOTIFY, { apple_music: APPLE });
   await setProvider(db, "apple-music");
   await openSong(page, "Partial Song");
   await expect(button(page)).toHaveText("Open in Apple Music");
-  await expect(button(page)).not.toHaveAttribute("href", /.*/);
-  await button(page).click();
-  const menu = page.getByRole("menu");
-  await expect(menu).toContainText("No Apple Music link");
-  await expect(menu).toContainText("Spotify, YouTube Music");
-  await expect(menu.getByRole("menuitem")).toHaveText([
-    "Open in Spotify",
-    "Open in YouTube Music",
-  ]);
-  await expect(
-    menu.getByRole("menuitem", { name: "Open in Spotify" }),
-  ).toHaveAttribute("href", SPOTIFY);
+  await expect(button(page)).toHaveAttribute("href", APPLE);
+  await expect(button(page)).toHaveAttribute("target", "_blank");
+  await expect(sheet(page).getByTestId("reference-link")).toHaveCount(0);
 });
 
-test("a song with no provider links shows no button", async ({
+for (const [provider, name] of [
+  ["spotify", "Spotify"],
+  ["youtube-music", "YouTube Music"],
+  ["apple-music", "Apple Music"],
+] as const) {
+  test(`the button shows the ${name} icon once ${name} is chosen`, async ({
+    page,
+    testApi,
+    db,
+  }) => {
+    await createSong(testApi, "Icon Song", ALL_LINKS);
+    await setProvider(db, provider);
+    await openSong(page, "Icon Song");
+    const icons = button(page).locator("svg[data-provider-icon]");
+    await expect(icons).toHaveCount(1);
+    await expect(icons).toHaveAttribute("data-provider-icon", provider);
+  });
+}
+
+test("the button has a neutral icon until a provider is chosen", async ({
   page,
   testApi,
-  db,
 }) => {
-  await createSong(testApi, "Plain Song", [
-    { label: "Chart", value: "https://charts.example.com/plain" },
-  ]);
-  await setProvider(db, "spotify");
-  await openSong(page, "Plain Song");
-  await expect(sheet(page).getByTestId("reference-link")).toHaveCount(1);
-  await expect(button(page)).toHaveCount(0);
+  await createSong(testApi, "Neutral Song", ALL_LINKS);
+  await openSong(page, "Neutral Song");
+  await expect(button(page)).toHaveText("Open in music app");
+  await expect(button(page).locator("svg")).toHaveCount(1);
+  await expect(button(page).locator("svg[data-provider-icon]")).toHaveCount(0);
 });
 
 test("a song with only a stored Spotify track id still gets the button", async ({

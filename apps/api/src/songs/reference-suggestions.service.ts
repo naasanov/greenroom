@@ -3,8 +3,10 @@ import { eq } from "drizzle-orm";
 import { songLinkCache, type Database } from "@greenroom/db";
 import {
   SUGGESTIBLE_REFERENCES,
+  providerLinksFromPlatforms,
   type ReferenceSuggestion,
   type SuggestReferences,
+  type SuggestReferencesResult,
 } from "@greenroom/shared";
 import { DRIZZLE } from "../db/db.constants.js";
 import {
@@ -41,14 +43,14 @@ export class ReferenceSuggestionsService {
     private readonly state: SuggestionLookupState,
   ) {}
 
-  async suggest(input: SuggestReferences): Promise<ReferenceSuggestion[]> {
+  async suggest(input: SuggestReferences): Promise<SuggestReferencesResult> {
     const links = await this.streamingLinks(input.sourceUrl);
-    const out: ReferenceSuggestion[] = [];
+    const suggestions: ReferenceSuggestion[] = [];
     for (const ref of SUGGESTIBLE_REFERENCES) {
       const value = links[ref.musiclink];
-      if (value) out.push({ key: ref.key, label: ref.label, value });
+      if (value) suggestions.push({ key: ref.key, label: ref.label, value });
     }
-    return out;
+    return { suggestions, providerLinks: providerLinksFromPlatforms(links) };
   }
 
   private async streamingLinks(sourceUrl?: string): Promise<MusicLinkLinks> {

@@ -24,7 +24,7 @@ import {
   type SongDetail,
   type SongSort,
   type SongSummary,
-  type ReferenceSuggestion,
+  type SuggestReferencesResult,
   type UpdateSong,
 } from "@greenroom/shared";
 import { api, getApiUrl, isApiError, readApiError } from "@/lib/api";
@@ -213,21 +213,19 @@ export function useResolveSong(bandId: string, input: string) {
   });
 }
 
-/** Whitelisted suggestions for a source link; no request without an allowed link. */
+/** Whitelisted suggestions and per-provider links for a source link; no request without an allowed link. */
 export function useSuggestedReferences(
   bandId: string,
   sourceUrl: string | null,
 ) {
   return useQuery({
     queryKey: ["bands", bandId, "song-suggest-references", sourceUrl] as const,
-    queryFn: async () => {
-      const res = await api(`/bands/${bandId}/songs/suggest-references`, {
+    queryFn: () =>
+      api(`/bands/${bandId}/songs/suggest-references`, {
         method: "POST",
         body: { sourceUrl },
-        schema: typed<{ suggestions: ReferenceSuggestion[] }>(),
-      });
-      return res.suggestions;
-    },
+        schema: typed<SuggestReferencesResult>(),
+      }),
     enabled: !!sourceUrl,
     retry: false,
     staleTime: 60_000,

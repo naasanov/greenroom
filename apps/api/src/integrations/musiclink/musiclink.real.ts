@@ -1,5 +1,5 @@
 import { Logger } from "@nestjs/common";
-import { SUGGESTIBLE_REFERENCES } from "@greenroom/shared";
+import { MUSICLINK_PLATFORMS } from "@greenroom/shared";
 import type {
   MusicLinkAdapter,
   MusicLinkLinks,
@@ -67,10 +67,10 @@ export class RealMusicLinkAdapter implements MusicLinkAdapter {
         return { links: null };
       }
       const out: MusicLinkLinks = {};
-      for (const ref of SUGGESTIBLE_REFERENCES) {
-        const url = track.platforms?.[ref.musiclink];
+      for (const platform of MUSICLINK_PLATFORMS) {
+        const url = track.platforms?.[platform];
         if (typeof url === "string" && /^https:\/\//i.test(url)) {
-          out[ref.musiclink] = url;
+          out[platform] = url;
         }
       }
       return { links: out };

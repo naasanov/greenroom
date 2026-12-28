@@ -5,6 +5,7 @@ import {
   isSuggestionSourceUrl,
   validateMagicReferenceValue,
   songSortSchema,
+  spotifyTrackUrl,
   youtubeVideoId,
   type MagicReference,
   type ReferenceSuggestion,
@@ -124,6 +125,21 @@ export function sourceUrlOf(rows: { value: string }[]): string | null {
     urls[0] ??
     null
   );
+}
+
+/** The link to resolve a song's other provider links from: Spotify first, then any allowed streaming link. */
+export function providerSourceUrl(song: {
+  references: { value: string }[];
+  spotifyTrackId: string | null;
+  youtubeUrl: string | null;
+}): string | null {
+  const fromRows = sourceUrlOf(song.references);
+  if (fromRows && new URL(fromRows).hostname === "open.spotify.com") {
+    return fromRows;
+  }
+  if (song.spotifyTrackId) return spotifyTrackUrl(song.spotifyTrackId);
+  const yt = song.youtubeUrl?.trim();
+  return fromRows ?? (yt && isSuggestionSourceUrl(yt) ? yt : null);
 }
 
 const hostOfUrl = (value: string): string | null => {

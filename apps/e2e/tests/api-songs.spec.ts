@@ -553,6 +553,7 @@ test("suggest-references returns whitelisted links, never saved", async ({
   await testApi.seedMusicLink(source, {
     apple_music: "https://music.apple.com/x",
     youtube_music: "https://music.youtube.com/watch?v=x",
+    youtube: "https://www.youtube.com/watch?v=x",
     tidal: "https://tidal.com/x",
     deezer: "https://deezer.com/x",
   });
@@ -564,25 +565,27 @@ test("suggest-references returns whitelisted links, never saved", async ({
     },
   });
   expect(hit.status()).toBe(200);
-  // Whitelist order; tidal and deezer are never returned.
-  expect((await hit.json()).suggestions).toEqual([
+  // Suggestions are YouTube and Spotify only; YouTube Music and Apple Music
+  // come back as provider links for the open button, never as suggestions.
+  const body = await hit.json();
+  expect(body.suggestions).toEqual([
     {
-      key: "youtubeMusic",
-      label: "YouTube Music",
-      value: "https://music.youtube.com/watch?v=x",
-    },
-    {
-      key: "appleMusic",
-      label: "Apple Music",
-      value: "https://music.apple.com/x",
+      key: "youtube",
+      label: "YouTube",
+      value: "https://www.youtube.com/watch?v=x",
     },
   ]);
+  expect(body.providerLinks).toEqual({
+    "youtube-music": "https://music.youtube.com/watch?v=x",
+    "apple-music": "https://music.apple.com/x",
+  });
 
   // No source link, or an unseeded one (MusicLink's empty result), is no match.
   const miss = await api.post(`${base}/suggest-references`, {
     data: { title: "Totally Original" },
   });
   expect((await miss.json()).suggestions).toEqual([]);
+  expect((await miss.json()).providerLinks).toEqual({});
   const empty = await api.post(`${base}/suggest-references`, {
     data: { title: "T", sourceUrl: "https://open.spotify.com/track/none" },
   });
