@@ -129,7 +129,7 @@ export function DriveLinkSuggestion({
       data-testid="drive-link-suggestion"
       className="flex flex-col gap-2 rounded-xl bg-muted px-3 py-2 text-sm"
     >
-      <p>This file is in the band Drive. Link it to the song instead?</p>
+      <p className="truncate">Link this band Drive file to the song?</p>
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
