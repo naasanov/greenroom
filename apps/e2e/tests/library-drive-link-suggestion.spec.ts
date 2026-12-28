@@ -181,6 +181,35 @@ test("Keep as link hides the suggestion and the reference saves as typed", async
   expect(await songFileNames()).toEqual([]);
 });
 
+test("Keep as link is remembered for that link when the editor is reopened", async ({
+  page,
+}) => {
+  const otherId = (
+    await fake.external({
+      action: "add",
+      name: "Other.pdf",
+      parentId: (await fake.byName("Band stuff"))!.id,
+      mimeType: "application/pdf",
+      content: "other",
+    })
+  ).id;
+  await setReferences([
+    { label: "My chart", value: fileUrl(chartId) },
+    { label: "Other", value: fileUrl(otherId) },
+  ]);
+  await editReferences(page);
+  await expect(suggestion(page)).toHaveCount(2);
+  await suggestion(page)
+    .first()
+    .getByRole("button", { name: "Keep as link" })
+    .click();
+  await expect(suggestion(page)).toHaveCount(1);
+  await page.reload();
+  await editReferences(page);
+  // Only the link that was not kept still offers the suggestion.
+  await expect(suggestion(page)).toHaveCount(1);
+});
+
 test("typing a link suggests only for items inside the band Drive", async ({
   page,
 }) => {

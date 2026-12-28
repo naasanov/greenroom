@@ -12,10 +12,23 @@ import {
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { useDebounced } from "./use-debounced";
 
+const keptKey = (songId: string, itemId: string) =>
+  `greenroom:keep-link:${songId}:${itemId}`;
+
+function readKept(songId: string, itemId: string | null): boolean {
+  if (!itemId || typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(keptKey(songId, itemId)) === "1";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Offers to link the song to the Drive file or folder a reference row points at
  * (a Google link or a greenroom Files link), when that item is inside the band's Drive. Renders nothing for any other value.
- * Linking drops the row through `onLinked`; keeping the link hides the offer for that item.
+ * Linking drops the row through `onLinked`; keeping the link hides the offer for that
+ * song and item from then on, remembered in this browser.
  */
 export function DriveLinkSuggestion({
   bandId,
@@ -64,7 +77,8 @@ export function DriveLinkSuggestion({
     }
   });
 
-  if (!itemId || !item.data || kept === itemId) return null;
+  if (!itemId || !item.data || kept === itemId || readKept(songId, itemId))
+    return null;
   return (
     <div
       data-testid="drive-link-suggestion"
@@ -85,7 +99,14 @@ export function DriveLinkSuggestion({
           size="sm"
           variant="outline"
           disabled={link.pending}
-          onClick={() => setKept(itemId)}
+          onClick={() => {
+            try {
+              window.localStorage.setItem(keptKey(songId, itemId), "1");
+            } catch {
+              // Storage unavailable: the choice holds until this component unmounts.
+            }
+            setKept(itemId);
+          }}
         >
           Keep as link
         </Button>
