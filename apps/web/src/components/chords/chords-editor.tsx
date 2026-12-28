@@ -22,15 +22,17 @@ Chorus:
 C    G
 Sing it loud`;
 
-/** Plain-text chord editor with a live preview; chords sit on the line above the lyrics. */
+/** Fullscreen plain-text chord editor: editor left and live preview right on md+, stacked below. */
 export function ChordsEditor({
   bandId,
   songId,
+  title,
   existing,
   onClose,
 }: {
   bandId: string;
   songId: string;
+  title: string;
   existing: SongChordSheet | null;
   onClose: () => void;
 }) {
@@ -44,11 +46,17 @@ export function ChordsEditor({
   const empty = text.trim() === "";
 
   return (
-    <div data-testid="chords-editor" className="flex min-h-full flex-col">
-      <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
-        <h3 className="text-sm font-semibold">
-          {existing ? "Edit chords" : "Write chords"}
-        </h3>
+    <div
+      data-testid="chords-editor"
+      className="fixed inset-0 z-50 flex flex-col bg-background text-foreground"
+    >
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
+        <div className="min-w-0">
+          <h1 className="truncate text-sm font-semibold">
+            {existing ? "Edit chords" : "Write chords"}
+          </h1>
+          <p className="truncate text-xs text-muted-foreground">{title}</p>
+        </div>
         <div className="flex items-center gap-2">
           <Button
             type="button"
@@ -70,47 +78,57 @@ export function ChordsEditor({
           </Button>
         </div>
       </div>
-      <div className="flex flex-col gap-3 p-4">
-        <p className="text-sm text-muted-foreground">
-          Put chords on the line above the lyrics. Section names like [Verse] or
-          Chorus: go on their own line.
-        </p>
-        <Textarea
-          data-testid="chords-editor-text"
-          aria-label="Chords and lyrics"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={PLACEHOLDER}
-          spellCheck={false}
-          autoCapitalize="off"
-          autoCorrect="off"
-          className="min-h-48 font-mono text-sm whitespace-pre"
-        />
-        {save.isError ? (
-          <p role="alert" className="text-sm text-destructive">
-            Could not save the chords. Please try again.
-          </p>
-        ) : null}
-        <p className="text-xs font-medium text-muted-foreground">Preview</p>
+      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-2 md:overflow-hidden">
         <div
-          data-testid="chords-editor-preview"
-          className="overflow-x-auto rounded-xl border bg-card p-3"
+          data-testid="chords-editor-pane"
+          className="flex flex-col gap-3 p-4 md:min-h-0 md:overflow-y-auto md:border-r"
         >
-          {empty ? (
-            <p className="text-sm text-muted-foreground">
-              Nothing to preview yet.
+          <p className="text-sm text-muted-foreground">
+            Put chords on the line above the lyrics. Section names like [Verse]
+            or Chorus: go on their own line.
+          </p>
+          <Textarea
+            data-testid="chords-editor-text"
+            aria-label="Chords and lyrics"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={PLACEHOLDER}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            className="min-h-48 font-mono text-sm whitespace-pre md:min-h-80 md:flex-1"
+          />
+          {save.isError ? (
+            <p role="alert" className="text-sm text-destructive">
+              Could not save the chords. Please try again.
             </p>
-          ) : (
-            <ChordSheetView
-              sheet={preview}
-              semitones={0}
-              preferFlats={false}
-              fontSize={14}
-              lyricsOnly={false}
-              theme={appTheme}
-              twoColumns={false}
-            />
-          )}
+          ) : null}
+        </div>
+        <div
+          data-testid="chords-editor-preview-pane"
+          className="flex flex-col gap-3 p-4 md:min-h-0 md:overflow-y-auto"
+        >
+          <p className="text-xs font-medium text-muted-foreground">Preview</p>
+          <div
+            data-testid="chords-editor-preview"
+            className="overflow-x-auto rounded-xl border bg-card p-3"
+          >
+            {empty ? (
+              <p className="text-sm text-muted-foreground">
+                Nothing to preview yet.
+              </p>
+            ) : (
+              <ChordSheetView
+                sheet={preview}
+                semitones={0}
+                preferFlats={false}
+                fontSize={14}
+                lyricsOnly={false}
+                theme={appTheme}
+                twoColumns={false}
+              />
+            )}
+          </div>
         </div>
       </div>
     </div>
