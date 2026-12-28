@@ -1,47 +1,14 @@
 "use client";
 
-import { Loader2, Music } from "lucide-react";
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { EmptyState } from "@/components/app/empty-state";
+import {
+  ChordsMessage,
+  ChordsPending,
+} from "@/components/chords/chords-page-states";
 import { ChordsReader } from "@/components/chords/chords-reader";
-import { Button } from "@/components/ui/button";
 import { useCurrentBand } from "@/lib/current-band";
 import { useChordSheet, useChordsIndex } from "@/lib/queries/chords";
 import { useSongDetail } from "@/lib/queries/songs";
-
-function Message({
-  title,
-  description,
-}: {
-  title: string;
-  description: string;
-}) {
-  return (
-    <EmptyState
-      className="py-24"
-      icon={Music}
-      title={title}
-      description={description}
-      action={
-        <Button asChild variant="secondary">
-          <Link href="/library">Back to Music Library</Link>
-        </Button>
-      }
-    />
-  );
-}
-
-function Pending() {
-  return (
-    <div className="flex justify-center py-24">
-      <Loader2
-        aria-label="Loading"
-        className="size-6 animate-spin text-muted-foreground"
-      />
-    </div>
-  );
-}
 
 function ChordsPageBody({
   bandId,
@@ -57,24 +24,24 @@ function ChordsPageBody({
   const sheet = useChordSheet(bandId, songId, enabled);
 
   if (index.isPending || (enabled && (song.isPending || sheet.isPending)))
-    return <Pending />;
+    return <ChordsPending />;
   if (!enabled)
     return (
-      <Message
+      <ChordsMessage
         title="Chords aren't available"
         description="Chords aren't turned on for this band."
       />
     );
   if (song.isError || !song.data)
     return (
-      <Message
+      <ChordsMessage
         title="Song not found"
         description="This song doesn't exist or you don't have access."
       />
     );
   if (sheet.isError || !sheet.data)
     return (
-      <Message
+      <ChordsMessage
         title="No chords for this song yet"
         description="Add chords from the song's page in the library."
       />
@@ -99,6 +66,6 @@ function ChordsPageBody({
 export default function SongChordsPage() {
   const { songId } = useParams<{ songId: string }>();
   const { currentBand } = useCurrentBand();
-  if (!currentBand) return <Pending />;
+  if (!currentBand) return <ChordsPending />;
   return <ChordsPageBody bandId={currentBand.id} songId={songId} />;
 }
