@@ -9,6 +9,7 @@ import { openMediaView } from "@/components/media/media-gallery-page";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { EntryVisual } from "./file-icon";
+import { useEntryDnd } from "./files-dnd";
 import {
   entryHref,
   formatGigDate,
@@ -175,9 +176,12 @@ export function FileRow(props: EntryProps) {
   const mobileMeta = entry.gig
     ? ""
     : [modified, size].filter(Boolean).join(" · ");
+  const dnd = useEntryDnd(entry);
   return (
     <li
+      {...dnd.props}
       data-testid="file-row"
+      data-move-over={dnd.over || undefined}
       {...dropProps(entry, props.dropActive)}
       data-name={displayName(entry)}
       data-kind={entry.kind}
@@ -190,7 +194,9 @@ export function FileRow(props: EntryProps) {
       className={cn(
         "grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b px-2 py-1 last:border-b-0 md:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_8rem_5rem_2.75rem] md:px-3",
         selected && "bg-primary/10",
-        props.dropActive && "bg-primary/15 ring-2 ring-primary ring-inset",
+        (props.dropActive || dnd.over) &&
+          "bg-primary/15 ring-2 ring-primary ring-inset",
+        dnd.dragging && "opacity-40",
       )}
     >
       <Activator
@@ -243,9 +249,12 @@ export function FileRow(props: EntryProps) {
 export function FileTile(props: EntryProps) {
   const { bandId, entry, selecting, selected, compact } = props;
   const gigDate = entry.gig ? formatGigDate(entry.gig.date) : "";
+  const dnd = useEntryDnd(entry);
   return (
     <li
+      {...dnd.props}
       data-testid="file-tile"
+      data-move-over={dnd.over || undefined}
       {...dropProps(entry, props.dropActive)}
       data-name={displayName(entry)}
       data-kind={entry.kind}
@@ -257,7 +266,9 @@ export function FileTile(props: EntryProps) {
       }}
       className={cn(
         "flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card",
-        (selected || props.dropActive) && "border-primary ring-2 ring-primary",
+        (selected || props.dropActive || dnd.over) &&
+          "border-primary ring-2 ring-primary",
+        dnd.dragging && "opacity-40",
       )}
     >
       <Activator

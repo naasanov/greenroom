@@ -7,6 +7,10 @@ export const FILES_ERROR_CODES = {
   gigAlreadyHasFolder: "GIG_ALREADY_HAS_FOLDER",
   folderAlreadyLinked: "FILES_FOLDER_ALREADY_LINKED",
   useGigMedia: "FILES_USE_GIG_MEDIA",
+  moveProtected: "FILES_MOVE_PROTECTED",
+  moveInvalidTarget: "FILES_MOVE_INVALID_TARGET",
+  zipTooLarge: "FILES_ZIP_TOO_LARGE",
+  zipEmpty: "FILES_ZIP_EMPTY",
 } as const;
 
 /** Most entries one folder listing returns; `truncated` is set beyond it. */

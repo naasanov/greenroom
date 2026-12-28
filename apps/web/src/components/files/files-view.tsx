@@ -2,9 +2,11 @@
 
 import {
   CheckSquare,
+  Download,
   ExternalLink,
   FolderOpen,
   FolderPlus,
+  FolderTree,
   Grid2x2,
   Grid3x3,
   List,
@@ -47,6 +49,11 @@ import { FileRow, FileTile, type EntryProps } from "./file-entry";
 import { FilesSkeleton } from "./files-skeleton";
 import { FileViewer } from "./file-viewer";
 import { Toast } from "./files-toast";
+import { dragGroup } from "./drag-group";
+import { FilesDnd } from "./files-dnd";
+import { MoveFolderDrawer } from "./move-folder-drawer";
+import { useFilesDownload } from "./use-files-download";
+import { useFilesMove } from "./use-files-move";
 import { useFileDownload } from "./use-file-download";
 import {
   driveOpenUrl,
@@ -197,6 +204,10 @@ export function FilesView({
     else file.open(e.id);
   };
 
+  const mover = useFilesMove(bandId, setToast, stopSelecting);
+  const filesDownload = useFilesDownload(bandId, setToast);
+  const busy = mover.pending || filesDownload.pending;
+
   const actions: EntryActions = {
     onOpen: (e) => {
       const href = entryHref(e);
@@ -208,7 +219,8 @@ export function FilesView({
       setNameError(null);
       setNameDialog({ kind: "rename", fileId: e.id, name: e.name });
     },
-    onDownload: (e) => void downloadFile(e),
+    onDownload: (e) => void filesDownload.download([e]),
+    onMove: (e) => mover.open([e]),
     onLinkSongs: (e) => {
       setLinkError(null);
       setLinkTarget({ entries: [e], mode: "replace" });
@@ -529,7 +541,16 @@ export function FilesView({
             dropTarget === folderId && "ring-2 ring-primary ring-offset-2",
           )}
         >
-          {body}
+          <FilesDnd
+            countFor={(id) =>
+              dragGroup(id, items, selecting ? selected : null).length
+            }
+            onDrop={(id, folder) =>
+              void mover.dropOn(id, folder, items, selecting ? selected : null)
+            }
+          >
+            {body}
+          </FilesDnd>
         </div>
       </div>
 
@@ -559,22 +580,42 @@ export function FilesView({
         onClear={stopSelecting}
         actions={[
           {
+            key: "download",
+            label: "Download",
+            icon: <Download />,
+            disabled: busy,
+            onSelect: () => void filesDownload.download(selectedEntries),
+          },
+          {
             key: "link-songs",
             label: "Link to songs",
             icon: <Music2 />,
+            overflow: true,
+            disabled: busy,
             onSelect: () => {
               setLinkError(null);
               setLinkTarget({ entries: selectedEntries, mode: "add" });
             },
           },
           {
+            key: "move",
+            label: "Move to folder",
+            icon: <FolderTree />,
+            overflow: true,
+            disabled: busy,
+            onSelect: () => mover.open(selectedEntries),
+          },
+          {
             key: "trash",
             label: "Move to trash",
             icon: <Trash2 />,
             destructive: true,
+            disabled: busy,
             onSelect: () => setTrashTargets(selectedEntries),
           },
         ]}
+        // Icon-only keeps the bar compact beside the three-dots menu.
+        labels={false}
       />
 
       <NameDialog
@@ -613,6 +654,16 @@ export function FilesView({
         error={linkError}
         onClose={() => setLinkTarget(null)}
         onSave={saveSongLinks}
+      />
+      <MoveFolderDrawer
+        bandId={bandId}
+        targets={mover.targets}
+        currentFolderId={data?.folder.id ?? folderId}
+        startAt={folderId}
+        saving={mover.pending}
+        error={mover.error}
+        onMove={(to) => void mover.submit(to)}
+        onClose={mover.close}
       />
       {viewerIndex >= 0 ? (
         <FileViewer

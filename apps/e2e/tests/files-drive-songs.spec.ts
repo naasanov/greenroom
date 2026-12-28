@@ -144,8 +144,9 @@ test("selection mode links songs to every selected file and keeps existing links
   await page.getByRole("button", { name: "Select stage-plot.png" }).click();
   await page
     .getByTestId("selection-bar")
-    .getByRole("button", { name: "Link to songs" })
+    .getByRole("button", { name: "More actions" })
     .click();
+  await page.getByRole("menuitem", { name: "Link to songs" }).click();
 
   const drawer = page.getByRole("dialog", { name: "Link to songs" });
   await expect(
