@@ -6,6 +6,7 @@ import {
   isMusicProviderReference,
   isSpotifyShortLink,
   songProviderLinks,
+  songProviderRows,
   spotifyReferenceUrl,
   spotifyTrackIdFromUrl,
   youtubeMusicReferenceUrl,
@@ -156,4 +157,44 @@ test("isMusicProviderReference is true for provider labels only, not YouTube", (
   assert.equal(isMusicProviderReference("YouTube Music"), true);
   assert.equal(isMusicProviderReference("YouTube"), false);
   assert.equal(isMusicProviderReference("Chart"), false);
+});
+
+const httpOnly = (v: string) => (/^https?:\/\//.test(v) ? v : null);
+
+test("songProviderLinks takes the first row per provider that yields a link", () => {
+  const refs = [
+    { label: "Spotify", value: "not a link" },
+    { label: "Spotify", value: "https://open.spotify.com/track/second" },
+    { label: "Spotify", value: "https://open.spotify.com/track/third" },
+    { label: "Apple Music", value: "nope" },
+  ];
+  assert.deepEqual(
+    songProviderLinks(refs, { spotifyTrackId: "abc" }, httpOnly),
+    {
+      spotify: "https://open.spotify.com/track/second",
+      "youtube-music": null,
+      "apple-music": null,
+    },
+  );
+  assert.equal(
+    songProviderLinks(
+      [{ label: "Spotify", value: "nope" }],
+      {
+        spotifyTrackId: "abc",
+      },
+      httpOnly,
+    ).spotify,
+    "https://open.spotify.com/track/abc",
+  );
+});
+
+test("songProviderRows returns only the rows the button uses", () => {
+  const bad = { id: "1", label: "Spotify", value: "not a link" };
+  const used = { id: "2", label: "spotify", value: "https://a.test/s" };
+  const dup = { id: "3", label: "Spotify", value: "https://a.test/dup" };
+  const yt = { id: "4", label: "YouTube", value: "https://a.test/yt" };
+  const rows = songProviderRows([bad, used, dup, yt], httpOnly);
+  assert.deepEqual(Object.keys(rows), ["spotify"]);
+  assert.equal(rows.spotify?.row, used);
+  assert.equal(rows.spotify?.href, "https://a.test/s");
 });

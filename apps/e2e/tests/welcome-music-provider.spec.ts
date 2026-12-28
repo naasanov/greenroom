@@ -30,7 +30,7 @@ test("onboarding can be continued without choosing a music app", async ({
   expect(await providerOf(db)).toBeNull();
 });
 
-test("onboarding saves the picked music app and offers no connection for non-Spotify apps", async ({
+test("onboarding saves the picked music app and offers no connection for Apple Music", async ({
   page,
   db,
 }) => {
@@ -38,6 +38,7 @@ test("onboarding saves the picked music app and offers no connection for non-Spo
   const section = page.getByTestId("welcome-music-provider");
   await section.getByRole("radio", { name: "Apple Music" }).click();
   await expect(page.getByTestId("welcome-spotify-connect")).toHaveCount(0);
+  await expect(page.getByTestId("welcome-youtube-connect")).toHaveCount(0);
   await section.getByRole("radio", { name: "YouTube Music" }).click();
   await expect(page.getByTestId("welcome-spotify-connect")).toHaveCount(0);
   await page.getByRole("button", { name: "Continue" }).click();
@@ -62,6 +63,41 @@ test("choosing Spotify offers an optional connect that does not block Continue",
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).not.toHaveURL(/\/welcome/);
   await expect.poll(() => providerOf(db)).toBe("spotify");
+});
+
+test("choosing YouTube Music offers an optional YouTube connect that does not block Continue", async ({
+  page,
+  db,
+}) => {
+  await page.goto("/welcome");
+  await page
+    .getByTestId("welcome-music-provider")
+    .getByRole("radio", { name: "YouTube Music" })
+    .click();
+  await expect(
+    page.getByTestId("welcome-youtube-connect").getByRole("button", {
+      name: "Connect YouTube",
+    }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).not.toHaveURL(/\/welcome/);
+  await expect.poll(() => providerOf(db)).toBe("youtube-music");
+});
+
+test("the YouTube connect prompt starts the connect flow and keeps the choice", async ({
+  page,
+  db,
+}) => {
+  await page.goto("/welcome");
+  await page
+    .getByTestId("welcome-music-provider")
+    .getByRole("radio", { name: "YouTube Music" })
+    .click();
+  const started = page.waitForRequest(/\/integrations\/youtube\/start\?/);
+  await page.getByRole("button", { name: "Connect YouTube" }).click();
+  const url = new URL((await started).url());
+  expect(url.searchParams.get("redirectTo")).toContain("/welcome");
+  await expect.poll(() => providerOf(db)).toBe("youtube-music");
 });
 
 test("connecting Spotify from onboarding returns to the form with the choice kept", async ({

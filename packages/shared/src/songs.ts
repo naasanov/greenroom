@@ -259,30 +259,58 @@ export const MUSIC_PROVIDER_LABELS: Record<MusicProvider, string> = {
   "apple-music": "Apple Music",
 };
 
-/** The value of the first "Apple Music" reference row, or null. */
-export const appleMusicReferenceUrl = (refs: readonly LabeledValue[]) =>
-  firstReferenceValue(refs, "appleMusic");
-
 /** True for a reference label that the provider button shows instead of the list. */
 export function isMusicProviderReference(label: string): boolean {
   const key = findMagicReference(label)?.key;
   return key === "spotify" || key === "youtubeMusic" || key === "appleMusic";
 }
 
+const PROVIDER_MAGIC_KEYS: Record<MusicProvider, MagicReference["key"]> = {
+  spotify: "spotify",
+  "youtube-music": "youtubeMusic",
+  "apple-music": "appleMusic",
+};
+
+/**
+ * The first reference row per provider whose value `toHref` accepts. Rows
+ * with other values or repeated labels are left out.
+ */
+export function songProviderRows<R extends LabeledValue>(
+  refs: readonly R[],
+  toHref: (value: string) => string | null = (v) => v,
+): Partial<Record<MusicProvider, { row: R; href: string }>> {
+  const out: Partial<Record<MusicProvider, { row: R; href: string }>> = {};
+  for (const p of MUSIC_PROVIDERS) {
+    for (const row of refs) {
+      if (findMagicReference(row.label)?.key !== PROVIDER_MAGIC_KEYS[p]) {
+        continue;
+      }
+      const href = toHref(row.value);
+      if (href) {
+        out[p] = { row, href };
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * The song's link per music provider, or null where it has none. Spotify
- * prefers its reference row and falls back to the stored track id.
+ * falls back to the stored track id when no row yields a link.
  */
 export function songProviderLinks(
   refs: readonly LabeledValue[],
   columns: { spotifyTrackId: string | null },
+  toHref?: (value: string) => string | null,
 ): Record<MusicProvider, string | null> {
+  const rows = songProviderRows(refs, toHref);
   return {
     spotify:
-      spotifyReferenceUrl(refs) ??
+      rows.spotify?.href ??
       (columns.spotifyTrackId ? spotifyTrackUrl(columns.spotifyTrackId) : null),
-    "youtube-music": youtubeMusicReferenceUrl(refs),
-    "apple-music": appleMusicReferenceUrl(refs),
+    "youtube-music": rows["youtube-music"]?.href ?? null,
+    "apple-music": rows["apple-music"]?.href ?? null,
   };
 }
 

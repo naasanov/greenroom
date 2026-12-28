@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 import {
   MUSIC_PROVIDERS,
   MUSIC_PROVIDER_LABELS,
-  isMusicProviderReference,
   songProviderLinks,
+  songProviderRows,
   type MusicProvider,
   type SongDetail,
 } from "@greenroom/shared";
@@ -24,21 +24,26 @@ import { useSetMusicProvider } from "@/lib/queries/music-provider";
 
 type Hrefs = Record<MusicProvider, string | null>;
 
+const toHref = (value: string) => parseLink(value)?.href ?? null;
+
 /** The song's openable link per provider; values that are not web links count as missing. */
 export function providerHrefs(song: SongDetail): Hrefs {
-  const links = songProviderLinks(song.references, song);
-  const href = (p: MusicProvider) =>
-    links[p] ? (parseLink(links[p])?.href ?? null) : null;
-  return {
-    spotify: href("spotify"),
-    "youtube-music": href("youtube-music"),
-    "apple-music": href("apple-music"),
-  };
+  return songProviderLinks(song.references, song, toHref);
 }
 
-/** True when the provider button shows this reference row, so the list leaves it out. */
-export function isButtonReference(r: { label: string; value: string }) {
-  return isMusicProviderReference(r.label) && parseLink(r.value) !== null;
+/**
+ * Whether the provider button renders for this song, and the ids of the
+ * reference rows it stands in for. Rows stay listed until the button can show.
+ */
+export function useProviderButton(song: SongDetail) {
+  const me = useMe();
+  const visible = !!me.data && Object.values(providerHrefs(song)).some(Boolean);
+  const hiddenIds = new Set<string>();
+  if (visible) {
+    const rows = songProviderRows(song.references, toHref);
+    for (const used of Object.values(rows)) hiddenIds.add(used.row.id);
+  }
+  return { visible, hiddenIds };
 }
 
 const linkProps = {
@@ -60,12 +65,7 @@ function OpenItem({
 }) {
   const text = label ?? `Open in ${MUSIC_PROVIDER_LABELS[provider]}`;
   if (!href) {
-    // In the first-use picker a missing link still saves the choice; elsewhere it is inert.
-    return (
-      <DropdownMenuItem disabled={!onOpen} onSelect={onOpen}>
-        {text} (no link)
-      </DropdownMenuItem>
-    );
+    return <DropdownMenuItem disabled>{text} (no link)</DropdownMenuItem>;
   }
   return (
     <DropdownMenuItem asChild>
@@ -92,29 +92,32 @@ export function MusicProviderButton({ song }: { song: SongDetail }) {
 
   if (!chosen) {
     return (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="outline"
-            className="self-start"
-            data-testid="music-provider-button"
-          >
-            <Headphones /> Open in music app
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-auto min-w-56">
-          <DropdownMenuLabel>Where do you listen to music?</DropdownMenuLabel>
-          {MUSIC_PROVIDERS.map((p) => (
-            <OpenItem
-              key={p}
-              provider={p}
-              href={hrefs[p]}
-              label={MUSIC_PROVIDER_LABELS[p]}
-              onOpen={() => save.mutate(p)}
-            />
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <div className="flex flex-col items-start gap-1">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" data-testid="music-provider-button">
+              <Headphones /> Open in music app
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-auto min-w-56">
+            <DropdownMenuLabel>Where do you listen to music?</DropdownMenuLabel>
+            {MUSIC_PROVIDERS.map((p) => (
+              <OpenItem
+                key={p}
+                provider={p}
+                href={hrefs[p]}
+                label={MUSIC_PROVIDER_LABELS[p]}
+                onOpen={() => save.mutate(p)}
+              />
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {save.isError ? (
+          <p role="alert" className="text-sm text-destructive">
+            Couldn&apos;t save your music app. The link still opened.
+          </p>
+        ) : null}
+      </div>
     );
   }
 

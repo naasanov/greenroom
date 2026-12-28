@@ -9,7 +9,7 @@ export const userSchema = z.object({
   calendarEmail: z.string().nullable(),
   calendarInvitesEnabled: z.boolean(),
   /** The music app the song button opens; null until chosen. */
-  musicProvider: musicProviderSchema.nullable(),
+  musicProvider: musicProviderSchema.nullable().default(null),
   lastBandId: z.string().uuid().nullable(),
 });
 export type User = z.infer<typeof userSchema>;

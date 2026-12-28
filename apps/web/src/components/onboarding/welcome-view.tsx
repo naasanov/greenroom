@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { useMe, useSaveProfile } from "@/lib/queries";
 import { useSetMusicProvider } from "@/lib/queries/music-provider";
 import { connectSpotify, useSpotifyStatus } from "@/lib/queries/spotify";
+import { connectYoutube, useYoutubeStatus } from "@/lib/queries/youtube";
 import { safeRedirectTo, signInUrl } from "@/lib/redirect";
 import { setWelcomePending } from "@/lib/welcome-pending";
 
@@ -63,6 +64,50 @@ function SpotifyConnectPrompt({ returnTo }: { returnTo: string }) {
           {failed ? (
             <p role="alert" className="text-sm text-destructive">
               Couldn&apos;t connect Spotify. You can try again in settings.
+            </p>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Optional YouTube connect prompt for YouTube Music; the choice is saved first, like Spotify's. */
+function YoutubeConnectPrompt({ returnTo }: { returnTo: string }) {
+  const status = useYoutubeStatus();
+  const setProvider = useSetMusicProvider();
+  const failed = useSearchParams().get("youtube") === "error";
+  if (!status.data) return null;
+  return (
+    <div
+      data-testid="welcome-youtube-connect"
+      className="flex flex-col gap-2 rounded-2xl bg-muted p-3"
+    >
+      {status.data.connected ? (
+        <p role="status" className="text-sm">
+          YouTube connected.
+        </p>
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">
+            Optional: connect YouTube to save setlists as playlists.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            className="self-start"
+            disabled={setProvider.isPending}
+            onClick={() =>
+              setProvider.mutate("youtube-music", {
+                onSuccess: () => connectYoutube(returnTo),
+              })
+            }
+          >
+            Connect YouTube
+          </Button>
+          {failed ? (
+            <p role="alert" className="text-sm text-destructive">
+              Couldn&apos;t connect YouTube. You can try again in settings.
             </p>
           ) : null}
         </>
@@ -143,6 +188,9 @@ function ProfileForm({
         />
         {provider === "spotify" ? (
           <SpotifyConnectPrompt returnTo={returnTo} />
+        ) : null}
+        {provider === "youtube-music" ? (
+          <YoutubeConnectPrompt returnTo={returnTo} />
         ) : null}
       </div>
 

@@ -11,21 +11,9 @@ const APPLE = "https://music.apple.com/us/song/provider1";
 
 const button = (page: Page) => sheet(page).getByTestId("music-provider-button");
 
-test.beforeEach(async ({ testApi, loginAs, page }) => {
+test.beforeEach(async ({ testApi, loginAs }) => {
   await testApi.seed("band");
   await loginAs(USERS.ava.email);
-  // Provider links open in a new tab; nothing here should reach the real sites.
-  await page
-    .context()
-    .route(
-      /^https:\/\/(open\.spotify\.com|music\.youtube\.com|music\.apple\.com)\//,
-      (r) =>
-        r.fulfill({
-          status: 200,
-          contentType: "text/html",
-          body: "<html></html>",
-        }),
-    );
 });
 
 async function createSong(
@@ -68,6 +56,9 @@ test("provider links leave the references list and become one button", async ({
   await expect(s.getByTestId("reference-link")).toHaveCount(1);
   await expect(s.getByTestId("reference-link")).toContainText("Chart");
   await expect(s.getByText("open.spotify.com")).toHaveCount(0);
+  await expect
+    .poll(() => s.getByTestId("reference-link").allTextContents())
+    .toEqual([expect.stringContaining("Chart")]);
 
   // The rows still exist for editing.
   await s.getByRole("button", { name: "Change references" }).click();
@@ -110,6 +101,31 @@ test("the first tap asks for a music app, saves it, and opens the link", async (
   // The saved choice applies to the next song and survives a reload.
   await page.reload();
   await expect(button(page)).toHaveText("Open in YouTube Music");
+});
+
+test("the first-use picker disables apps the song has no link for", async ({
+  page,
+  testApi,
+  db,
+}) => {
+  await createSong(testApi, "Half Song", [
+    { label: "Spotify", value: SPOTIFY },
+  ]);
+  await openSong(page, "Half Song");
+  await button(page).click();
+  const none = page
+    .getByRole("menu")
+    .getByRole("menuitem", { name: "Apple Music (no link)" });
+  await expect(none).toHaveAttribute("aria-disabled", "true");
+  await expect(none).not.toHaveAttribute("href", /.*/);
+  await expect(
+    page.getByRole("menu").getByRole("menuitem", { name: "Spotify" }),
+  ).toHaveAttribute("href", SPOTIFY);
+  const [row] = await db
+    .select({ p: users.musicProvider })
+    .from(users)
+    .where(eq(users.id, USERS.ava.id));
+  expect(row?.p ?? null).toBeNull();
 });
 
 for (const [provider, label, href] of [

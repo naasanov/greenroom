@@ -43,9 +43,8 @@ import { CandidatePreview } from "./candidate-preview";
 import { SmartInput } from "./smart-input";
 import { SongLinkEditor } from "./song-link-editor";
 import {
-  isButtonReference,
   MusicProviderButton,
-  providerHrefs,
+  useProviderButton,
 } from "./music-provider-button";
 import { SongForm } from "./song-form";
 import { SuggestedReferenceChips } from "./suggested-reference-chips";
@@ -246,8 +245,10 @@ function ReferencesSection({
   const update = useUpdateSong(bandId, song.id);
   const linking = useIsSettingFileSongs(bandId);
   const [rows, setRows] = useState<SongFormValues["references"] | null>(null);
-  const listed = song.references.filter((r) => !isButtonReference(r));
-  const hasProviderButton = Object.values(providerHrefs(song)).some(Boolean);
+  const providerButton = useProviderButton(song);
+  const listed = song.references.filter(
+    (r) => !providerButton.hiddenIds.has(r.id),
+  );
   const done = () => {
     if (!rows) return;
     const { references } = toSongBody({
@@ -321,9 +322,9 @@ function ReferencesSection({
       ) : (
         <div className="flex flex-col">
           <MusicProviderButton song={song} />
-          {listed.length === 0 && hasProviderButton ? null : (
+          {listed.length === 0 && providerButton.visible ? null : (
             <LinkList
-              className={hasProviderButton ? "mt-3" : undefined}
+              className={providerButton.visible ? "mt-3" : undefined}
               rows={listed.map((r) => ({
                 id: r.id,
                 label: r.label,
