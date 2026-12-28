@@ -85,11 +85,20 @@ const isSettling = (state: string | null) =>
   state === null || state === "pending";
 
 const SLUG_LABEL_PREFIX = "slug:";
+const SLUG_PATTERN = /^[a-z0-9][a-z0-9._-]*$/i;
+const SLUG_MAX_LENGTH = 60;
 
-const slugFromLabels = (labels: string[]): string | null =>
-  labels
-    .find((l) => l.startsWith(SLUG_LABEL_PREFIX))
-    ?.slice(SLUG_LABEL_PREFIX.length) || null;
+// Several slug labels resolve to the first in sorted order; invalid values are null.
+const slugFromLabels = (labels: string[]): string | null => {
+  const first = labels
+    .filter((l) => l.toLowerCase().startsWith(SLUG_LABEL_PREFIX))
+    .map((l) => l.slice(SLUG_LABEL_PREFIX.length).trim())
+    .filter((v) => v !== "")
+    .sort()[0];
+  return first && first.length <= SLUG_MAX_LENGTH && SLUG_PATTERN.test(first)
+    ? first
+    : null;
+};
 
 type Group = StagingChangelogData["groups"][number];
 

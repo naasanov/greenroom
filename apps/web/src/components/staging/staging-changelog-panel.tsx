@@ -46,7 +46,7 @@ function Commits({ commits }: { commits: StagingChangelog["onMain"] }) {
 const linkClass = "underline-offset-2 hover:underline focus-visible:underline";
 
 const iconButtonClass =
-  "flex size-8 items-center justify-center rounded-md border text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
+  "-my-1 flex size-10 items-center justify-center rounded-md border text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
 
 type ChangelogGroup = StagingChangelog["groups"][number];
 
@@ -107,10 +107,11 @@ function Group({
                 target="_blank"
                 rel="noreferrer"
                 title={i.title}
+                aria-label={`Issue #${i.number}: ${i.title}`}
                 data-testid="staging-issue-ref"
                 className={cn(
                   linkClass,
-                  "ml-1.5 text-xs font-normal text-muted-foreground",
+                  "-my-2 -mr-1 ml-0.5 inline-block px-1 py-2 text-xs font-normal text-muted-foreground",
                 )}
               >
                 #{i.number}

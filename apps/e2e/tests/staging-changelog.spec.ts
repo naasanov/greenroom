@@ -289,9 +289,12 @@ test("feedback and open actions are icon buttons that keep ids and names", async
     await expect(action).toHaveAttribute("title", /./);
     await expect(action.locator("svg")).toHaveCount(1);
     await expect(action).toHaveText("");
-    const box = (await action.boundingBox())!;
-    expect(box.width).toBeLessThanOrEqual(40);
-    expect(box.height).toBeLessThanOrEqual(40);
+    await expect
+      .poll(async () => {
+        const box = await action.boundingBox();
+        return box ? Math.min(box.width, box.height) : 0;
+      })
+      .toBeGreaterThanOrEqual(40);
   }
   await control.dispose();
 });
@@ -315,22 +318,26 @@ for (const width of [390, null] as const) {
       }),
     );
     const group = await openPanel(page);
-    const title = group.getByRole("link", { name: longTitle });
+    const heading = group.getByRole("heading");
+    const actions = group.getByTestId("staging-group-actions");
     const body = page
       .getByTestId("staging-changelog-sheet")
       .getByTestId("right-sheet-body");
+    await expect(heading).toContainText(longTitle);
     await expect
       .poll(async () => {
-        const [t, b] = await Promise.all([
-          title.boundingBox(),
+        const [h, a, b] = await Promise.all([
+          heading.boundingBox(),
+          actions.boundingBox(),
           body.boundingBox(),
         ]);
+        if (!h || !a || !b) return false;
         // The body has 20px of padding on each side.
-        return t!.width / (b!.width - 40);
+        const wideEnough = h.width >= (b.width - 40) * 0.5;
+        return wideEnough && h.x + h.width <= a.x + 1;
       })
-      .toBeGreaterThanOrEqual(0.6);
+      .toBe(true);
 
-    const heading = group.getByRole("heading");
     const row = group
       .getByTestId("staging-group-commits")
       .locator("li")
