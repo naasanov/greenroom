@@ -9,15 +9,16 @@ import {
 } from "@nestjs/common";
 import {
   FEEDBACK_ERROR_CODES,
+  STAGING_FEEDBACK_MARKER,
   type TicketNotes,
   type User,
 } from "@greenroom/shared";
-import { clock } from "../clock/clock.js";
 import {
   GITHUB,
   GithubNotConfiguredError,
   type GithubAdapter,
 } from "../integrations/github/github.adapter.js";
+import { TtlCache } from "../staging/staging.cache.js";
 import { StagingService } from "../staging/staging.service.js";
 import { isTicketFeedbackOwner } from "../staging/staging.ticket-owner.js";
 import {
@@ -26,38 +27,66 @@ import {
   statusFromReactions,
 } from "./feedback-status.js";
 
-/** Keeps polling clients from reading GitHub more than once per issue per window. */
-export const NOTES_CACHE_MS = 4_000;
+/** Longer than the web poll interval, so one viewer's polls hit the cache. */
+export const NOTES_CACHE_MS = 6_000;
+/** Most reaction reads per refresh, across all staged issues. */
+export const MAX_REACTION_CALLS = 50;
 
 type Notes = TicketNotes["notes"];
 
-// Shared by every instance so the test controls can drop it after seeding a reaction.
-const cache = new Map<number, { at: number; notes: Notes }>();
+// The live service's cache, so the test controls can drop it after seeding a reaction.
+let active: TtlCache<Notes> | null = null;
 
 export function clearFeedbackNotesCache(): void {
-  cache.clear();
+  active?.clear();
 }
 
 /** Feedback notes on the staged issues with their status, read from GitHub reactions. */
 @Injectable()
 export class FeedbackStatusService {
   private readonly log = new Logger(FeedbackStatusService.name);
+  private readonly cache = new TtlCache<Notes>(
+    () => this.load(),
+    undefined,
+    NOTES_CACHE_MS,
+  );
 
   constructor(
     @Inject(GITHUB) private readonly github: GithubAdapter,
     private readonly staging: StagingService,
-  ) {}
+  ) {
+    active = this.cache;
+  }
 
-  private async notesOn(issue: number): Promise<Notes> {
-    const hit = cache.get(issue);
-    if (hit && clock.now() - hit.at < NOTES_CACHE_MS) return hit.notes;
+  // Only the app's own marked comments count: anyone can comment on the public repo.
+  private async load(): Promise<Notes> {
+    const me = (await this.github.appLogin()).toLowerCase();
+    const own = (c: { author: string }) => c.author.toLowerCase() === me;
+    const { groups } = await this.staging.changelog();
+    const issues = new Set(
+      groups.flatMap((g) => g.issues.map((i) => i.number)),
+    );
     const login = pipelineLogin();
-    const notes = (await this.github.listIssueComments(issue)).flatMap((c) => {
-      const parsed = parseStagingFeedbackComment(c.body);
-      const status = statusFromReactions(c.reactions, login);
-      return parsed ? [{ id: c.id, issue, ...parsed, status }] : [];
-    });
-    cache.set(issue, { at: clock.now(), notes });
+    let budget = MAX_REACTION_CALLS;
+    const notes: Notes = [];
+    for (const issue of issues) {
+      try {
+        const comments = await this.github.listIssueComments(
+          issue,
+          (c) =>
+            own(c) &&
+            c.body.startsWith(STAGING_FEEDBACK_MARKER) &&
+            budget-- > 0,
+        );
+        for (const c of comments.filter(own)) {
+          const parsed = parseStagingFeedbackComment(c.body);
+          const status = statusFromReactions(c.reactions, login);
+          if (parsed) notes.push({ id: c.id, issue, ...parsed, status });
+        }
+      } catch (e) {
+        this.log.warn(`Issue ${issue} comments: ${String(e)}`);
+      }
+    }
     return notes;
   }
 
@@ -69,14 +98,7 @@ export class FeedbackStatusService {
       });
     }
     try {
-      const { groups } = await this.staging.changelog();
-      const issues = new Set(
-        groups.flatMap((g) => g.issues.map((i) => i.number)),
-      );
-      const perIssue = await Promise.all(
-        [...issues].map((n) => this.notesOn(n)),
-      );
-      return { notes: perIssue.flat() };
+      return { notes: await this.cache.get() };
     } catch (e) {
       if (e instanceof HttpException) throw e;
       if (e instanceof GithubNotConfiguredError) {

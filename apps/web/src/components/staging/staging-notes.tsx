@@ -8,8 +8,9 @@ import {
 } from "@greenroom/shared";
 import { Circle, Eye, Rocket } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import {
+  forgetSentTicketNotes,
   getSentTicketNotes,
   subscribeTicketFeedback,
 } from "@/components/feedback/feedback-ticket";
@@ -25,7 +26,8 @@ export function useTicketNotes(enabled: boolean) {
     queryKey: ["staging", "ticket-notes"],
     queryFn: () => api("/feedback/status", { schema: ticketNotesSchema }),
     enabled: STAGING_ENABLED && enabled,
-    refetchInterval: POLL_MS,
+    // Stops polling once a read fails; reopening the panel retries.
+    refetchInterval: (q) => (q.state.status === "error" ? false : POLL_MS),
     refetchIntervalInBackground: false,
     retry: false,
   });
@@ -56,6 +58,7 @@ export function usePanelNotes(listed: TicketNotes | undefined) {
   const add = (n: PanelNote) =>
     byIssue.set(n.issue, [...(byIssue.get(n.issue) ?? []), n]);
   const listedIds = new Set(notes.map((n) => n.submissionId));
+  useEffect(() => forgetSentTicketNotes(listedIds));
   for (const n of notes) add({ key: `c${n.id}`, ...n });
   for (const { submissionId: id, ...s } of sent) {
     if (!listedIds.has(id)) add({ key: `s${id}`, status: "none", ...s });

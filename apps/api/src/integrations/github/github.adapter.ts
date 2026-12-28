@@ -33,6 +33,8 @@ export interface GithubReaction {
 export interface GithubIssueComment {
   id: number;
   body: string;
+  /** Login of the comment's author. */
+  author: string;
   reactions: GithubReaction[];
 }
 
@@ -45,8 +47,16 @@ export interface GithubAdapter {
   hasIssueWith(label: string, text: string): Promise<boolean>;
   /** Whether a comment on the issue updated since `since` contains `text`. */
   hasCommentWith(number: number, text: string, since: Date): Promise<boolean>;
-  /** Every comment on the issue with who reacted how, oldest first. */
-  listIssueComments(number: number): Promise<GithubIssueComment[]>;
+  /** The login the adapter's token acts as. */
+  appLogin(): Promise<string>;
+  /**
+   * Comments on the issue, oldest first. Reactions are read only for comments that
+   * have any and for which `wantReactions` (called in order) returns true.
+   */
+  listIssueComments(
+    number: number,
+    wantReactions: (c: { body: string; author: string }) => boolean,
+  ): Promise<GithubIssueComment[]>;
 }
 
 /** Thrown by the real adapter when no GitHub token is set. */

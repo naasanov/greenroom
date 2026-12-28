@@ -66,12 +66,13 @@ async function openPanel(page: Page) {
   await expect(page.getByTestId("staging-group")).toBeVisible();
 }
 
-// Resolves once the next status poll has been answered.
+// Resolves with the answer to the next status poll.
 async function poll(page: Page) {
-  await Promise.all([
+  const [res] = await Promise.all([
     page.waitForResponse((r) => isStatusCall(r.url())),
     page.clock.fastForward(POLL_MS + 100),
   ]);
+  return (await res.json()) as { notes: { status: string }[] };
 }
 
 test("a note's icon follows the pipeline's reactions, polling only while the panel is open", async ({
@@ -101,7 +102,7 @@ test("a note's icon follows the pipeline's reactions, polling only while the pan
 
   // Reactions from anyone but the pipeline's login change nothing.
   await react(id, "rocket", "someone-else");
-  await poll(page);
+  expect((await poll(page)).notes[0]!.status).toBe("none");
   await expect(note).toHaveAttribute("data-status", "none");
 
   await react(id, "eyes");
@@ -120,6 +121,7 @@ test("a note's icon follows the pipeline's reactions, polling only while the pan
   await expect(page.getByTestId("staging-changelog-sheet")).toBeHidden();
   const before = calls;
   await page.clock.fastForward(POLL_MS * 4);
+  await page.waitForTimeout(500);
   expect(calls).toBe(before);
   await control.dispose();
 });
@@ -131,7 +133,7 @@ test("a note sent from the panel shows at once as not seen and is not duplicated
   isMobile,
 }) => {
   test.skip(isMobile, "desktop only, like the other ticket feedback sends");
-  const { control, comments } = await setup(loginAs, testApi);
+  const { control, react, comments } = await setup(loginAs, testApi);
   await page.clock.install();
   await page.goto("/events");
   await openPanel(page);
@@ -149,9 +151,11 @@ test("a note sent from the panel shows at once as not seen and is not duplicated
   await expect(note).toHaveAttribute("data-status", "none");
   await expect.poll(async () => (await comments()).length).toBe(1);
 
-  await poll(page);
+  // The reaction also drops the api's notes cache, so the next poll lists the note.
+  await react((await comments())[0]!.id, "eyes");
+  expect((await poll(page)).notes).toHaveLength(1);
+  await expect(note).toHaveAttribute("data-status", "eyes");
   await expect(note).toHaveCount(1);
-  await expect(note).toHaveAttribute("data-status", "none");
   await control.dispose();
 });
 

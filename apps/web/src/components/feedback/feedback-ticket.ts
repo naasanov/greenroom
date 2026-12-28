@@ -80,6 +80,14 @@ export function addSentTicketNote(note: SentTicketNote) {
   for (const l of listeners) l();
 }
 
+/** Forgets sent notes the api now lists. */
+export function forgetSentTicketNotes(listed: ReadonlySet<string | null>) {
+  const kept = sentNotes.filter((n) => !listed.has(n.submissionId));
+  if (kept.length === sentNotes.length) return;
+  sentNotes = kept;
+  for (const l of listeners) l();
+}
+
 export function getSentTicketNotes(): readonly SentTicketNote[] {
   return sentNotes;
 }

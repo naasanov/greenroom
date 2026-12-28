@@ -2,6 +2,7 @@ import type {
   CreatedComment,
   GithubIssue,
   GithubIssueComment,
+  GithubReaction,
 } from "./github.adapter.js";
 import {
   GithubNotConfiguredError,
@@ -14,6 +15,8 @@ import { httpFailure, httpRequest } from "../http.js";
 const DEFAULT_REPO = "naasanov/greenroom";
 const TIMEOUT_MS = 10_000;
 const COMMENT_PAGES = 10;
+const REACTION_PAGES = 5;
+const REACTION_CONCURRENCY = 4;
 
 /** Opens issues through the GitHub REST API with a fine-grained token. */
 export class RealGithubAdapter implements GithubAdapter {
@@ -165,9 +168,11 @@ export class RealGithubAdapter implements GithubAdapter {
     return false;
   }
 
-  private async getJson<T>(path: string): Promise<T> {
+  // `root` reads `path` from the API root instead of the repo.
+  private async getJson<T>(path: string, root = false): Promise<T> {
     const { token, repo } = this.config();
-    const res = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
+    const base = root ? "" : `repos/${repo}/`;
+    const res = await fetch(`https://api.github.com/${base}${path}`, {
       headers: this.headers(token, false),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -180,34 +185,68 @@ export class RealGithubAdapter implements GithubAdapter {
     return (await res.json()) as T;
   }
 
-  // Reactions are fetched only for comments whose summary counts any.
-  async listIssueComments(number: number): Promise<GithubIssueComment[]> {
-    const out: GithubIssueComment[] = [];
+  // The token's own login, read once; a failed read is retried on the next call.
+  private login: Promise<string> | null = null;
+
+  appLogin(): Promise<string> {
+    this.login ??= this.getJson<{ login: string }>("user", true)
+      .then((u) => u.login)
+      .catch((e) => {
+        this.login = null;
+        throw e;
+      });
+    return this.login;
+  }
+
+  // Scans at most COMMENT_PAGES pages; reaction pages are capped at REACTION_PAGES.
+  async listIssueComments(
+    number: number,
+    wantReactions: (c: { body: string; author: string }) => boolean,
+  ): Promise<GithubIssueComment[]> {
+    const all: GithubIssueComment[] = [];
+    const reacted = new Set<number>();
     for (let page = 1; page <= COMMENT_PAGES; page++) {
       const batch = await this.getJson<
         {
           id: number;
           body?: string | null;
+          user?: { login?: string } | null;
           reactions?: { total_count?: number };
         }[]
       >(`issues/${number}/comments?per_page=100&page=${page}`);
+      for (const c of batch) {
+        all.push({
+          id: c.id,
+          body: c.body ?? "",
+          author: c.user?.login ?? "",
+          reactions: [],
+        });
+        if (c.reactions?.total_count) reacted.add(c.id);
+      }
+      if (batch.length < 100) break;
+    }
+    const wanted = all.filter((c) => reacted.has(c.id) && wantReactions(c));
+    for (let i = 0; i < wanted.length; i += REACTION_CONCURRENCY) {
+      await Promise.all(
+        wanted.slice(i, i + REACTION_CONCURRENCY).map(async (c) => {
+          c.reactions = await this.reactionsOn(c.id);
+        }),
+      );
+    }
+    return all;
+  }
+
+  private async reactionsOn(commentId: number): Promise<GithubReaction[]> {
+    const out: GithubReaction[] = [];
+    for (let page = 1; page <= REACTION_PAGES; page++) {
+      const batch = await this.getJson<
+        { content: string; user?: { login?: string } | null }[]
+      >(`issues/comments/${commentId}/reactions?per_page=100&page=${page}`);
       out.push(
-        ...(await Promise.all(
-          batch.map(async (c) => ({
-            id: c.id,
-            body: c.body ?? "",
-            reactions: c.reactions?.total_count
-              ? (
-                  await this.getJson<
-                    { content: string; user?: { login?: string } | null }[]
-                  >(`issues/comments/${c.id}/reactions?per_page=100`)
-                ).map((r) => ({
-                  content: r.content,
-                  login: r.user?.login ?? "",
-                }))
-              : [],
-          })),
-        )),
+        ...batch.map((r) => ({
+          content: r.content,
+          login: r.user?.login ?? "",
+        })),
       );
       if (batch.length < 100) break;
     }
