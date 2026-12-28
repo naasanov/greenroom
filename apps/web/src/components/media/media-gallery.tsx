@@ -13,6 +13,7 @@ import {
   FolderPlus,
   Grid2x2,
   Grid3x3,
+  Layers,
   List,
   ListChecks,
   MoreHorizontal,
@@ -1086,7 +1087,11 @@ export function MediaGallery({
                   aria-label={`Group by: ${VIEWS[view]}`}
                   className="ml-auto min-w-0 shrink"
                 >
-                  <span className="truncate">{VIEWS[view]}</span>
+                  <Layers />
+                  <span className="truncate">
+                    <span className="text-muted-foreground">Group: </span>
+                    {VIEWS[view]}
+                  </span>
                   <ChevronDown />
                 </Button>
               </DropdownMenuTrigger>
