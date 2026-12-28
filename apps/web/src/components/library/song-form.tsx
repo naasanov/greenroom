@@ -37,6 +37,7 @@ const formSchema = z.object({
 export function SongForm({
   formId,
   bandId,
+  songId,
   defaults,
   art,
   notice,
@@ -46,6 +47,8 @@ export function SongForm({
 }: {
   formId: string;
   bandId: string;
+  /** Set when editing an existing song, so Drive links can be linked to it. */
+  songId?: string;
   defaults: SongFormValues;
   art?: string | null;
   notice?: ReactNode;
@@ -120,6 +123,7 @@ export function SongForm({
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">Reference</span>
         <SongLinkEditor
+          songId={songId}
           rows={references}
           onChange={(rows) =>
             form.setValue("references", rows, { shouldDirty: true })

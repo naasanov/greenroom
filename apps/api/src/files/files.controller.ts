@@ -21,6 +21,7 @@ import {
   setFileSongsSchema,
   trashFilesSchema,
   type CreateFilesFolder,
+  type BandDriveItem,
   type FileEntry,
   type FilesFolderListing,
   type GigMedia,
@@ -76,6 +77,14 @@ export class FilesController {
     @Body(new ZodPipe(trashFilesSchema)) body: TrashFiles,
   ): Promise<{ trashed: number }> {
     return this.files.trash(bandId, body.ids);
+  }
+
+  @Get("files/items/:fileId")
+  driveItem(
+    @Param("bandId") bandId: string,
+    @Param("fileId") fileId: string,
+  ): Promise<BandDriveItem> {
+    return this.files.driveItem(bandId, fileId);
   }
 
   @Patch("files/items/:fileId")
