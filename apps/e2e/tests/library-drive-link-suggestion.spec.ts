@@ -5,7 +5,7 @@ import { BAND, FakeDrive, clientFor, setupDrive } from "./api-media-helpers.js";
 import { cards, openLibrary, sheet } from "./library-helpers.js";
 
 const SONG = SONGS.skyline;
-const PHRASE = "Link this band Drive file to the song?";
+const PHRASE = "Add this as a linked file instead?";
 const fileUrl = (id: string) => `https://drive.google.com/file/d/${id}/view`;
 const suggestion = (page: Page) =>
   sheet(page).getByTestId("drive-link-suggestion");
