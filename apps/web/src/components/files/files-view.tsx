@@ -66,6 +66,7 @@ import type { EntryActions } from "./item-menu";
 import { LinkGigDialog } from "./link-gig-dialog";
 import { LinkSongsDrawer, type LinkSongsTarget } from "./link-songs-drawer";
 import { NameDialog, type NameDialogState } from "./name-dialog";
+import { useCanonicalFolderUrl } from "./use-canonical-folder-url";
 import { useFilesUpload } from "./use-files-upload";
 
 /** "grid" is the large-previews grid; the value predates the compact option. */
@@ -101,9 +102,12 @@ const PROTECTED_ERROR =
 export function FilesView({
   bandId,
   folderId,
+  onMissing,
 }: {
   bandId: string;
   folderId: string;
+  /** Set while the route holds another possible Drive id to try after a 404. */
+  onMissing?: () => void;
 }) {
   const router = useRouter();
   const file = useFileParam();
@@ -133,6 +137,11 @@ export function FilesView({
     void refetchStatus();
     void refetchListing();
   }, [listed, conflicting, refetchStatus, refetchListing]);
+  const missing = isApiError(listing.error, 404);
+  useEffect(() => {
+    if (missing) onMissing?.();
+  }, [missing, onMissing]);
+  useCanonicalFolderUrl(listing.data);
   const [view, setView] = useViewChoice();
   const upload = useFilesUpload(bandId);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
@@ -208,6 +217,24 @@ export function FilesView({
   const filesDownload = useFilesDownload(bandId, setToast);
   const busy = mover.pending || filesDownload.pending;
 
+  // Everything per folder clears when the route moves to another one.
+  const [shownFolder, setShownFolder] = useState(folderId);
+  if (shownFolder !== folderId) {
+    setShownFolder(folderId);
+    setDropTarget(null);
+    setToast(null);
+    setMenuId(null);
+    setNameDialog(null);
+    setNameError(null);
+    setLinkTarget(null);
+    setGigTarget(null);
+    setLinkError(null);
+    setTrashTargets([]);
+    setSelecting(false);
+    setSelected(new Set());
+    mover.close();
+  }
+
   const actions: EntryActions = {
     onOpen: (e) => {
       const href = entryHref(e);
@@ -227,7 +254,7 @@ export function FilesView({
     },
     onLinkGig: setGigTarget,
     onCopyLink: (e) => {
-      const url = `${window.location.origin}${fileLinkPath(folderId, e.id)}`;
+      const url = `${window.location.origin}${fileLinkPath(folderId, e.id, data?.folder.name)}`;
       const copy = navigator.clipboard?.writeText(url);
       if (!copy) return setToast("Could not copy the link.");
       copy.then(
@@ -310,7 +337,9 @@ export function FilesView({
   } else if (!drive && !statusFailed && !data) {
     // A cached listing error waits for the status before it is shown.
     body = <FilesSkeleton />;
-  } else if (isApiError(listing.error, 404)) {
+  } else if (missing && onMissing) {
+    body = <FilesSkeleton />;
+  } else if (missing) {
     body = (
       <EmptyState
         icon={FolderOpen}
