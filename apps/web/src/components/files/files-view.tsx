@@ -5,9 +5,6 @@ import {
   ExternalLink,
   FolderOpen,
   FolderPlus,
-  Grid2x2,
-  Grid3x3,
-  List,
   Music2,
   Trash2,
   Upload,
@@ -21,10 +18,11 @@ import { ConfirmDialog } from "@/components/app/confirm-dialogs";
 import { EmptyState } from "@/components/app/empty-state";
 import { Fab } from "@/components/app/fab";
 import { SelectionBar } from "@/components/app/selection-bar";
+import { SegmentedToggle } from "@/components/app/segmented-toggle";
 import {
-  SegmentedToggle,
-  type SegmentedOption,
-} from "@/components/app/segmented-toggle";
+  createViewModeChoice,
+  VIEW_MODE_OPTIONS,
+} from "@/components/app/view-mode";
 import { DriveLinkPrompt } from "@/components/google/drive-link-prompt";
 import { GoogleLinkReturn } from "@/components/google/google-link-return";
 import { openMediaView } from "@/components/media/media-gallery-page";
@@ -40,7 +38,6 @@ import {
 } from "@/lib/queries/files";
 import { useDriveStatus, useGoogleIntegrations } from "@/lib/queries/google";
 import { useFileParam } from "@/lib/use-file-param";
-import { createLocalChoice } from "@/lib/use-local-choice";
 import { cn } from "@/lib/utils";
 import { Breadcrumbs } from "./breadcrumbs";
 import { FileRow, FileTile, type EntryProps } from "./file-entry";
@@ -62,30 +59,10 @@ import { NameDialog, type NameDialogState } from "./name-dialog";
 import { FilesUploadTray } from "./files-upload-tray";
 import { useFilesUpload } from "./use-files-upload";
 
-/** "grid" is the large-previews grid; the value predates the compact option. */
+/** "grid" is the large-previews grid; the shared choice calls it "large". */
 type FilesViewMode = "list" | "grid" | "compact";
 
-const useViewChoice = createLocalChoice<FilesViewMode>(
-  "gr-files-view",
-  ["list", "grid", "compact"],
-  "list",
-);
-
-const VIEW_OPTIONS: SegmentedOption<FilesViewMode>[] = [
-  { value: "list", label: "List", icon: <List />, iconOnly: true },
-  {
-    value: "grid",
-    label: "Large previews",
-    icon: <Grid2x2 />,
-    iconOnly: true,
-  },
-  {
-    value: "compact",
-    label: "Compact previews",
-    icon: <Grid3x3 />,
-    iconOnly: true,
-  },
-];
+const useViewMode = createViewModeChoice("list");
 
 const PROTECTED_HINT = "Delete the gig to remove its folder";
 const PROTECTED_ERROR =
@@ -127,7 +104,8 @@ export function FilesView({
     void refetchStatus();
     void refetchListing();
   }, [listed, conflicting, refetchStatus, refetchListing]);
-  const [view, setView] = useViewChoice();
+  const [mode, setMode] = useViewMode();
+  const view: FilesViewMode = mode === "large" ? "grid" : mode;
   const upload = useFilesUpload(bandId);
   const [trayHeight, setTrayHeight] = useState(0);
   const onTrayHeight = useCallback((px: number) => setTrayHeight(px), []);
@@ -452,9 +430,9 @@ export function FilesView({
             <div className="flex shrink-0 items-center">
               <SegmentedToggle
                 label="View"
-                value={view}
-                onValueChange={setView}
-                options={VIEW_OPTIONS}
+                value={mode}
+                onValueChange={setMode}
+                options={VIEW_MODE_OPTIONS}
               />
               <Button
                 variant="ghost"

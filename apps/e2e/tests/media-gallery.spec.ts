@@ -160,7 +160,7 @@ test("density toggle changes the layout and is remembered", async ({
   await expect(main).toHaveAttribute("data-density", "large");
   await page.getByRole("radio", { name: "Compact previews" }).click();
   await expect(main).toHaveAttribute("data-density", "compact");
-  await page.getByRole("radio", { name: "Names only" }).click();
+  await page.getByRole("radio", { name: "List" }).click();
   await expect(main).toHaveAttribute("data-density", "names");
   await expect(tile(page, "u1.png").getByTestId("media-thumb")).toBeVisible();
   await page.reload();
@@ -409,7 +409,7 @@ test("list view: name click renames, selection shows trailing circles", async ({
   page,
 }) => {
   await openGallery(page, m.gigId);
-  await page.getByRole("radio", { name: "Names only" }).click();
+  await page.getByRole("radio", { name: "List" }).click();
   await tile(page, "u1.png").getByTestId("media-name").click();
   await expect(page.getByTestId("media-viewer")).toHaveCount(0);
   const input = page.getByTestId("media-name-input");
