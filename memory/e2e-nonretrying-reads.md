@@ -10,3 +10,5 @@ applies-to: apps/e2e/**
 **Why:** `evaluateAll`, `count` and `allTextContents` do not retry.
 
 **How to apply:** use `expect.poll` or a web-first assertion for DOM state, and take a snapshot only after asserting the expected element count. Reviewers treat a non-retrying read as blocking. Related: [[e2e-dropdown-reopen]].
+
+Seen again: 2026-12-28, files-ui-polish (a parent read right after `mouse.up()` proved nothing), staging-panel-layout (bounding box reads after the sheet's slide-in).
