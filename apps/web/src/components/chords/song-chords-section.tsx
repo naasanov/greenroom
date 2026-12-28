@@ -11,7 +11,7 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CHORD_ERROR_CODES,
   isUltimateGuitarUrl,
@@ -46,8 +46,28 @@ interface SectionSong {
   durationSeconds: number | null;
 }
 
-const autoKey = (songId: string, url: string) =>
-  `chords-auto-import:${songId}:${url}`;
+const autoKey = (songId: string) => `chords-auto-import:${songId}`;
+
+// Storage can throw (private mode, quota), so both sides swallow errors.
+function autoGuarded(songId: string): boolean {
+  try {
+    return !!localStorage.getItem(autoKey(songId));
+  } catch {
+    return false;
+  }
+}
+
+function setAutoGuard(songId: string) {
+  try {
+    localStorage.setItem(autoKey(songId), "1");
+  } catch {
+    // Without storage the guard simply does not persist.
+  }
+}
+
+// A 4xx (other than rate limiting) will not succeed on a retry.
+const isDefinitiveError = (e: unknown) =>
+  isApiError(e) && e.status >= 400 && e.status < 500 && e.status !== 429;
 
 function importMessage(error: unknown): string {
   return isApiError(error) && error.code === CHORD_ERROR_CODES.official
@@ -91,16 +111,24 @@ export function SongChordsSection({
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removeFailed, setRemoveFailed] = useState(false);
 
+  const autoStarted = useRef<string | null>(null);
+
   const startImport = useCallback(
-    (url: string) => {
+    (url: string, auto = false) => {
       importer.mutate(url, {
-        onSuccess: () => setAdding(false),
-        onError: (e) => setFailed({ url, message: importMessage(e) }),
+        onSuccess: () => {
+          setAdding(false);
+          if (auto) setAutoGuard(song.id);
+        },
+        onError: (e) => {
+          if (auto && isDefinitiveError(e)) setAutoGuard(song.id);
+          setFailed({ url, message: importMessage(e) });
+        },
       });
     },
     // `mutate` is stable across renders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [importer.mutate],
+    [importer.mutate, song.id],
   );
   const runImport = (url: string) => {
     setFailed(null);
@@ -121,11 +149,14 @@ export function SongChordsSection({
   );
   const ugLink = ugReference ?? suggestion.data?.match?.url;
   useEffect(() => {
-    if (!ready || !ugLink) return;
-    const key = autoKey(song.id, ugLink);
-    if (localStorage.getItem(key)) return;
-    localStorage.setItem(key, "1");
-    startImport(ugLink);
+    if (hasSheet) setAutoGuard(song.id);
+  }, [hasSheet, song.id]);
+  useEffect(() => {
+    if (!ready || !ugLink || autoStarted.current === song.id) return;
+    // Known limit: a browser without this key can re-import after a band-wide removal.
+    if (autoGuarded(song.id)) return;
+    autoStarted.current = song.id;
+    startImport(ugLink, true);
   }, [ready, ugLink, song.id, startImport]);
 
   if (!enabled) return null;
@@ -229,11 +260,14 @@ export function SongChordsSection({
                       <DropdownMenuItem
                         key={v.url}
                         data-testid="song-chords-version"
-                        disabled={importer.isPending}
+                        disabled={importer.isPending || !sheet}
                         onSelect={() => pickVersion(v.url)}
                       >
                         {v.url === sheet?.sourceUrl ? <Check /> : null}
                         {versionText(v)}
+                        {v.url === sheet?.sourceUrl ? (
+                          <span className="sr-only"> (current)</span>
+                        ) : null}
                       </DropdownMenuItem>
                     ))
                   )}
@@ -286,7 +320,10 @@ export function SongChordsSection({
           destructive
           onConfirm={() => {
             setRemoveFailed(false);
-            remove.mutate(undefined, { onError: () => setRemoveFailed(true) });
+            remove.mutate(undefined, {
+              onSuccess: () => setAutoGuard(song.id),
+              onError: () => setRemoveFailed(true),
+            });
           }}
         />
       </div>

@@ -107,7 +107,9 @@ test("a setlist row opens the chords fullscreen", async ({ page, testApi }) => {
 test("the edit view shows the editor beside the preview on a wide screen", async ({
   page,
   testApi,
+  isMobile,
 }) => {
+  test.skip(isMobile, "needs the wide layout");
   const { song, importChords } = await arrange(testApi);
   const id = await song("Wonderwall");
   await importChords(id, BEST);
@@ -178,9 +180,12 @@ test("switching version over custom chords asks first, cancel keeps them", async
   await expect(dialog).toContainText("Replace custom chords?");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
-  const kept = await saved(id);
-  expect(kept.sourceUrl).toBe(BEST);
-  expect(kept.editedAt).not.toBeNull();
+  await expect
+    .poll(async () => {
+      const kept = await saved(id);
+      return [kept.sourceUrl, kept.editedAt !== null];
+    })
+    .toEqual([BEST, true]);
 });
 
 test("switching version over custom chords replaces them once confirmed", async ({
@@ -201,4 +206,30 @@ test("switching version over custom chords replaces them once confirmed", async 
   await dialog.getByRole("button", { name: "Replace" }).click();
   await expect.poll(async () => (await saved(id)).sourceUrl).toBe(OTHER);
   expect((await saved(id)).editedAt).toBeNull();
+});
+
+test("removed chords do not come back automatically on this browser", async ({
+  page,
+  testApi,
+}) => {
+  const { api, bandId, song, importChords } = await arrange(testApi);
+  const id = await song("Wonderwall");
+  await importChords(id, BEST);
+  await openSong(page, "Wonderwall");
+  await expect(sheet(page).getByTestId("song-chords-button")).toBeVisible();
+
+  await sheet(page).getByTestId("song-chords-menu").click();
+  await page.getByTestId("song-chords-remove").click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Remove" })
+    .click();
+  await expect(sheet(page).getByTestId("song-chords-empty")).toBeVisible();
+
+  await page.reload();
+  await expect(sheet(page).getByTestId("song-chords-empty")).toBeVisible();
+  const status = async () =>
+    (await api.get(`/bands/${bandId}/chords/songs/${id}`)).status();
+  await expect.poll(status, { timeout: 4_000 }).toBe(404);
+  await expect(sheet(page).getByTestId("song-chords-button")).toHaveCount(0);
 });
