@@ -1,7 +1,7 @@
 "use client";
 
 import { STAGING_ERROR_CODES, type StagingChangelog } from "@greenroom/shared";
-import { ChevronDown } from "lucide-react";
+import { ArrowUpRight, ChevronDown, MessageSquarePlus } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { RightSheet } from "@/components/app/right-sheet";
@@ -45,6 +45,9 @@ function Commits({ commits }: { commits: StagingChangelog["onMain"] }) {
 
 const linkClass = "underline-offset-2 hover:underline focus-visible:underline";
 
+const iconButtonClass =
+  "-my-1 flex size-10 items-center justify-center rounded-md border text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
+
 type ChangelogGroup = StagingChangelog["groups"][number];
 
 function Group({
@@ -63,28 +66,32 @@ function Group({
   const commitsId = useId();
   // Staging does not serve an off head, so there is nothing to open.
   const openPath = g.status === "off" ? null : pickOpenPath(g.issues);
+  const slugs = [...new Set(g.issues.flatMap((i) => (i.slug ? [i.slug] : [])))];
   return (
-    <section data-testid="staging-group" className="grid min-w-0 gap-2">
-      <div className="flex items-start gap-2">
-        <button
-          type="button"
-          data-testid="staging-group-toggle"
-          aria-expanded={!collapsed}
-          aria-controls={commitsId}
-          aria-label={`Commits for ${g.pr.title}`}
-          onClick={onToggle}
-          className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <ChevronDown
-            aria-hidden
-            className={cn(
-              "size-4 transition-transform",
-              collapsed && "-rotate-90",
-            )}
-          />
-        </button>
+    <section
+      data-testid="staging-group"
+      className="grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2 gap-y-2"
+    >
+      <button
+        type="button"
+        data-testid="staging-group-toggle"
+        aria-expanded={!collapsed}
+        aria-controls={commitsId}
+        aria-label={`Commits for ${g.pr.title}`}
+        onClick={onToggle}
+        className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        <ChevronDown
+          aria-hidden
+          className={cn(
+            "size-4 transition-transform",
+            collapsed && "-rotate-90",
+          )}
+        />
+      </button>
+      <div className="flex min-w-0 items-start gap-2">
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm leading-snug font-semibold">
+          <h3 className="text-sm leading-snug font-semibold break-words">
             <a
               href={g.pr.url}
               target="_blank"
@@ -93,6 +100,32 @@ function Group({
             >
               {g.pr.title}
             </a>
+            {g.issues.map((i) => (
+              <a
+                key={i.number}
+                href={i.url}
+                target="_blank"
+                rel="noreferrer"
+                title={i.title}
+                aria-label={`Issue #${i.number}: ${i.title}`}
+                data-testid="staging-issue-ref"
+                className={cn(
+                  linkClass,
+                  "-my-2 -mr-1 ml-0.5 inline-block px-1 py-2 text-xs font-normal text-muted-foreground",
+                )}
+              >
+                #{i.number}
+              </a>
+            ))}
+            {slugs.map((slug) => (
+              <span
+                key={slug}
+                data-testid="staging-group-slug"
+                className="ml-1.5 inline-block rounded bg-muted px-1.5 py-0.5 align-middle font-mono text-[11px] leading-none font-normal break-all text-muted-foreground"
+              >
+                {slug}
+              </span>
+            ))}
           </h3>
           {g.status !== "live" ? (
             <p
@@ -114,32 +147,18 @@ function Group({
               ) : null}
             </p>
           ) : null}
-          {g.issues.length > 0 ? (
-            <ul className="mt-1 grid gap-0.5 text-xs text-muted-foreground">
-              {g.issues.map((i) => (
-                <li key={i.number}>
-                  <a
-                    href={i.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={linkClass}
-                  >
-                    #{i.number} {i.title}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          ) : null}
         </div>
         <div
           data-testid="staging-group-actions"
-          className="flex shrink-0 flex-wrap items-center justify-end gap-1"
+          className="flex shrink-0 items-center gap-1"
         >
           {canSendFeedback && g.issues.length > 0 ? (
             <button
               type="button"
               data-testid="staging-send-feedback"
-              className="rounded-md border px-2 py-1 text-xs font-medium hover:bg-muted"
+              aria-label="Send feedback on this"
+              title="Send feedback on this"
+              className={iconButtonClass}
               onClick={() => {
                 requestTicketFeedback({
                   issues: g.issues.map((i) => ({
@@ -151,16 +170,18 @@ function Group({
                 onSendFeedback();
               }}
             >
-              Send feedback on this
+              <MessageSquarePlus aria-hidden className="size-4" />
             </button>
           ) : null}
           {openPath ? (
             <Link
               href={openPath}
               data-testid="staging-open-link"
-              className="rounded-md border px-2 py-1 text-xs font-medium hover:bg-muted"
+              aria-label="Open"
+              title="Open"
+              className={iconButtonClass}
             >
-              Open
+              <ArrowUpRight aria-hidden className="size-4" />
             </Link>
           ) : null}
         </div>
@@ -169,6 +190,7 @@ function Group({
         id={commitsId}
         data-testid="staging-group-commits"
         hidden={collapsed}
+        className="col-start-2 min-w-0"
       >
         <Commits commits={g.commits} />
       </div>

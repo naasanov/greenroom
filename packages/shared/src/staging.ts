@@ -33,6 +33,8 @@ export const stagingChangelogSchema = z.object({
           number: z.number().int(),
           title: z.string(),
           url: z.string(),
+          /** Ticket slug from the issue's `slug:<name>` label, or null. */
+          slug: z.string().nullable().default(null),
           /** Same-origin relative deep link from the issue body, or null. */
           openPath: z.string().nullable(),
         }),
