@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
   useContext,
+  useEffect,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -25,6 +26,11 @@ export function UploadProvider({ children }: { children: ReactNode }) {
   useWakeLock(
     entries.some((e) => e.status === "queued" || e.status === "uploading"),
   );
+  const hasFilesEntries = entries.some((e) => e.gigId === null);
+  // Runs after the routes render, so a tray mounting for the first time still reads false.
+  useEffect(() => {
+    store.setFilesTrayShown(hasFilesEntries);
+  }, [store, hasFilesEntries]);
   return (
     <UploadContext.Provider value={store}>{children}</UploadContext.Provider>
   );

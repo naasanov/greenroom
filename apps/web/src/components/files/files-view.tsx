@@ -7,26 +7,24 @@ import {
   FolderOpen,
   FolderPlus,
   FolderTree,
-  Grid2x2,
-  Grid3x3,
-  List,
   Music2,
   Trash2,
   Upload,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FileEntry } from "@greenroom/shared";
 import { FILES_ERROR_CODES, MEDIA_ERROR_CODES } from "@greenroom/shared";
 import { ConfirmDialog } from "@/components/app/confirm-dialogs";
 import { EmptyState } from "@/components/app/empty-state";
 import { Fab } from "@/components/app/fab";
 import { SelectionBar } from "@/components/app/selection-bar";
+import { SegmentedToggle } from "@/components/app/segmented-toggle";
 import {
-  SegmentedToggle,
-  type SegmentedOption,
-} from "@/components/app/segmented-toggle";
+  createViewModeChoice,
+  VIEW_MODE_OPTIONS,
+} from "@/components/app/view-mode";
 import { DriveLinkPrompt } from "@/components/google/drive-link-prompt";
 import { GoogleLinkReturn } from "@/components/google/google-link-return";
 import { openMediaView } from "@/components/media/media-gallery-page";
@@ -42,7 +40,6 @@ import {
 } from "@/lib/queries/files";
 import { useDriveStatus, useGoogleIntegrations } from "@/lib/queries/google";
 import { useFileParam } from "@/lib/use-file-param";
-import { createLocalChoice } from "@/lib/use-local-choice";
 import { cn } from "@/lib/utils";
 import { Breadcrumbs, crumbLabel } from "./breadcrumbs";
 import { FileRow, FileTile, type EntryProps } from "./file-entry";
@@ -66,33 +63,14 @@ import type { EntryActions } from "./item-menu";
 import { LinkGigDialog } from "./link-gig-dialog";
 import { LinkSongsDrawer, type LinkSongsTarget } from "./link-songs-drawer";
 import { NameDialog, type NameDialogState } from "./name-dialog";
+import { FilesUploadTray } from "./files-upload-tray";
 import { useCanonicalFolderUrl } from "./use-canonical-folder-url";
 import { useFilesUpload } from "./use-files-upload";
 
-/** "grid" is the large-previews grid; the value predates the compact option. */
+/** "grid" is the large-previews grid; the shared choice calls it "large". */
 type FilesViewMode = "list" | "grid" | "compact";
 
-const useViewChoice = createLocalChoice<FilesViewMode>(
-  "gr-files-view",
-  ["list", "grid", "compact"],
-  "list",
-);
-
-const VIEW_OPTIONS: SegmentedOption<FilesViewMode>[] = [
-  { value: "list", label: "List", icon: <List />, iconOnly: true },
-  {
-    value: "grid",
-    label: "Large previews",
-    icon: <Grid2x2 />,
-    iconOnly: true,
-  },
-  {
-    value: "compact",
-    label: "Compact previews",
-    icon: <Grid3x3 />,
-    iconOnly: true,
-  },
-];
+const useViewMode = createViewModeChoice("list");
 
 const PROTECTED_HINT = "Delete the gig to remove its folder";
 const PROTECTED_ERROR =
@@ -142,8 +120,11 @@ export function FilesView({
     if (missing) onMissing?.();
   }, [missing, onMissing]);
   useCanonicalFolderUrl(listing.data);
-  const [view, setView] = useViewChoice();
+  const [mode, setMode] = useViewMode();
+  const view: FilesViewMode = mode === "large" ? "grid" : mode;
   const upload = useFilesUpload(bandId);
+  const [trayHeight, setTrayHeight] = useState(0);
+  const onTrayHeight = useCallback((px: number) => setTrayHeight(px), []);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
 
   const createFolder = useCreateFilesFolder(bandId);
@@ -494,12 +475,17 @@ export function FilesView({
   }
 
   const canAct = !!data && !unlinked;
+  // Upload destinations besides this folder; gig folders take media on the gig page.
+  const subfolders = items
+    .filter((i) => i.kind === "folder" && !i.gig)
+    .map((i) => ({ id: i.id, name: i.name }));
   const selectedEntries = items.filter((i) => selected.has(i.id));
 
   return (
     <div
       data-testid="files-tab"
-      className="pb-44 md:pb-28"
+      className="pb-[calc(11rem+var(--tray-h,0px))] md:pb-[calc(7rem+var(--tray-h,0px))]"
+      style={{ "--tray-h": `${trayHeight}px` } as React.CSSProperties}
       onDragOver={(e) => {
         const target = dropFolder(e);
         if (target === null) return;
@@ -536,9 +522,9 @@ export function FilesView({
               <div className="flex shrink-0 items-center">
                 <SegmentedToggle
                   label="View"
-                  value={view}
-                  onValueChange={setView}
-                  options={VIEW_OPTIONS}
+                  value={mode}
+                  onValueChange={setMode}
+                  options={VIEW_MODE_OPTIONS}
                 />
                 <Button
                   variant="ghost"
@@ -575,47 +561,6 @@ export function FilesView({
               </div>
             ) : null}
           </div>
-          {upload.failed.length > 0 ? (
-            <ul
-              data-testid="files-upload-errors"
-              className="flex flex-col gap-2"
-            >
-              {upload.failed.map((f) => (
-                <li
-                  key={f.key}
-                  role="alert"
-                  className="flex items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">
-                      {f.fileName}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      {f.error}
-                    </span>
-                  </span>
-                  {f.retryable ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Retry upload of ${f.fileName}`}
-                      onClick={() => upload.retry(f.key)}
-                    >
-                      Retry
-                    </Button>
-                  ) : null}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Dismiss upload of ${f.fileName}`}
-                    onClick={() => upload.discard(f.key)}
-                  >
-                    Dismiss
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
           <div
             data-testid="files-drop-zone"
             data-dragging={dropTarget === folderId}
@@ -632,6 +577,7 @@ export function FilesView({
       {canAct && !selecting ? (
         <Fab
           label="New"
+          className="bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom)+1rem+var(--tray-h,0px))] md:bottom-[calc(1.5rem+var(--tray-h,0px))]"
           actions={[
             {
               key: "new-folder",
@@ -649,9 +595,20 @@ export function FilesView({
         />
       ) : null}
 
+      {!unlinked && upload.entries.length > 0 ? (
+        <FilesUploadTray
+          bandId={bandId}
+          store={upload.store}
+          entries={upload.entries}
+          folderId={folderId}
+          subfolders={subfolders}
+          onHeight={onTrayHeight}
+        />
+      ) : null}
+
       <SelectionBar
         count={selecting ? selected.size : 0}
-        className="bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom)+0.75rem)] md:bottom-[calc(env(safe-area-inset-bottom)+0.75rem)]"
+        className="bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom)+0.75rem+var(--tray-h,0px))] md:bottom-[calc(env(safe-area-inset-bottom)+0.75rem+var(--tray-h,0px))]"
         onClear={stopSelecting}
         actions={[
           {

@@ -39,7 +39,12 @@ export const fetchMyUploads = (bandId: string, gigId: string) =>
 export const patchUpload = (
   bandId: string,
   sessionId: string,
-  body: { folderId?: string | null; fileName?: string; songId?: string | null },
+  body: {
+    folderId?: string | null;
+    driveFolderId?: string;
+    fileName?: string;
+    songId?: string | null;
+  },
 ) =>
   api(`/bands/${bandId}/uploads/${sessionId}`, {
     method: "PATCH",
@@ -49,7 +54,12 @@ export const patchUpload = (
 
 export const bulkPatchUploads = (
   bandId: string,
-  body: { ids: string[]; folderId?: string | null; songId?: string | null },
+  body: {
+    ids: string[];
+    folderId?: string | null;
+    driveFolderId?: string;
+    songId?: string | null;
+  },
 ) =>
   api(`/bands/${bandId}/uploads`, {
     method: "PATCH",

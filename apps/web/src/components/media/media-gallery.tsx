@@ -11,9 +11,7 @@ import {
   ExternalLink,
   FolderInput,
   FolderPlus,
-  Grid2x2,
-  Grid3x3,
-  List,
+  Layers,
   ListChecks,
   MoreHorizontal,
   Music2,
@@ -38,10 +36,11 @@ import type { MediaFolderWithItems, MediaItem } from "@greenroom/shared";
 import { BottomDrawer } from "@/components/app/bottom-drawer";
 import { ConfirmDialog } from "@/components/app/confirm-dialogs";
 import { Fab } from "@/components/app/fab";
+import { SegmentedToggle } from "@/components/app/segmented-toggle";
 import {
-  SegmentedToggle,
-  type SegmentedOption,
-} from "@/components/app/segmented-toggle";
+  createViewModeChoice,
+  VIEW_MODE_OPTIONS,
+} from "@/components/app/view-mode";
 import {
   SelectionBar,
   type SelectionAction,
@@ -85,7 +84,6 @@ import { useSongPool } from "@/lib/queries/songs";
 import { useMyUploads } from "@/lib/queries/uploads";
 import { Toast } from "@/components/files/files-toast";
 import { useFileParam } from "@/lib/use-file-param";
-import { createLocalChoice } from "@/lib/use-local-choice";
 import { useSingleFlight } from "@/lib/use-single-flight";
 import { cn } from "@/lib/utils";
 import {
@@ -118,27 +116,7 @@ import { UploadTray } from "./upload/upload-tray";
 const SECTION_OFFSET = 112;
 const ACCEPT = "image/*,.heic,.heif,video/*,audio/*,application/pdf";
 
-const useDensity = createLocalChoice<Density>(
-  "greenroom:media-density",
-  ["large", "compact", "names"],
-  "large",
-);
-
-const DENSITY_OPTIONS: SegmentedOption<Density>[] = [
-  {
-    value: "large",
-    label: "Large previews",
-    icon: <Grid2x2 />,
-    iconOnly: true,
-  },
-  {
-    value: "compact",
-    label: "Compact previews",
-    icon: <Grid3x3 />,
-    iconOnly: true,
-  },
-  { value: "names", label: "Names only", icon: <List />, iconOnly: true },
-];
+const useViewMode = createViewModeChoice("large");
 
 const VIEWS = {
   folders: "Folders",
@@ -380,7 +358,8 @@ export function MediaGallery({
   const gigSetlist = useGigSetlist(bandId, gigId);
   const setlist = useSetlist(bandId, gigSetlist.data?.id);
   const songs = useSongPool(bandId, "title");
-  const [density, setDensity] = useDensity();
+  const [mode, setMode] = useViewMode();
+  const density: Density = mode === "list" ? "names" : mode;
   const [view, setView] = useState<MediaView>("folders");
   const byFolder = view === "folders";
 
@@ -1060,17 +1039,20 @@ export function MediaGallery({
             ) : null}
           </div>
           {data?.driveFolderUrl ? (
-            <Button asChild variant="ghost" size="sm">
+            <Button
+              asChild
+              variant="ghost"
+              size="icon"
+              className="text-muted-foreground"
+            >
               <a
                 href={data.driveFolderUrl}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
+                aria-label="Open in Drive"
                 data-testid="open-in-drive"
               >
                 <ExternalLink />
-                <span>
-                  <span className="hidden sm:inline">Open in </span>Drive
-                </span>
               </a>
             </Button>
           ) : null}
@@ -1080,9 +1062,9 @@ export function MediaGallery({
           <div className="mx-auto flex max-w-5xl items-center gap-2 px-3 pb-2">
             <SegmentedToggle
               label="View density"
-              value={density}
-              onValueChange={setDensity}
-              options={DENSITY_OPTIONS}
+              value={mode}
+              onValueChange={setMode}
+              options={VIEW_MODE_OPTIONS}
             />
             {selecting && selectedIds.length === 0 && galleryIds.length > 0 ? (
               <Button
@@ -1105,7 +1087,11 @@ export function MediaGallery({
                   aria-label={`Group by: ${VIEWS[view]}`}
                   className="ml-auto min-w-0 shrink"
                 >
-                  <span className="truncate">{VIEWS[view]}</span>
+                  <Layers />
+                  <span className="truncate">
+                    <span className="text-muted-foreground">Group: </span>
+                    {VIEWS[view]}
+                  </span>
                   <ChevronDown />
                 </Button>
               </DropdownMenuTrigger>

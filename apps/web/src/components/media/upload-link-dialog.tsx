@@ -52,6 +52,7 @@ export function UploadLinkButton({
         <Button
           variant="ghost"
           size="icon"
+          className="text-muted-foreground"
           aria-label="Share upload link"
           title="Share upload link"
           data-testid="media-share-upload-link"
