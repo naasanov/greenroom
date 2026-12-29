@@ -45,7 +45,7 @@ export function SuggestedReferenceChips({
   const tagCounts = tags.data ?? [];
   const ranked =
     found.data && !tags.isPending
-      ? rankSuggestions(found.data, rows, tagCounts)
+      ? rankSuggestions(found.data.suggestions, rows, tagCounts)
       : [];
   const items: (SuggestionChipItem & { label: string })[] = ranked.map(
     (chip) => ({

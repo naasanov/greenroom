@@ -126,16 +126,14 @@ test("Ultimate Guitar chip orders among suggestion chips by band usage", async (
   const source = "https://youtu.be/chordsorder1";
   await testApi.seedMusicLink(source, {
     spotify: "https://open.spotify.com/track/chordsorder",
-    apple_music: "https://music.apple.com/us/song/chordsorder",
+    youtube: "https://www.youtube.com/watch?v=chordsorder",
   });
   const { song } = await arrange(testApi);
-  // Ultimate Guitar is the band's most used label, then Apple Music; Spotify is unused.
+  // Ultimate Guitar is the band's most used label, then YouTube; Spotify is unused.
   for (const title of ["Used A", "Used B", "Used C"]) {
     await song(title, [{ label: "Ultimate Guitar", value: `${FAKE}/x` }]);
   }
-  await song("Used D", [
-    { label: "Apple Music", value: "https://music.apple.com/us/song/d" },
-  ]);
+  await song("Used D", [{ label: "YouTube", value: "https://youtu.be/d" }]);
   await song("Wonderwall", [{ label: "Chart", value: source }]);
   await openSong(page, "Wonderwall");
   await sheet(page).getByRole("button", { name: "Edit" }).click();
@@ -154,7 +152,7 @@ test("Ultimate Guitar chip orders among suggestion chips by band usage", async (
     sheet(page).locator(
       '[data-testid="suggestion-chip"], [data-testid="reference-chip-ultimate-guitar"]',
     ),
-  ).toHaveText(["Ultimate Guitar", "Apple Music", "Spotify"]);
+  ).toHaveText(["Ultimate Guitar", "YouTube", "Spotify"]);
 });
 
 test("a song with a findable Ultimate Guitar link gets chords without a reference", async ({

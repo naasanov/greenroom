@@ -3,7 +3,15 @@ import assert from "node:assert/strict";
 import {
   deriveSpotifyTrackId,
   deriveYoutubeUrl,
+  isMusicProviderReference,
   isSpotifyShortLink,
+  MAGIC_REFERENCES,
+  MUSICLINK_PLATFORMS,
+  SUGGESTIBLE_REFERENCES,
+  providerLinksFromPlatforms,
+  providerSearchUrl,
+  songProviderLinks,
+  songProviderRows,
   spotifyReferenceUrl,
   spotifyTrackIdFromUrl,
   youtubeMusicReferenceUrl,
@@ -117,4 +125,139 @@ test("isSpotifyShortLink matches only https spotify.link", () => {
     isSpotifyShortLink("https://spotify.link.evil.example/x"),
     false,
   );
+});
+
+const SONG = { title: "Mr. Brightside", artist: "The Killers" };
+
+test("songProviderLinks reads each provider's row and falls back to the Spotify track id", () => {
+  const refs = [
+    { label: "Apple Music", value: "https://music.apple.com/us/song/a" },
+    { label: "youtube music", value: "https://music.youtube.com/watch?v=b" },
+    { label: "YouTube", value: "https://www.youtube.com/watch?v=aaaaaaaaaaa" },
+  ];
+  assert.deepEqual(
+    songProviderLinks(refs, { ...SONG, spotifyTrackId: "abc" }),
+    {
+      spotify: "https://open.spotify.com/track/abc",
+      "youtube-music": "https://music.youtube.com/watch?v=b",
+      "apple-music": "https://music.apple.com/us/song/a",
+    },
+  );
+  assert.equal(
+    songProviderLinks(
+      [{ label: "Spotify", value: "https://spotify.link/xyz" }],
+      {
+        ...SONG,
+        spotifyTrackId: "abc",
+      },
+    ).spotify,
+    "https://spotify.link/xyz",
+  );
+});
+
+test("songProviderLinks needs no reference row: resolved links, then a provider search", () => {
+  const bare = { ...SONG, spotifyTrackId: null };
+  assert.deepEqual(songProviderLinks([], bare), {
+    spotify: "https://open.spotify.com/search/Mr.%20Brightside%20The%20Killers",
+    "youtube-music":
+      "https://music.youtube.com/search?q=Mr.%20Brightside%20The%20Killers",
+    "apple-music":
+      "https://music.apple.com/search?term=Mr.%20Brightside%20The%20Killers",
+  });
+  const resolved = {
+    "youtube-music": "https://music.youtube.com/watch?v=r",
+    "apple-music": "https://music.apple.com/us/song/r",
+  };
+  const links = songProviderLinks([], bare, { resolved });
+  assert.equal(links["youtube-music"], resolved["youtube-music"]);
+  assert.equal(links["apple-music"], resolved["apple-music"]);
+  assert.ok(links.spotify.startsWith("https://open.spotify.com/search/"));
+  // A reference row wins over the resolved link.
+  assert.equal(
+    songProviderLinks(
+      [{ label: "Apple Music", value: "https://music.apple.com/us/song/row" }],
+      bare,
+      { resolved },
+    )["apple-music"],
+    "https://music.apple.com/us/song/row",
+  );
+});
+
+test("providerSearchUrl escapes the query and copes with a missing artist", () => {
+  assert.equal(
+    providerSearchUrl("apple-music", { title: "A & B?", artist: null }),
+    "https://music.apple.com/search?term=A%20%26%20B%3F",
+  );
+});
+
+test("providerLinksFromPlatforms keeps provider links on their own hosts only", () => {
+  assert.deepEqual(
+    providerLinksFromPlatforms({
+      spotify: "https://open.spotify.com/track/x",
+      youtube_music: "https://music.youtube.com/watch?v=x",
+      apple_music: "https://evil.example/song",
+      tidal: "https://tidal.com/x",
+    }),
+    {
+      spotify: "https://open.spotify.com/track/x",
+      "youtube-music": "https://music.youtube.com/watch?v=x",
+    },
+  );
+});
+
+test("YouTube Music and Apple Music are labels but never suggestions", () => {
+  assert.deepEqual(
+    SUGGESTIBLE_REFERENCES.map((r) => r.key),
+    ["spotify", "youtube"],
+  );
+  assert.ok(MAGIC_REFERENCES.some((r) => r.key === "youtubeMusic"));
+  assert.ok(MAGIC_REFERENCES.some((r) => r.key === "appleMusic"));
+  // The backend still keeps their MusicLink links for the open button.
+  assert.ok(MUSICLINK_PLATFORMS.includes("youtube_music"));
+  assert.ok(MUSICLINK_PLATFORMS.includes("apple_music"));
+});
+
+test("isMusicProviderReference is true for provider labels only, not YouTube", () => {
+  assert.equal(isMusicProviderReference(" Spotify "), true);
+  assert.equal(isMusicProviderReference("apple music"), true);
+  assert.equal(isMusicProviderReference("YouTube Music"), true);
+  assert.equal(isMusicProviderReference("YouTube"), false);
+  assert.equal(isMusicProviderReference("Chart"), false);
+});
+
+const httpOnly = (v: string) => (/^https?:\/\//.test(v) ? v : null);
+
+test("songProviderLinks takes the first row per provider that yields a link", () => {
+  const refs = [
+    { label: "Spotify", value: "not a link" },
+    { label: "Spotify", value: "https://open.spotify.com/track/second" },
+    { label: "Spotify", value: "https://open.spotify.com/track/third" },
+    { label: "Apple Music", value: "nope" },
+  ];
+  const links = songProviderLinks(
+    refs,
+    { ...SONG, spotifyTrackId: "abc" },
+    { toHref: httpOnly },
+  );
+  assert.equal(links.spotify, "https://open.spotify.com/track/second");
+  assert.ok(links["apple-music"].startsWith("https://music.apple.com/search"));
+  assert.equal(
+    songProviderLinks(
+      [{ label: "Spotify", value: "nope" }],
+      { ...SONG, spotifyTrackId: "abc" },
+      { toHref: httpOnly },
+    ).spotify,
+    "https://open.spotify.com/track/abc",
+  );
+});
+
+test("songProviderRows returns only the rows the button uses", () => {
+  const bad = { id: "1", label: "Spotify", value: "not a link" };
+  const used = { id: "2", label: "spotify", value: "https://a.test/s" };
+  const dup = { id: "3", label: "Spotify", value: "https://a.test/dup" };
+  const yt = { id: "4", label: "YouTube", value: "https://a.test/yt" };
+  const rows = songProviderRows([bad, used, dup, yt], httpOnly);
+  assert.deepEqual(Object.keys(rows), ["spotify"]);
+  assert.equal(rows.spotify?.row, used);
+  assert.equal(rows.spotify?.href, "https://a.test/s");
 });
