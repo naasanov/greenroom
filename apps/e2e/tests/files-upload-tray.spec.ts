@@ -326,7 +326,7 @@ test("the tray does not slide in again when moving between folders", async ({
   await expect(tray(page)).toHaveClass(/slide-in-from-bottom/);
 
   await page.getByRole("link", { name: "Open Rehearsal Notes" }).click();
-  await expect(page).toHaveURL(new RegExp(`/files/${notesId}$`));
+  await expect(page).toHaveURL(new RegExp(`/files/(.+-)?${notesId}$`));
   await expect(utile(page, "stay.txt")).toBeVisible();
   await expect(tray(page)).not.toHaveClass(/slide-in-from-bottom/);
 
