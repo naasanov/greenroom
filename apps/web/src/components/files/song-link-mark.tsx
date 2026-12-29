@@ -48,6 +48,7 @@ export function SongLinkMark({ entry }: { entry: FileEntry }) {
         <button
           type="button"
           data-testid="file-song-link"
+          data-no-longpress
           aria-label={`Linked to ${links.map((l) => l.title).join(", ")}`}
           onPointerEnter={hoverOpen}
           onPointerLeave={hoverClose}
