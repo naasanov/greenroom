@@ -11,10 +11,11 @@ export class TtlCache<T> {
   constructor(
     private readonly load: () => Promise<T>,
     private readonly now: () => number = () => clock.now(),
+    private readonly freshMs: number = FRESH_MS,
   ) {}
 
   get(): Promise<T> {
-    if (this.value && this.now() - this.value.at < FRESH_MS) {
+    if (this.value && this.now() - this.value.at < this.freshMs) {
       return Promise.resolve(this.value.data);
     }
     this.inflight ??= this.refresh().finally(() => {

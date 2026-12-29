@@ -58,6 +58,7 @@ export function ItemMenu({
         <Button
           variant="ghost"
           size="icon"
+          data-no-longpress
           aria-label={`Actions for ${entry.gig?.title ?? entry.name}`}
           className="text-muted-foreground"
         >

@@ -316,3 +316,93 @@ test.describe("move", () => {
       .toEqual([notesId, notesId]);
   });
 });
+
+test.describe("drag onto breadcrumbs", () => {
+  test.skip(({ isMobile }) => !!isMobile, "Drag is mouse-only");
+
+  const crumb = (page: Page, name: string) =>
+    page.getByTestId("files-breadcrumbs").getByRole("link", { name });
+
+  /** Drags a row onto a breadcrumb link and releases there (or just hovers). */
+  async function dragToCrumb(
+    page: Page,
+    name: string,
+    target: ReturnType<typeof crumb>,
+    release = true,
+  ) {
+    const from = (await row(page, name).boundingBox())!;
+    const to = (await target.boundingBox())!;
+    await page.mouse.move(from.x + 120, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 140, from.y + from.height / 2 - 10, {
+      steps: 4,
+    });
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+      steps: 8,
+    });
+    if (release) await page.mouse.up();
+  }
+
+  test("dropping on a parent breadcrumb moves the item and highlights it", async ({
+    page,
+  }) => {
+    await page.goto(`/files/${notesId}`);
+    await dragToCrumb(page, "take1.txt", crumb(page, "Files"), false);
+    await expect(crumb(page, "Files")).toHaveAttribute(
+      "data-move-over",
+      "true",
+    );
+    await page.mouse.up();
+    await expect(page.getByTestId("files-toast")).toHaveText(
+      'Moved "take1.txt" to "Files"',
+    );
+    await expect(row(page, "take1.txt")).toHaveCount(0);
+    await expect.poll(async () => parentOf("take1.txt")).toBe(rootId);
+  });
+
+  test("dropping on the current folder does nothing", async ({ page }) => {
+    await page.goto(`/files/${notesId}`);
+    const here = page
+      .getByTestId("files-breadcrumbs")
+      .locator('[aria-current="page"]:visible');
+    const from = (await row(page, "take1.txt").boundingBox())!;
+    const to = (await here.boundingBox())!;
+    await page.mouse.move(from.x + 120, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 140, from.y + from.height / 2 - 10, {
+      steps: 4,
+    });
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+      steps: 8,
+    });
+    await page.mouse.up();
+    // A refused or applied move would toast or drop the row; neither happens.
+    await expect(row(page, "take1.txt")).toBeVisible();
+    await expect(page.getByTestId("files-toast")).toHaveCount(0);
+    expect(await parentOf("take1.txt")).toBe(notesId);
+  });
+
+  test("protected breadcrumbs are not drop targets", async ({ page }) => {
+    await page.goto(`/files/${m.gigFolderId}`);
+    await dragToCrumb(page, "u1.png", crumb(page, "Gigs"), false);
+    await expect(crumb(page, "Gigs")).not.toHaveAttribute(
+      "data-move-over",
+      "true",
+    );
+    await page.mouse.up();
+    await expect(page.getByTestId("files-toast")).toHaveCount(0);
+    expect(await parentOf("u1.png")).toBe(m.gigFolderId);
+  });
+
+  test("a refused move onto an ancestor shows the error toast", async ({
+    page,
+  }) => {
+    await page.goto(`/files/${m.gigFolderId}`);
+    await dragToCrumb(page, "u1.png", crumb(page, "Files"));
+    await expect(page.getByTestId("files-toast")).toHaveText(
+      "Gig media is moved from the gig's media page.",
+    );
+    await expect(row(page, "u1.png")).toBeVisible();
+    expect(await parentOf("u1.png")).toBe(m.gigFolderId);
+  });
+});

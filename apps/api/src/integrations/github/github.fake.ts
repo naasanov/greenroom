@@ -4,6 +4,8 @@ import type {
   CreatedIssue,
   GithubAdapter,
   GithubIssue,
+  GithubIssueComment,
+  GithubReaction,
 } from "./github.adapter.js";
 
 export type FakeIssue = CreateIssueInput & CreatedIssue;
@@ -13,7 +15,12 @@ export interface FakeComment {
   id: number;
   url: string;
   body: string;
+  reactions?: GithubReaction[];
+  /** Defaults to the app's login. */
+  author?: string;
 }
+
+export const FAKE_APP_LOGIN = "greenroom-app";
 
 export class FakeGithubAdapter implements GithubAdapter {
   private issues: FakeIssue[] = [];
@@ -28,10 +35,11 @@ export class FakeGithubAdapter implements GithubAdapter {
   async createIssueComment(
     number: number,
     body: string,
+    author?: string,
   ): Promise<CreatedComment> {
     const id = this.comments.length + 1;
     const url = `https://github.test/naasanov/greenroom/issues/${number}#issuecomment-${id}`;
-    this.comments.push({ issue: number, id, url, body });
+    this.comments.push({ issue: number, id, url, body, author });
     return { id, url };
   }
 
@@ -61,7 +69,38 @@ export class FakeGithubAdapter implements GithubAdapter {
     );
   }
 
+  async appLogin(): Promise<string> {
+    return FAKE_APP_LOGIN;
+  }
+
+  async listIssueComments(
+    number: number,
+    wantReactions: (c: { body: string; author: string }) => boolean,
+  ): Promise<GithubIssueComment[]> {
+    return this.comments
+      .filter((c) => c.issue === number)
+      .map((c) => {
+        const author = c.author ?? FAKE_APP_LOGIN;
+        const read =
+          c.reactions?.length && wantReactions({ body: c.body, author });
+        return {
+          id: c.id,
+          body: c.body,
+          author,
+          reactions: read ? c.reactions!.map((r) => ({ ...r })) : [],
+        };
+      });
+  }
+
   // ---- test controls ----
+
+  /** Adds a reaction by `login` to a recorded comment; false if it is unknown. */
+  seedReaction(commentId: number, reaction: GithubReaction): boolean {
+    const comment = this.comments.find((c) => c.id === commentId);
+    if (!comment) return false;
+    (comment.reactions ??= []).push({ ...reaction });
+    return true;
+  }
 
   createdIssues(): FakeIssue[] {
     return this.issues.map((i) => ({ ...i }));

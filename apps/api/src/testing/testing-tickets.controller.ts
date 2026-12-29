@@ -7,9 +7,11 @@ import {
   Post,
 } from "@nestjs/common";
 import { Public } from "../auth/decorators.js";
+import { clearFeedbackNotesCache } from "../feedback/feedback-status.service.js";
 import {
   FakeIntegrationsRegistry,
   type FakeComment,
+  type GithubReaction,
 } from "../integrations/index.js";
 import { setTicketOwnerOverride } from "../staging/staging.ticket-owner.js";
 
@@ -38,6 +40,7 @@ export class TestingTicketsController {
     ) {
       throw new BadRequestException("number and string labels are required");
     }
+    clearFeedbackNotesCache();
     this.registry.github.seedIssue({
       number: body.number as number,
       labels: (body.labels as string[] | undefined) ?? [],
@@ -50,6 +53,20 @@ export class TestingTicketsController {
   @Get("comments")
   comments(): FakeComment[] {
     return this.registry.github.recordedComments();
+  }
+
+  /** Adds a reaction by `login` to a recorded comment and drops the notes cache. */
+  @Post("reactions")
+  @HttpCode(200)
+  seedReaction(@Body() body: { commentId: number } & GithubReaction): {
+    ok: true;
+  } {
+    const { commentId, content, login } = body ?? {};
+    if (!this.registry.github.seedReaction(commentId, { content, login })) {
+      throw new BadRequestException("unknown comment");
+    }
+    clearFeedbackNotesCache();
+    return { ok: true };
   }
 
   /** Replaces the owner user id list (null restores STAGING_FEEDBACK_OWNER_IDS). */

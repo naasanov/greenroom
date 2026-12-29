@@ -54,6 +54,8 @@ test("greenroom Files links yield the file or folder id", () => {
     [`https://staging.greenroom.fyi/files/${folder}?file=${id}`, id],
     [`https://staging.greenroom.fyi/files/${folder}`, folder],
     [`https://greenroom.fyi/files/${folder}/`, folder],
+    [`https://greenroom.fyi/files/rehearsal-notes-${folder}`, folder],
+    [`https://greenroom.fyi/files/rehearsal-notes-${folder}?file=${id}`, id],
     [
       `https://api.staging.greenroom.fyi/bands/b5fcdc99-c84e-431f-8033-8af521d7db52/files/items/${id}/content`,
       id,

@@ -12,6 +12,12 @@ import {
 import { isApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { BUILD_SHA } from "./staging-flag";
+import {
+  NoteList,
+  usePanelNotes,
+  useTicketNotes,
+  type PanelNote,
+} from "./staging-notes";
 
 function relativeTime(iso: string): string {
   const t = Date.parse(iso);
@@ -55,12 +61,14 @@ function Group({
   collapsed,
   onToggle,
   canSendFeedback,
+  notes,
   onSendFeedback,
 }: {
   group: ChangelogGroup;
   collapsed: boolean;
   onToggle: () => void;
   canSendFeedback: boolean;
+  notes: PanelNote[];
   onSendFeedback: () => void;
 }) {
   const commitsId = useId();
@@ -186,6 +194,9 @@ function Group({
           ) : null}
         </div>
       </div>
+      {notes.length > 0 ? (
+        <NoteList notes={notes} showIssue={g.issues.length > 1} />
+      ) : null}
       <div
         id={commitsId}
         data-testid="staging-group-commits"
@@ -203,6 +214,7 @@ function Body({
   error,
   loading,
   collapsed,
+  notes,
   onToggle,
   onSendFeedback,
 }: {
@@ -210,6 +222,7 @@ function Body({
   error: unknown;
   loading: boolean;
   collapsed: ReadonlySet<number>;
+  notes: ReadonlyMap<number, PanelNote[]>;
   onToggle: (pr: number) => void;
   onSendFeedback: () => void;
 }) {
@@ -255,6 +268,7 @@ function Body({
             collapsed={collapsed.has(g.pr.number)}
             onToggle={() => onToggle(g.pr.number)}
             canSendFeedback={data.ticketFeedback}
+            notes={g.issues.flatMap((i) => notes.get(i.number) ?? [])}
             onSendFeedback={onSendFeedback}
           />
         ))
@@ -287,6 +301,9 @@ export default function StagingChangelogPanel({
 }) {
   // Collapsed ticket (PR) numbers live here so refetches and sheet toggles keep them.
   const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(new Set());
+  // Polls only while the sheet is open and the user is the feedback owner.
+  const listed = useTicketNotes(open && !!data?.ticketFeedback);
+  const notes = usePanelNotes(listed.data);
   const toggle = (pr: number) =>
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -314,6 +331,7 @@ export default function StagingChangelogPanel({
         error={error}
         loading={loading}
         collapsed={collapsed}
+        notes={notes}
         onToggle={toggle}
         onSendFeedback={() => onOpenChange(false)}
       />

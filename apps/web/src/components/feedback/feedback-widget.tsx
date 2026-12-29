@@ -21,6 +21,7 @@ import { feedbackOpenerProps } from "@/lib/feedback-window";
 import { cn } from "@/lib/utils";
 import { BUILD_SHA } from "@/components/staging/staging-flag";
 import {
+  addSentTicketNote,
   clearTicketFeedback,
   getTicketFeedback,
   selectTicketIssue,
@@ -197,9 +198,10 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
         ? { ticket: onTicket, buildSha: ticketBuildSha(BUILD_SHA) }
         : { area }),
     };
+    const submission = submissionFor(onTicket, text);
     try {
       await deliverFeedback(
-        submissionFor(onTicket, text),
+        submission,
         (submissionId, retry) =>
           api("/feedback", {
             method: "POST",
@@ -207,6 +209,13 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
           }),
         { onRetry: () => setRetrying(true) },
       );
+      if (onTicket) {
+        addSentTicketNote({
+          issue: onTicket,
+          submissionId: submission.id,
+          note: text,
+        });
+      }
       draft = "";
       setMessage("");
       setCategory("");

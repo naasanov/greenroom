@@ -18,6 +18,7 @@ import {
 } from "./file-utils";
 import { ItemMenu, type EntryActions } from "./item-menu";
 import { SongLinkMark } from "./song-link-mark";
+import { useLongPress } from "./use-long-press";
 
 export interface EntryProps {
   bandId: string;
@@ -29,6 +30,8 @@ export interface EntryProps {
   menuOpen: boolean;
   onMenuOpenChange: (open: boolean) => void;
   onToggle: () => void;
+  /** Touch long press: enters selection mode with this entry selected. */
+  onLongPress: () => void;
   onOpenFile: (entry: FileEntry) => void;
   actions: EntryActions;
   /** Denser tile with smaller previews (grid view only). */
@@ -182,9 +185,11 @@ export function FileRow(props: EntryProps) {
     ? ""
     : [modified, size].filter(Boolean).join(" · ");
   const dnd = useEntryDnd(entry);
+  const press = useLongPress(props.onLongPress, !selecting);
   return (
     <li
       {...dnd.props}
+      {...press.props}
       data-testid="file-row"
       data-move-over={dnd.over || undefined}
       {...dropProps(entry, props.dropActive)}
@@ -192,12 +197,12 @@ export function FileRow(props: EntryProps) {
       data-kind={entry.kind}
       data-selected={selected}
       onContextMenu={(e) => {
-        if (selecting) return;
+        if (press.ownsContextMenu(e) || selecting) return;
         e.preventDefault();
         props.onMenuOpenChange(true);
       }}
       className={cn(
-        "grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b px-2 py-1 last:border-b-0 md:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_8rem_5rem_2.75rem] md:px-3",
+        "grid min-h-14 [-webkit-touch-callout:none] select-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b px-2 py-1 last:border-b-0 md:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_8rem_5rem_2.75rem] md:px-3",
         selected && "bg-primary/10",
         (props.dropActive || dnd.over) &&
           "bg-primary/15 ring-2 ring-primary ring-inset",
@@ -255,9 +260,11 @@ export function FileTile(props: EntryProps) {
   const { bandId, entry, selecting, selected, compact } = props;
   const gigDate = entry.gig ? formatGigDate(entry.gig.date) : "";
   const dnd = useEntryDnd(entry);
+  const press = useLongPress(props.onLongPress, !selecting);
   return (
     <li
       {...dnd.props}
+      {...press.props}
       data-testid="file-tile"
       data-move-over={dnd.over || undefined}
       {...dropProps(entry, props.dropActive)}
@@ -265,12 +272,12 @@ export function FileTile(props: EntryProps) {
       data-kind={entry.kind}
       data-selected={selected}
       onContextMenu={(e) => {
-        if (selecting) return;
+        if (press.ownsContextMenu(e) || selecting) return;
         e.preventDefault();
         props.onMenuOpenChange(true);
       }}
       className={cn(
-        "flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card",
+        "flex min-w-0 [-webkit-touch-callout:none] select-none flex-col overflow-hidden rounded-2xl border bg-card",
         (selected || props.dropActive || dnd.over) &&
           "border-primary ring-2 ring-primary",
         dnd.dragging && "opacity-40",

@@ -44,7 +44,7 @@ import { useDriveStatus, useGoogleIntegrations } from "@/lib/queries/google";
 import { useFileParam } from "@/lib/use-file-param";
 import { createLocalChoice } from "@/lib/use-local-choice";
 import { cn } from "@/lib/utils";
-import { Breadcrumbs } from "./breadcrumbs";
+import { Breadcrumbs, crumbLabel } from "./breadcrumbs";
 import { FileRow, FileTile, type EntryProps } from "./file-entry";
 import { FilesSkeleton } from "./files-skeleton";
 import { FileViewer } from "./file-viewer";
@@ -66,6 +66,7 @@ import type { EntryActions } from "./item-menu";
 import { LinkGigDialog } from "./link-gig-dialog";
 import { LinkSongsDrawer, type LinkSongsTarget } from "./link-songs-drawer";
 import { NameDialog, type NameDialogState } from "./name-dialog";
+import { useCanonicalFolderUrl } from "./use-canonical-folder-url";
 import { useFilesUpload } from "./use-files-upload";
 
 /** "grid" is the large-previews grid; the value predates the compact option. */
@@ -101,9 +102,12 @@ const PROTECTED_ERROR =
 export function FilesView({
   bandId,
   folderId,
+  onMissing,
 }: {
   bandId: string;
   folderId: string;
+  /** Set while the route holds another possible Drive id to try after a 404. */
+  onMissing?: () => void;
 }) {
   const router = useRouter();
   const file = useFileParam();
@@ -133,6 +137,11 @@ export function FilesView({
     void refetchStatus();
     void refetchListing();
   }, [listed, conflicting, refetchStatus, refetchListing]);
+  const missing = isApiError(listing.error, 404);
+  useEffect(() => {
+    if (missing) onMissing?.();
+  }, [missing, onMissing]);
+  useCanonicalFolderUrl(listing.data);
   const [view, setView] = useViewChoice();
   const upload = useFilesUpload(bandId);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
@@ -205,8 +214,64 @@ export function FilesView({
   };
 
   const mover = useFilesMove(bandId, setToast, stopSelecting);
+  // Folder rows and breadcrumb segments take drops; the current folder does nothing.
+  const dropOnTarget = (draggedId: string, targetId: string) => {
+    const crumbs = data?.breadcrumbs ?? [];
+    const ci = crumbs.findIndex((x) => x.id === targetId);
+    const folder =
+      items.find((i) => i.id === targetId) ??
+      (ci >= 0 ? { id: targetId, name: crumbLabel(crumbs[ci]!, ci) } : null);
+    if (!folder || targetId === data?.folder.id) return;
+    void mover.dropOn(draggedId, folder, items, selecting ? selected : null);
+  };
   const filesDownload = useFilesDownload(bandId, setToast);
   const busy = mover.pending || filesDownload.pending;
+
+  // Everything per folder clears when the route moves to another one.
+  const [shownFolder, setShownFolder] = useState(folderId);
+  if (shownFolder !== folderId) {
+    setShownFolder(folderId);
+    setDropTarget(null);
+    setToast(null);
+    setMenuId(null);
+    setNameDialog(null);
+    setNameError(null);
+    setLinkTarget(null);
+    setGigTarget(null);
+    setLinkError(null);
+    setTrashTargets([]);
+    setSelecting(false);
+    setSelected(new Set());
+    mover.close();
+  }
+  // Mutation state and an in-flight move belong to the folder they started in.
+  const previousFolder = useRef(folderId);
+  const { reset: resetMover } = mover;
+  const { reset: resetCreate } = createFolder;
+  const { reset: resetRename } = rename;
+  const { reset: resetTrash } = trash;
+  const { reset: resetSetSongs } = setSongs;
+  const { reset: resetAddSongs } = addSongs;
+  useEffect(() => {
+    if (previousFolder.current === folderId) return;
+    previousFolder.current = folderId;
+    reconciled.current = false;
+    resetMover();
+    resetCreate();
+    resetRename();
+    resetTrash();
+    resetSetSongs();
+    resetAddSongs();
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [
+    folderId,
+    resetMover,
+    resetCreate,
+    resetRename,
+    resetTrash,
+    resetSetSongs,
+    resetAddSongs,
+  ]);
 
   const actions: EntryActions = {
     onOpen: (e) => {
@@ -227,7 +292,7 @@ export function FilesView({
     },
     onLinkGig: setGigTarget,
     onCopyLink: (e) => {
-      const url = `${window.location.origin}${fileLinkPath(folderId, e.id)}`;
+      const url = `${window.location.origin}${fileLinkPath(folderId, e.id, data?.folder.name)}`;
       const copy = navigator.clipboard?.writeText(url);
       if (!copy) return setToast("Could not copy the link.");
       copy.then(
@@ -310,7 +375,9 @@ export function FilesView({
   } else if (!drive && !statusFailed && !data) {
     // A cached listing error waits for the status before it is shown.
     body = <FilesSkeleton />;
-  } else if (isApiError(listing.error, 404)) {
+  } else if (missing && onMissing) {
+    body = <FilesSkeleton />;
+  } else if (missing) {
     body = (
       <EmptyState
         icon={FolderOpen}
@@ -367,6 +434,13 @@ export function FilesView({
       menuOpen: menuId === entry.id,
       onMenuOpenChange: (open) => setMenuId(open ? entry.id : null),
       onToggle: () => toggle(entry),
+      onLongPress: () => {
+        if (!canAct) return;
+        // Protected entries cannot be selected, so a press only shows the hint.
+        if (isProtected(entry)) return setToast(PROTECTED_HINT);
+        setSelecting(true);
+        toggle(entry);
+      },
       onOpenFile: openFile,
       actions,
     });
@@ -445,114 +519,115 @@ export function FilesView({
         upload.startUpload(Array.from(e.dataTransfer.files), target);
       }}
     >
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 p-3 md:p-4">
-        <h1 className="sr-only">Files</h1>
-        <GoogleLinkReturn bandId={bandId} />
-        <div className="flex items-center gap-1">
-          <div className="min-w-0 flex-1">
-            {data ? <Breadcrumbs crumbs={data.breadcrumbs} /> : null}
-          </div>
-          {canAct ? (
-            <div className="flex shrink-0 items-center">
-              <SegmentedToggle
-                label="View"
-                value={view}
-                onValueChange={setView}
-                options={VIEW_OPTIONS}
-              />
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Select items"
-                aria-pressed={selecting}
-                onClick={() =>
-                  selecting ? stopSelecting() : setSelecting(true)
-                }
-                className={cn(
-                  "text-muted-foreground",
-                  selecting && "bg-gig-soft text-gig-soft-foreground",
-                )}
-              >
-                <CheckSquare />
-              </Button>
-              {driveFolderUrl ? (
+      <FilesDnd
+        countFor={(id) =>
+          dragGroup(id, items, selecting ? selected : null).length
+        }
+        onDrop={dropOnTarget}
+      >
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 p-3 md:p-4">
+          <h1 className="sr-only">Files</h1>
+          <GoogleLinkReturn bandId={bandId} />
+          <div className="flex items-center gap-1">
+            <div className="min-w-0 flex-1">
+              {data ? <Breadcrumbs crumbs={data.breadcrumbs} /> : null}
+            </div>
+            {canAct ? (
+              <div className="flex shrink-0 items-center">
+                <SegmentedToggle
+                  label="View"
+                  value={view}
+                  onValueChange={setView}
+                  options={VIEW_OPTIONS}
+                />
                 <Button
                   variant="ghost"
                   size="icon"
-                  asChild
-                  className="text-muted-foreground"
+                  aria-label="Select items"
+                  aria-pressed={selecting}
+                  onClick={() =>
+                    selecting ? stopSelecting() : setSelecting(true)
+                  }
+                  className={cn(
+                    "text-muted-foreground",
+                    selecting && "bg-gig-soft text-gig-soft-foreground",
+                  )}
                 >
-                  <a
-                    href={driveFolderUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Open in Drive"
-                  >
-                    <ExternalLink />
-                  </a>
+                  <CheckSquare />
                 </Button>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-        {upload.failed.length > 0 ? (
-          <ul data-testid="files-upload-errors" className="flex flex-col gap-2">
-            {upload.failed.map((f) => (
-              <li
-                key={f.key}
-                role="alert"
-                className="flex items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">
-                    {f.fileName}
-                  </span>
-                  <span className="block text-xs text-muted-foreground">
-                    {f.error}
-                  </span>
-                </span>
-                {f.retryable ? (
+                {driveFolderUrl ? (
                   <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={`Retry upload of ${f.fileName}`}
-                    onClick={() => upload.retry(f.key)}
+                    variant="ghost"
+                    size="icon"
+                    asChild
+                    className="text-muted-foreground"
                   >
-                    Retry
+                    <a
+                      href={driveFolderUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Open in Drive"
+                    >
+                      <ExternalLink />
+                    </a>
                   </Button>
                 ) : null}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Dismiss upload of ${f.fileName}`}
-                  onClick={() => upload.discard(f.key)}
+              </div>
+            ) : null}
+          </div>
+          {upload.failed.length > 0 ? (
+            <ul
+              data-testid="files-upload-errors"
+              className="flex flex-col gap-2"
+            >
+              {upload.failed.map((f) => (
+                <li
+                  key={f.key}
+                  role="alert"
+                  className="flex items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm"
                 >
-                  Dismiss
-                </Button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        <div
-          data-testid="files-drop-zone"
-          data-dragging={dropTarget === folderId}
-          className={cn(
-            "rounded-2xl",
-            dropTarget === folderId && "ring-2 ring-primary ring-offset-2",
-          )}
-        >
-          <FilesDnd
-            countFor={(id) =>
-              dragGroup(id, items, selecting ? selected : null).length
-            }
-            onDrop={(id, folder) =>
-              void mover.dropOn(id, folder, items, selecting ? selected : null)
-            }
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">
+                      {f.fileName}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      {f.error}
+                    </span>
+                  </span>
+                  {f.retryable ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Retry upload of ${f.fileName}`}
+                      onClick={() => upload.retry(f.key)}
+                    >
+                      Retry
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Dismiss upload of ${f.fileName}`}
+                    onClick={() => upload.discard(f.key)}
+                  >
+                    Dismiss
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <div
+            data-testid="files-drop-zone"
+            data-dragging={dropTarget === folderId}
+            className={cn(
+              "rounded-2xl",
+              dropTarget === folderId && "ring-2 ring-primary ring-offset-2",
+            )}
           >
             {body}
-          </FilesDnd>
+          </div>
         </div>
-      </div>
+      </FilesDnd>
 
       {canAct && !selecting ? (
         <Fab

@@ -82,6 +82,8 @@ export async function startWorkerServers(): Promise<() => Promise<void>> {
     // Staging flag on so the agent-access specs run; the agent token below is e2e only.
     STAGING: "1",
     STAGING_AGENT_TOKEN: E2E_AGENT_TOKEN,
+    // Reactions from this login set a feedback note's status (fake GitHub only).
+    STAGING_PIPELINE_GITHUB_LOGIN: "factory-bot",
     WEB_URL,
     WEB_ORIGIN: WEB_URL,
     API_PUBLIC_URL: API_URL,
