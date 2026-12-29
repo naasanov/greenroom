@@ -52,6 +52,34 @@ test("rankSuggestions drops present references and orders by count", () => {
   const suggestions: ReferenceSuggestion[] = [
     { key: "spotify", label: "Spotify", value: "https://open.spotify.com/t/1" },
     {
+      key: "youtube",
+      label: "YouTube",
+      value: "https://www.youtube.com/watch?v=1",
+    },
+  ];
+  const tags = [
+    { label: "YouTube", count: 4 },
+    { label: "Spotify", count: 1 },
+  ];
+  assert.deepEqual(
+    labels(
+      rankSuggestions(
+        suggestions,
+        [{ label: "Spotify", value: "https://open.spotify.com/t/1" }],
+        tags,
+      ),
+    ),
+    ["YouTube"],
+  );
+  assert.deepEqual(labels(rankSuggestions(suggestions, [], tags)), [
+    "YouTube",
+    "Spotify",
+  ]);
+});
+
+test("rankSuggestions never lists YouTube Music or Apple Music", () => {
+  const stale = [
+    {
       key: "youtubeMusic",
       label: "YouTube Music",
       value: "https://music.youtube.com/watch?v=1",
@@ -61,14 +89,6 @@ test("rankSuggestions drops present references and orders by count", () => {
       label: "Apple Music",
       value: "https://music.apple.com/s/1",
     },
-  ];
-  const out = rankSuggestions(
-    suggestions,
-    [{ label: "Spotify", value: "https://open.spotify.com/t/1" }],
-    [
-      { label: "Apple Music", count: 4 },
-      { label: "YouTube Music", count: 1 },
-    ],
-  );
-  assert.deepEqual(labels(out), ["Apple Music", "YouTube Music"]);
+  ] as unknown as ReferenceSuggestion[];
+  assert.deepEqual(rankSuggestions(stale, [], []), []);
 });

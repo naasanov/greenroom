@@ -90,9 +90,9 @@ test("add via a Spotify link", async ({ page, testApi, loginAs }) => {
   await expect(sheet(page).getByTestId("song-view")).toContainText(
     "Take Me Out",
   );
-  await expect(sheet(page).getByTestId("reference-link")).toContainText(
-    "Spotify",
-  );
+  // The Spotify link shows as the provider button, not in the references list.
+  await expect(sheet(page).getByTestId("music-provider-button")).toBeVisible();
+  await expect(sheet(page).getByTestId("reference-link")).toHaveCount(0);
   await expect(cards(page).filter({ hasText: "Take Me Out" })).toHaveCount(1);
 });
 

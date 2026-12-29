@@ -7,6 +7,7 @@ import { z } from "zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { userSchema, type UpdateProfile, type User } from "@greenroom/shared";
 import { FormField } from "@/components/app/form-field";
+import { MusicProviderRow } from "@/components/settings/music-provider-row";
 import { InstrumentsAutosave } from "@/components/settings/instruments-autosave";
 import { SavedNote, SectionCard } from "@/components/settings/section-card";
 import { PhotoUpload } from "@/components/app/photo-upload";
@@ -232,6 +233,7 @@ export function PersonalSection({ user }: { user: User }) {
       {mine.data ? (
         <>
           <PersonalForm user={user} />
+          <MusicProviderRow user={user} />
           <InstrumentsAutosave
             initial={[...mine.data.presets, ...mine.data.custom]}
           />

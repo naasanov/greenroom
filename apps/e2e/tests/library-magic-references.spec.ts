@@ -167,9 +167,8 @@ test("the references-only editor blocks Done until the link is valid", async ({
   await valueBox(page).fill("https://music.youtube.com/watch?v=abc");
   await expect(s.getByRole("button", { name: "Done" })).toBeEnabled();
   await s.getByRole("button", { name: "Done" }).click();
-  await expect(s.getByTestId("reference-link").last()).toContainText(
-    "YouTube Music",
-  );
+  await expect(s.getByTestId("music-provider-button")).toBeVisible();
+  await expect(s.getByTestId("reference-link")).toHaveCount(0);
 });
 
 test("saving a lower-case magic key stores the canonical label", async ({
@@ -182,12 +181,7 @@ test("saving a lower-case magic key stores the canonical label", async ({
   await valueBox(page).fill("https://open.spotify.com/track/abc");
   await s.getByRole("button", { name: "Save" }).click();
   await expect(s.getByRole("button", { name: "Edit" })).toBeVisible();
-  await expect(
-    s.getByTestId("reference-link").filter({ hasText: "Spotify" }),
-  ).toHaveCount(1);
-  await expect(
-    s.getByTestId("reference-link").filter({ hasText: /^spotify/ }),
-  ).toHaveCount(0);
+  await expect(s.getByTestId("music-provider-button")).toBeVisible();
 
   const api = await apiAs(testApi, USERS.ava.email);
   const songs = await (await api.get(base)).json();
@@ -214,9 +208,8 @@ test("valid provider links save in the form", async ({ page }) => {
   await expect(s.getByRole("alert")).toHaveCount(0);
   await s.getByRole("button", { name: "Save" }).click();
   await expect(s.getByRole("button", { name: "Edit" })).toBeVisible();
-  for (const [label] of links) {
-    await expect(
-      s.getByTestId("reference-link").filter({ hasText: label }),
-    ).toHaveCount(1);
-  }
+  // Spotify and Apple Music become the provider button; YouTube stays a reference.
+  await expect(s.getByTestId("music-provider-button")).toBeVisible();
+  await expect(s.getByTestId("reference-link")).toHaveCount(1);
+  await expect(s.getByTestId("reference-link")).toContainText("YouTube");
 });

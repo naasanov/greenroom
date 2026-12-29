@@ -3,7 +3,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import type { CookieOptions, Response } from "express";
 import { memberships, sessions, users, type Database } from "@greenroom/db";
-import type { User } from "@greenroom/shared";
+import { musicProviderSchema, type User } from "@greenroom/shared";
 import { DRIZZLE } from "../db/db.constants.js";
 import { SESSION_TTL_MS, sessionCookieName } from "./auth.constants.js";
 import { clock } from "../clock/clock.js";
@@ -21,6 +21,12 @@ export function cookieOptions(maxAgeMs: number): CookieOptions {
     path: "/",
     maxAge: maxAgeMs,
   };
+}
+
+/** The stored provider when it is a known one, else null. */
+function parseMusicProvider(value: string | null): User["musicProvider"] {
+  const parsed = musicProviderSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 @Injectable()
@@ -115,6 +121,7 @@ export async function toUser(
     avatarUrl: row.avatarUrl,
     calendarEmail: row.calendarEmail,
     calendarInvitesEnabled: row.calendarInvitesEnabled,
+    musicProvider: parseMusicProvider(row.musicProvider),
     lastBandId,
   };
 }

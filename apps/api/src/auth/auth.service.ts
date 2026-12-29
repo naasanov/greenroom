@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { magicLinkTokens, users, type Database } from "@greenroom/db";
-import type { User } from "@greenroom/shared";
+import type { MusicProvider, User } from "@greenroom/shared";
 import { CalendarInviteQueue } from "../calendar-invites/calendar-invite.queue.js";
 import { DRIZZLE } from "../db/db.constants.js";
 import { EMAIL, type EmailAdapter } from "../integrations/index.js";
@@ -123,6 +123,7 @@ export class AuthService {
       avatarUrl?: string | null;
       calendarEmail?: string | null;
       calendarInvitesEnabled?: boolean;
+      musicProvider?: MusicProvider | null;
     },
   ): Promise<User> {
     const set: Partial<typeof users.$inferInsert> = {};
@@ -132,6 +133,8 @@ export class AuthService {
       set.calendarEmail = patch.calendarEmail;
     if (patch.calendarInvitesEnabled !== undefined)
       set.calendarInvitesEnabled = patch.calendarInvitesEnabled;
+    if (patch.musicProvider !== undefined)
+      set.musicProvider = patch.musicProvider;
     if (Object.keys(set).length === 0) {
       const [u] = await this.db
         .select()
