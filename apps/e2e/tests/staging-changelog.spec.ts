@@ -6,14 +6,15 @@ import type { ChangelogRepoData } from "../src/test-api.js";
 
 // NEXT_PUBLIC_STAGING is inlined at web build time, so these specs need a
 // staging web build (NEXT_PUBLIC_STAGING=1 pnpm build) and skip on the default one.
-test.skip(
-  ({ isMobile }) => isMobile || process.env.NEXT_PUBLIC_STAGING !== "1",
-  "needs a staging web build; desktop only",
-);
+// The layout specs run on both projects; the older specs are desktop only.
+test.skip(process.env.NEXT_PUBLIC_STAGING !== "1", "needs a staging web build");
 
 const IN_STAGING = "factory:in-staging";
 
-function repoData(prTitle = "Add setlist export"): ChangelogRepoData {
+function repoData(
+  prTitle = "Add setlist export",
+  issue: { slug?: string; openPath?: string } = {},
+): ChangelogRepoData {
   const commit = (sha: string, summary: string, at: string) => ({
     sha,
     summary,
@@ -34,7 +35,8 @@ function repoData(prTitle = "Add setlist export"): ChangelogRepoData {
             number: 70,
             title: "Export setlists",
             url: "https://github.test/issues/70",
-            labels: [IN_STAGING],
+            labels: [IN_STAGING, ...(issue.slug ? [`slug:${issue.slug}`] : [])],
+            openPath: issue.openPath ?? null,
           },
         ],
         commits: [
@@ -73,7 +75,9 @@ test("feedback control sits beside the ticket name and survives collapsing", asy
   page,
   loginAs,
   testApi,
+  isMobile,
 }) => {
+  test.skip(isMobile, "desktop only");
   const control = await setup(loginAs, testApi);
   await page.clock.install();
   await page.goto("/events");
@@ -118,12 +122,14 @@ test("ticket feedback sends without a category; general feedback still needs one
   page,
   loginAs,
   testApi,
+  isMobile,
 }) => {
+  test.skip(isMobile, "desktop only");
   const control = await setup(loginAs, testApi);
   await page.clock.install();
   await page.goto("/events");
   await page.getByTestId("staging-changelog-button").click();
-  await page.getByTestId("staging-send-feedback").click();
+  await page.getByRole("button", { name: "Send feedback on this" }).click();
   const sheet = page.getByTestId("feedback-sheet");
   await expect(sheet.getByTestId("feedback-ticket")).toBeVisible();
   const send = sheet.getByRole("button", { name: "Send", exact: true });
@@ -156,7 +162,9 @@ for (const scheme of ["light", "dark"] as const) {
     page,
     loginAs,
     testApi,
+    isMobile,
   }) => {
+    test.skip(isMobile, "desktop only");
     const control = await setup(loginAs, testApi);
     await page.emulateMedia({ colorScheme: scheme });
     await page.clock.install();
@@ -208,3 +216,162 @@ for (const scheme of ["light", "dark"] as const) {
     await control.dispose();
   });
 }
+
+async function openPanel(page: Page) {
+  await page.clock.install();
+  await page.goto("/events");
+  await page.getByTestId("staging-changelog-button").click();
+  const group = page.getByTestId("staging-group");
+  await expect(group).toBeVisible();
+  return group;
+}
+
+test("a group shows one title with the issue reference folded in", async ({
+  page,
+  loginAs,
+  testApi,
+}) => {
+  const control = await setup(loginAs, testApi);
+  const group = await openPanel(page);
+  await expect(group.getByRole("heading")).toHaveCount(1);
+  await expect(
+    group.getByRole("link", { name: "Add setlist export" }),
+  ).toHaveCount(1);
+  const ref = group.getByTestId("staging-issue-ref");
+  await expect(ref).toHaveText("#70");
+  await expect(ref).toHaveAttribute("href", "https://github.test/issues/70");
+  // The linked issue title is not printed a second time.
+  await expect(group).not.toContainText("Export setlists");
+  await control.dispose();
+});
+
+test("the ticket slug shows in a monospace tag only when the issue has one", async ({
+  page,
+  loginAs,
+  testApi,
+}) => {
+  const control = await setup(loginAs, testApi);
+  await testApi.setChangelog(
+    repoData("Add setlist export", { slug: "greenroom.export-setlists" }),
+  );
+  const group = await openPanel(page);
+  const tag = group.getByTestId("staging-group-slug");
+  await expect(tag).toHaveText("greenroom.export-setlists");
+  await expect
+    .poll(() => tag.evaluate((el) => getComputedStyle(el).fontFamily))
+    .toMatch(/mono/i);
+
+  await testApi.setChangelog(repoData());
+  await refetch(page);
+  await expect(group.getByTestId("staging-group-slug")).toHaveCount(0);
+  await expect(group.getByTestId("staging-issue-ref")).toHaveText("#70");
+  await control.dispose();
+});
+
+test("feedback and open actions are icon buttons that keep ids and names", async ({
+  page,
+  loginAs,
+  testApi,
+}) => {
+  const control = await setup(loginAs, testApi);
+  await testApi.setChangelog(
+    repoData("Add setlist export", { openPath: "/events" }),
+  );
+  const group = await openPanel(page);
+  const feedback = group.getByRole("button", { name: "Send feedback on this" });
+  const open = group.getByRole("link", { name: "Open", exact: true });
+  await expect(feedback).toHaveAttribute(
+    "data-testid",
+    "staging-send-feedback",
+  );
+  await expect(open).toHaveAttribute("data-testid", "staging-open-link");
+  for (const action of [feedback, open]) {
+    await expect(action).toHaveAttribute("title", /./);
+    await expect(action.locator("svg")).toHaveCount(1);
+    await expect(action).toHaveText("");
+    await expect
+      .poll(async () => {
+        const box = await action.boundingBox();
+        return box ? Math.min(box.width, box.height) : 0;
+      })
+      .toBeGreaterThanOrEqual(40);
+  }
+  await control.dispose();
+});
+
+for (const width of [390, null] as const) {
+  test(`title keeps its width and the left edges line up (${width ?? "native"})`, async ({
+    page,
+    loginAs,
+    testApi,
+    isMobile,
+  }) => {
+    test.skip(width === null && isMobile, "native width is the 390 run");
+    if (width) await page.setViewportSize({ width, height: 844 });
+    const control = await setup(loginAs, testApi);
+    const longTitle =
+      "Bulk download and move between folders for the whole files tab";
+    await testApi.setChangelog(
+      repoData(longTitle, {
+        slug: "greenroom.files-bulk-actions",
+        openPath: "/events",
+      }),
+    );
+    const group = await openPanel(page);
+    const heading = group.getByRole("heading");
+    const actions = group.getByTestId("staging-group-actions");
+    const body = page
+      .getByTestId("staging-changelog-sheet")
+      .getByTestId("right-sheet-body");
+    await expect(heading).toContainText(longTitle);
+    await expect
+      .poll(async () => {
+        const [h, a, b] = await Promise.all([
+          heading.boundingBox(),
+          actions.boundingBox(),
+          body.boundingBox(),
+        ]);
+        if (!h || !a || !b) return false;
+        // The body has 20px of padding on each side.
+        const wideEnough = h.width >= (b.width - 40) * 0.5;
+        return wideEnough && h.x + h.width <= a.x + 1;
+      })
+      .toBe(true);
+
+    const row = group
+      .getByTestId("staging-group-commits")
+      .locator("li")
+      .first();
+    await expect(row).toBeVisible();
+    await expect
+      .poll(async () => {
+        const [h, r] = await Promise.all([
+          heading.boundingBox(),
+          row.boundingBox(),
+        ]);
+        return Math.abs(h!.x - r!.x);
+      })
+      .toBeLessThanOrEqual(1);
+    await control.dispose();
+  });
+}
+
+test("new-version toast closes from its Dismiss button", async ({
+  page,
+  loginAs,
+  testApi,
+}) => {
+  const control = await setup(loginAs, testApi);
+  await page.clock.install();
+  await page.goto("/events");
+  await expect(page.getByTestId("staging-changelog-button")).toBeVisible();
+  const data = repoData();
+  data.prs![0]!.headSha = "bbbbbbb";
+  await testApi.setChangelog(data);
+  await refetch(page);
+  const toast = page.getByTestId("staging-toast");
+  await expect(toast).toBeVisible();
+  await toast.getByRole("button", { name: "Dismiss" }).click();
+  await expect(toast).toHaveCount(0);
+  await control.dispose();
+});

@@ -84,6 +84,22 @@ export function computeLiveKey(
 const isSettling = (state: string | null) =>
   state === null || state === "pending";
 
+const SLUG_LABEL_PREFIX = "slug:";
+const SLUG_PATTERN = /^[a-z0-9][a-z0-9._-]*$/i;
+const SLUG_MAX_LENGTH = 60;
+
+// Several slug labels resolve to the first in sorted order; invalid values are null.
+const slugFromLabels = (labels: string[]): string | null => {
+  const first = labels
+    .filter((l) => l.toLowerCase().startsWith(SLUG_LABEL_PREFIX))
+    .map((l) => l.slice(SLUG_LABEL_PREFIX.length).trim())
+    .filter((v) => v !== "")
+    .sort()[0];
+  return first && first.length <= SLUG_MAX_LENGTH && SLUG_PATTERN.test(first)
+    ? first
+    : null;
+};
+
 type Group = StagingChangelogData["groups"][number];
 
 const groupStatus = (state: string | null): Group["status"] =>
@@ -113,12 +129,15 @@ export function buildChangelog(
         groupStatus(p.stagingState) === "off"
           ? (p.stagingDescription ?? null)
           : null,
-      issues: p.issues.map(({ number, title, url, body, openPath }) => ({
-        number,
-        title,
-        url,
-        openPath: body != null ? parseStagingLink(body) : (openPath ?? null),
-      })),
+      issues: p.issues.map(
+        ({ number, title, url, labels, body, openPath }) => ({
+          number,
+          title,
+          url,
+          slug: slugFromLabels(labels),
+          openPath: body != null ? parseStagingLink(body) : (openPath ?? null),
+        }),
+      ),
       commits: p.commits
         .filter((c) => c.parentCount === 1)
         .sort(byNewest)

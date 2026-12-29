@@ -1,4 +1,5 @@
 import type { FileEntry } from "@greenroom/shared";
+import { folderPath } from "@/lib/files-path";
 import { mediaPath } from "@/lib/gig-path";
 
 export type PreviewKind = "image" | "video" | "audio" | "pdf" | "none";
@@ -27,14 +28,15 @@ export function previewKind(e: FileEntry): PreviewKind {
   return "none";
 }
 
-/** Gig folders and the gigs root cannot be trashed; the API refuses them. */
-export const isProtected = (e: FileEntry) => e.isGigsRoot || !!e.gig;
+/** Gig folders, the gigs root and Profile photos cannot be moved or dragged; the API refuses them. */
+export const isProtected = (e: FileEntry) =>
+  e.isGigsRoot || e.isPhotosFolder || !!e.gig;
 
 /** Where activating an entry goes: its folder listing, or the gig's media page. */
 export function entryHref(e: FileEntry): string | null {
   if (e.kind !== "folder") return null;
   if (e.gig) return mediaPath(e.gig.id);
-  return `/files/${e.id}`;
+  return folderPath(e.id, e.name);
 }
 
 export function formatSize(bytes: number | null): string {
@@ -72,7 +74,10 @@ export function formatGigDate(date: string): string {
 }
 
 /** Deep link that opens `fileId` in the viewer on top of its folder listing. */
-export function fileLinkPath(folderId: string, fileId: string): string {
-  const base = folderId === "root" ? "/files" : `/files/${folderId}`;
-  return `${base}?file=${encodeURIComponent(fileId)}`;
+export function fileLinkPath(
+  folderId: string,
+  fileId: string,
+  folderName?: string,
+): string {
+  return `${folderPath(folderId, folderName)}?file=${encodeURIComponent(fileId)}`;
 }

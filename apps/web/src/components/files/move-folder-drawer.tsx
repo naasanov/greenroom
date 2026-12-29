@@ -91,9 +91,14 @@ function FolderPicker({
   useDrawerFocus(rootRef);
   const data = listing.data;
   const moving = new Set(targets.map((t) => t.id));
-  // Gig folders and the gigs root are not destinations; uploads exclude them too.
+  // Gig folders, the gigs root and Profile photos are not destinations.
   const folders = (data?.items ?? []).filter(
-    (i) => i.kind === "folder" && !i.gig && !i.isGigsRoot && !moving.has(i.id),
+    (i) =>
+      i.kind === "folder" &&
+      !i.gig &&
+      !i.isGigsRoot &&
+      !i.isPhotosFolder &&
+      !moving.has(i.id),
   );
   const here = !!data && data.folder.id === currentFolderId;
   const blocked = !!data && data.folder.isGigsRoot;

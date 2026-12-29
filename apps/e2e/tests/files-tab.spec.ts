@@ -104,7 +104,9 @@ test("Files tab appears in the nav and shows the Drive root", async ({
 test("breadcrumbs follow entering and leaving folders", async ({ page }) => {
   await page.goto("/files");
   await page.getByRole("link", { name: "Open Rehearsal Notes" }).click();
-  await expect(page).toHaveURL(new RegExp(`/files/${notesId}$`));
+  await expect(page).toHaveURL(
+    new RegExp(`/files/rehearsal-notes-${notesId}$`),
+  );
   const crumbs = page.getByTestId("files-breadcrumbs");
   await expect(crumbs.getByRole("link", { name: "Files" })).toBeVisible();
   await expect(crumbs.locator('[aria-current="page"]:visible')).toHaveText(
@@ -179,7 +181,9 @@ test("uploads into a nested folder and the file appears in its listing", async (
 }) => {
   await page.goto("/files");
   await page.getByRole("link", { name: "Open Rehearsal Notes" }).click();
-  await expect(page).toHaveURL(new RegExp(`/files/${notesId}$`));
+  await expect(page).toHaveURL(
+    new RegExp(`/files/rehearsal-notes-${notesId}$`),
+  );
   await pickFiles(page, [textFile("nested-take.txt")]);
   await expect(row(page, "nested-take.txt")).toBeVisible();
   expect(await m.fake.byName("nested-take.txt")).toMatchObject({

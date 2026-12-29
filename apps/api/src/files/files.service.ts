@@ -126,6 +126,7 @@ export class FilesService {
       modifiedTime: c.modifiedTime,
       thumbnailAvailable: c.thumbnailLink !== null,
       isGigsRoot: c.id === ctx.gigsFolderId,
+      isPhotosFolder: c.id === ctx.photosFolderId,
       gig: gigByFolder.get(c.id) ?? null,
       songLinks: linksByFile.get(c.id) ?? [],
     }));
@@ -224,6 +225,7 @@ export class FilesService {
       modifiedTime: created.modifiedTime,
       thumbnailAvailable: false,
       isGigsRoot: false,
+      isPhotosFolder: false,
       gig: null,
       songLinks: [],
     };
@@ -251,7 +253,7 @@ export class FilesService {
       );
   }
 
-  /** Trashes files and plain folders; gig folders, the gigs root, Profile photos, and anything holding them are protected. */
+  /** Trashes files and plain folders; gig folders, the gigs root, a non-empty Profile photos, and anything holding them are protected. */
   async trash(bandId: string, ids: string[]): Promise<{ trashed: number }> {
     const ctx = await this.structure.requireContext(bandId);
     const memo: DriveLookupMemo = new Map();
@@ -263,6 +265,11 @@ export class FilesService {
     const blocked = (id: string) =>
       id === ctx.rootFolderId || protectedIds.has(id);
     if (files.some((f) => blocked(f.id))) throw this.gigFolderProtected();
+    // Profile photos can go only while empty; the next profile photo upload recreates it.
+    if (files.some((f) => f.id === ctx.photosFolderId)) {
+      const held = await this.drive.listChildren(ctx.token, ctx.photosFolderId);
+      if (held.length) throw this.gigFolderProtected();
+    }
     // A plain folder that contains a protected folder cannot go either.
     if (files.some(isFolder)) {
       const targets = new Set(files.filter(isFolder).map((f) => f.id));
@@ -285,17 +292,17 @@ export class FilesService {
     return new ConflictException({
       code: FILES_ERROR_CODES.gigFolderProtected,
       message:
-        "Gig folders, the gigs root, and Profile photos cannot be trashed here",
+        "Gig folders and the gigs root cannot be trashed, and Profile photos only while it is empty",
     });
   }
 
-  /** Drive ids of the gigs root, the Profile photos folder, and every non-deleted gig's folder. */
+  /** Drive ids of the gigs root and every non-deleted gig's folder. */
   private async protectedFolderIds(ctx: DriveContext): Promise<Set<string>> {
     const rows = await this.db
       .select({ folder: gigs.driveFolderId })
       .from(gigs)
       .where(and(eq(gigs.bandId, ctx.bandId), isNull(gigs.deletedAt)));
-    const out = new Set<string>([ctx.gigsFolderId, ctx.photosFolderId]);
+    const out = new Set<string>([ctx.gigsFolderId]);
     for (const r of rows) if (r.folder) out.add(r.folder);
     return out;
   }

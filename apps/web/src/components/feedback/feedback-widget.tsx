@@ -21,6 +21,7 @@ import { feedbackOpenerProps } from "@/lib/feedback-window";
 import { cn } from "@/lib/utils";
 import { BUILD_SHA } from "@/components/staging/staging-flag";
 import {
+  addSentTicketNote,
   clearTicketFeedback,
   getTicketFeedback,
   selectTicketIssue,
@@ -163,6 +164,18 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
     setOpen(next);
   }
 
+  // Back to an empty form; a ticket request stays selected for the next note.
+  function sendAnother() {
+    setSent(false);
+    setError(null);
+    setAreaPick(null);
+    requestAnimationFrame(() =>
+      document
+        .getElementById("feedback-category")
+        ?.focus({ preventScroll: true }),
+    );
+  }
+
   // A ticket comment needs no category; general feedback still does.
   const categoryRequired = !ticket;
   const canSend =
@@ -185,9 +198,10 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
         ? { ticket: onTicket, buildSha: ticketBuildSha(BUILD_SHA) }
         : { area }),
     };
+    const submission = submissionFor(onTicket, text);
     try {
       await deliverFeedback(
-        submissionFor(onTicket, text),
+        submission,
         (submissionId, retry) =>
           api("/feedback", {
             method: "POST",
@@ -195,6 +209,13 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
           }),
         { onRetry: () => setRetrying(true) },
       );
+      if (onTicket) {
+        addSentTicketNote({
+          issue: onTicket,
+          submissionId: submission.id,
+          note: text,
+        });
+      }
       draft = "";
       setMessage("");
       setCategory("");
@@ -237,14 +258,24 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
                       ? "Thanks! Your feedback was added to the ticket."
                       : "Thanks! Your feedback was sent."}
                   </p>
-                  <Button
-                    size="lg"
-                    autoFocus
-                    className="mt-4 w-full"
-                    onClick={() => changeOpen(false)}
-                  >
-                    Done
-                  </Button>
+                  <div className="mt-4 grid gap-2">
+                    <Button
+                      size="lg"
+                      autoFocus
+                      data-testid="feedback-done"
+                      onClick={() => changeOpen(false)}
+                    >
+                      Done
+                    </Button>
+                    <Button
+                      size="lg"
+                      variant="outline"
+                      data-testid="feedback-another"
+                      onClick={sendAnother}
+                    >
+                      Send another
+                    </Button>
+                  </div>
                 </>
               ) : (
                 <form

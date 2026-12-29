@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  ArrowLeft,
-  ExternalLink,
-  Maximize2,
-  Pause,
-  Play,
-  Settings2,
-} from "lucide-react";
+import { ArrowLeft, ExternalLink, Pause, Play, Settings2 } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -65,8 +58,6 @@ export interface ChordsReaderProps {
   sheet: SongChordSheet;
   variant: "page" | "embedded";
   onClose?: () => void;
-  /** Shows a fullscreen button in the header when set. */
-  onFullscreen?: () => void;
 }
 
 function nearestScroller(el: HTMLElement | null): HTMLElement | null {
@@ -131,7 +122,6 @@ export function ChordsReader({
   sheet,
   variant,
   onClose,
-  onFullscreen,
 }: ChordsReaderProps) {
   const prefs = useReaderPrefs(songId, sheet.capo ?? 0);
   const { theme, fontSize, lyricsOnly } = prefs;
@@ -264,16 +254,6 @@ export function ChordsReader({
           >
             <ExternalLink className="size-5" />
           </a>
-        )}
-        {onFullscreen && (
-          <Btn
-            theme={theme}
-            aria-label="Open full screen"
-            data-testid="chords-fullscreen"
-            onClick={onFullscreen}
-          >
-            <Maximize2 className="size-5" />
-          </Btn>
         )}
       </div>
       {sections.length > 0 && (

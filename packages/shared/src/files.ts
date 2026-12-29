@@ -41,6 +41,8 @@ export const fileEntrySchema = z.object({
   modifiedTime: z.string(),
   thumbnailAvailable: z.boolean(),
   isGigsRoot: z.boolean(),
+  /** The band's Profile photos folder: it cannot be moved, but an empty one can be trashed. */
+  isPhotosFolder: z.boolean(),
   /** The gig whose folder this is, null for every other entry. */
   gig: fileGigSchema.nullable(),
   songLinks: z.array(fileSongLinkSchema),

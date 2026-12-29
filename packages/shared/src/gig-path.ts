@@ -1,17 +1,11 @@
+import { asciiSlug } from "./slug.js";
+
 const UUID_TAIL =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_SLUG = 40;
 
 /** `<title-slug>-<uuid>`; just the uuid when the title has no ascii letters or digits. */
 export function gigSlugId(gig: { id: string; title: string }): string {
-  const slug = gig.title
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, MAX_SLUG)
-    .replace(/-+$/g, "");
+  const slug = asciiSlug(gig.title);
   return slug ? `${slug}-${gig.id}` : gig.id;
 }
 

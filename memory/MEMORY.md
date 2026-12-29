@@ -74,3 +74,5 @@ Before adding an entry, check for an existing one that covers it and update that
 - [Month day tap target](calendar-month-day-tap.md) — chips stay thin at every width; on phones the area under the date number opens the event, the date row adds
 - [Event day span](calendar-event-day-span.md) — timed events without an end last an hour and can cross midnight; overnight chips clip to day one
 - [Key press after viewer mount](e2e-keypress-after-mount.md) — wait for focus inside the viewer before pressing arrows or Escape; the URL changes first
+- [Specs run on mobile too](e2e-specs-run-on-mobile.md) — CI runs every spec on the iPhone project; wide-layout specs need a viewport or an isMobile skip
+- [GitHub reads on public repos](github-public-repo-reads.md) — author-filter, bound fan-out, cache above the poll interval, one failing issue must not fail the endpoint

@@ -1,8 +1,7 @@
 "use client";
 
-import { ChevronRight, File as FileIcon, Folder, Loader2 } from "lucide-react";
+import { ChevronRight, Folder, Loader2 } from "lucide-react";
 import { useState } from "react";
-import type { FileEntry } from "@greenroom/shared";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,17 +18,13 @@ export interface FolderPickerDialogProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
-  /** "folder" picks the folder being viewed; "any" also picks files and listed folders. */
-  mode?: "folder" | "any";
-  /** Hides entries for which this returns false (folders stay navigable in folder mode). */
-  filter?: (entry: FileEntry) => boolean;
-  onSelect: (id: string, name: string, entry?: FileEntry) => void;
+  onSelect: (id: string, name: string) => void;
   confirmLabel?: string;
   pending?: boolean;
   error?: string | null;
 }
 
-/** Browses the band's Files tree with breadcrumbs and picks a folder (or any file). */
+/** Browses the band's Files tree with breadcrumbs and picks a folder. */
 export function FolderPickerDialog({
   open,
   onOpenChange,
@@ -64,8 +59,6 @@ export function FolderPickerDialog({
 
 function Browser({
   bandId,
-  mode = "folder",
-  filter,
   onSelect,
   confirmLabel,
   pending,
@@ -73,7 +66,6 @@ function Browser({
 }: Omit<FolderPickerDialogProps, "open" | "onOpenChange" | "title">) {
   const [folderId, setFolderId] = useState<string | null>(null);
   const listing = useFolderListing(bandId, folderId);
-  const any = mode === "any";
 
   if (listing.isPending) {
     return (
@@ -95,9 +87,7 @@ function Browser({
   }
 
   const { folder, breadcrumbs, items, truncated } = listing.data;
-  const shown = items.filter(
-    (e) => (any || e.kind === "folder") && (!filter || filter(e)),
-  );
+  const shown = items.filter((e) => e.kind === "folder");
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -138,46 +128,20 @@ function Browser({
         })}
       </nav>
       {shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {any ? "Nothing in this folder." : "No folders in here."}
-        </p>
+        <p className="text-sm text-muted-foreground">No folders in here.</p>
       ) : (
         <ul className="flex max-h-72 flex-col gap-1.5 overflow-y-auto">
           {shown.map((e) => (
             <li key={e.id} className="flex min-w-0 gap-1.5">
-              {e.kind === "folder" ? (
-                <Button
-                  variant="outline"
-                  className="min-w-0 flex-1 justify-start"
-                  title={e.name}
-                  onClick={() => setFolderId(e.id)}
-                >
-                  <Folder />
-                  <span className="truncate">{e.name}</span>
-                </Button>
-              ) : (
-                <Button
-                  variant="outline"
-                  className="min-w-0 flex-1 justify-start"
-                  title={e.name}
-                  aria-label={`Select ${e.name}`}
-                  disabled={pending}
-                  onClick={() => onSelect(e.id, e.name, e)}
-                >
-                  <FileIcon />
-                  <span className="truncate">{e.name}</span>
-                </Button>
-              )}
-              {any && e.kind === "folder" ? (
-                <Button
-                  variant="secondary"
-                  aria-label={`Select ${e.name}`}
-                  disabled={pending}
-                  onClick={() => onSelect(e.id, e.name, e)}
-                >
-                  Select
-                </Button>
-              ) : null}
+              <Button
+                variant="outline"
+                className="min-w-0 flex-1 justify-start"
+                title={e.name}
+                onClick={() => setFolderId(e.id)}
+              >
+                <Folder />
+                <span className="truncate">{e.name}</span>
+              </Button>
             </li>
           ))}
         </ul>
@@ -192,15 +156,13 @@ function Browser({
           {error}
         </p>
       ) : null}
-      {!any ? (
-        <Button
-          data-testid="folder-picker-select"
-          disabled={folder.isRoot || pending}
-          onClick={() => onSelect(folder.id, folder.name)}
-        >
-          {confirmLabel ?? "Select this folder"}
-        </Button>
-      ) : null}
+      <Button
+        data-testid="folder-picker-select"
+        disabled={folder.isRoot || pending}
+        onClick={() => onSelect(folder.id, folder.name)}
+      >
+        {confirmLabel ?? "Select this folder"}
+      </Button>
     </div>
   );
 }

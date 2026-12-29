@@ -55,7 +55,7 @@ test("phone keeps the parent visible and lists older ancestors in the menu", asy
   const items = page.getByRole("menuitem");
   await expect(items).toHaveText(["Archive", "Tour 2027", LONG]);
   await items.nth(1).click();
-  await expect(page).toHaveURL(new RegExp(`/files/${ids[1]}$`));
+  await expect(page).toHaveURL(new RegExp(`/files/tour-2027-${ids[1]}$`));
 });
 
 test("phone shows a long parent name truncated without overflow", async ({

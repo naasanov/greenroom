@@ -1,16 +1,10 @@
 "use client";
 
-import { ChevronDown, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { UG_HOST_LIST, isUltimateGuitarUrl } from "@greenroom/shared";
 import { cn } from "cn";
 import { Favicon } from "@/components/app/link-list";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useChordsIndex, useChordsSuggestion } from "@/lib/queries/chords";
 import { useReferenceTags, useSuggestedReferences } from "@/lib/queries/songs";
 import { orderChipsByUsage, rankSuggestions } from "./song-utils";
@@ -89,12 +83,8 @@ export function SuggestedReferenceChips({
   );
 }
 
-const versionText = (v: { rating: number; votes: number }) =>
-  `${v.rating.toFixed(1)}, ${v.votes} ratings`;
-
 interface ChordsOffer {
   match: { url: string };
-  others: { url: string; rating: number; votes: number }[];
 }
 
 /** The best Ultimate Guitar match for the song, or null when none should be offered. */
@@ -117,10 +107,10 @@ function useChordsOffer(
   );
   const match = lookup.data?.match;
   if (index.data?.enabled !== true || hasUg || !match) return null;
-  return { match, others: lookup.data?.versions ?? [] };
+  return { match };
 }
 
-/** "Ultimate Guitar" chip, plus a menu of other versions, as one row item. */
+/** The "Ultimate Guitar" chip, which adds the best match as a reference. */
 function ChordsChip({
   offer,
   onAdd,
@@ -131,46 +121,18 @@ function ChordsChip({
   disabled: boolean;
 }) {
   return (
-    <div className={cn("flex gap-2", CHIP_FADE_IN)}>
-      <Button
-        type="button"
-        variant="outline"
-        data-testid="reference-chip-ultimate-guitar"
-        disabled={disabled}
-        onClick={() => onAdd("Ultimate Guitar", offer.match.url)}
-        className="border-dashed"
-      >
-        <Plus />
-        <Favicon host={UG_HOST_LIST[0]} compact />
-        Ultimate Guitar
-      </Button>
-      {offer.others.length > 0 ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              data-testid="reference-chip-ultimate-guitar-others"
-              disabled={disabled}
-            >
-              Other versions <ChevronDown />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            {offer.others.map((v) => (
-              <DropdownMenuItem
-                key={v.url}
-                data-testid="reference-chip-ultimate-guitar-version"
-                disabled={disabled}
-                onSelect={() => onAdd("Ultimate Guitar", v.url)}
-              >
-                {versionText(v)}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : null}
-    </div>
+    <Button
+      type="button"
+      variant="outline"
+      data-testid="reference-chip-ultimate-guitar"
+      disabled={disabled}
+      onClick={() => onAdd("Ultimate Guitar", offer.match.url)}
+      className={cn("border-dashed", CHIP_FADE_IN)}
+    >
+      <Plus />
+      <Favicon host={UG_HOST_LIST[0]} compact />
+      Ultimate Guitar
+    </Button>
   );
 }
 

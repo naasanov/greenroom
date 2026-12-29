@@ -33,6 +33,8 @@ export const stagingChangelogSchema = z.object({
           number: z.number().int(),
           title: z.string(),
           url: z.string(),
+          /** Ticket slug from the issue's `slug:<name>` label, or null. */
+          slug: z.string().nullable().default(null),
           /** Same-origin relative deep link from the issue body, or null. */
           openPath: z.string().nullable(),
         }),
@@ -55,3 +57,29 @@ export const stagingBuildSchema = z.object({
   stagedPrs: z.array(z.object({ number: z.number().int(), sha: z.string() })),
 });
 export type StagingBuild = z.infer<typeof stagingBuildSchema>;
+
+/** Status of one feedback note; the contract lives in apps/api/src/feedback/README.md. */
+export const FEEDBACK_STATUSES = ["none", "eyes", "rocket"] as const;
+export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
+
+export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
+  none: "Not seen yet",
+  eyes: "Picked up",
+  rocket: "Fix live on staging",
+};
+
+/** Response of GET /feedback/status: the marked notes on every staged issue. */
+export const ticketNotesSchema = z.object({
+  notes: z.array(
+    z.object({
+      /** GitHub comment id. */
+      id: z.number().int(),
+      issue: z.number().int(),
+      /** The `greenroom-feedback-id` marker's value, or null. */
+      submissionId: z.string().nullable(),
+      note: z.string(),
+      status: z.enum(FEEDBACK_STATUSES),
+    }),
+  ),
+});
+export type TicketNotes = z.infer<typeof ticketNotesSchema>;

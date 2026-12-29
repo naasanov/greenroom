@@ -4,6 +4,7 @@ import { Sparkles } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { layerOpenerProps } from "@/lib/overlay-layers";
 import { markLiveKeySeen, useSeenLiveKey } from "./seen-live-key";
 import { StagingToast } from "./staging-toast";
 import { useStagingChangelog } from "./use-staging-changelog";
@@ -71,6 +72,7 @@ export function StagingChangelogButton() {
         type="button"
         aria-label="What's new on staging"
         data-testid="staging-changelog-button"
+        {...layerOpenerProps}
         ref={openerRef}
         onClick={() => changeOpen(true)}
         className="relative flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"

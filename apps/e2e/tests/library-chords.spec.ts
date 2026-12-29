@@ -67,7 +67,7 @@ test("Ultimate Guitar chip adds a reference, saving auto-imports the sheet, read
   await expect(chip).toBeVisible();
   await expect(
     sheet(page).getByTestId("reference-chip-ultimate-guitar-others"),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await chip.click();
   await expect(chip).toHaveCount(0);
   await expect(
@@ -157,30 +157,31 @@ test("Ultimate Guitar chip orders among suggestion chips by band usage", async (
   ).toHaveText(["Ultimate Guitar", "Apple Music", "Spotify"]);
 });
 
-test("Add chords offers the suggestion", async ({ page, testApi }) => {
+test("a song with a findable Ultimate Guitar link gets chords without a reference", async ({
+  page,
+  testApi,
+}) => {
   const { song } = await arrange(testApi);
   await song("Wonderwall");
   await openSong(page, "Wonderwall");
-  await sheet(page).getByTestId("song-chords-add").click();
-  await expect(sheet(page).getByTestId("song-chords-suggestion")).toContainText(
-    "4.8, 400 ratings",
-  );
-  await expect(
-    sheet(page).getByTestId("song-chords-other-versions"),
-  ).toHaveCount(0);
-  await sheet(page).getByTestId("song-chords-import").click();
   await expect(sheet(page).getByTestId("song-chords-button")).toBeVisible();
+  await expect(sheet(page).getByTestId("reference-link")).toHaveCount(0);
+  await expect(sheet(page).getByTestId("song-chords-add")).toHaveCount(0);
   await sheet(page).getByTestId("song-chords-menu").click();
   await expect(page.getByTestId("song-chords-refresh")).toBeVisible();
 });
 
-test("Write my own creates a sheet", async ({ page, testApi }) => {
+test("Write my own creates a sheet on the fullscreen editor", async ({
+  page,
+  testApi,
+}) => {
   const { song } = await arrange(testApi);
   const id = await song("My Original");
   await openSong(page, "My Original");
   await sheet(page).getByTestId("song-chords-add").click();
   await sheet(page).getByTestId("song-chords-write").click();
-  const editor = sheet(page).getByTestId("chords-editor");
+  await expect(page).toHaveURL(new RegExp(`/songs/${id}/chords/edit`));
+  const editor = page.getByTestId("chords-editor");
   await expect(editor).toBeVisible();
   await editor
     .getByTestId("chords-editor-text")

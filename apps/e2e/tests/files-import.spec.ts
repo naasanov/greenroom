@@ -371,13 +371,13 @@ test.describe("song detail Files section", () => {
     await expect(page.getByTestId("viewer-audio")).toBeVisible();
   });
 
-  test("other files open externally and every file has Open in Drive", async ({
+  test("other files open in the Files tab and every file has Open in Drive", async ({
     page,
   }) => {
     const id = await addFile("chart.pdf", true);
     const files = await openSong(page);
     const link = files.getByRole("link", { name: "Open chart.pdf" });
-    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("href", new RegExp(`\\?file=${id}$`));
     await expect(page.getByTestId("file-viewer")).toHaveCount(0);
     const drive = files.getByRole("link", { name: "Open in Drive" });
     await expect(drive).toHaveAttribute(
@@ -423,7 +423,9 @@ test.describe("song detail Files section", () => {
     expect(res.status()).toBe(200);
     const files = await openSong(page);
     await files.getByRole("link", { name: "Open Skyline charts" }).click();
-    await expect(page).toHaveURL(new RegExp(`/files/${folder.id}$`));
+    await expect(page).toHaveURL(
+      new RegExp(`/files/skyline-charts-${folder.id}$`),
+    );
     await expect(page.getByTestId("files-breadcrumbs")).toContainText(
       "Skyline charts",
     );
@@ -434,7 +436,7 @@ test.describe("song detail Files section", () => {
     const files = await openSong(page);
     await files.getByRole("button", { name: "Unlink chart.pdf" }).click();
     await expect(files.getByTestId("song-file")).toHaveCount(0);
-    await expect(files).toContainText("No files linked.");
+    await expect(files).toContainText("Link a file with");
     const songs = await (
       await ava.get(`/bands/${BAND}/songs/${SONGS.skyline.id}/files`)
     ).json();
@@ -507,18 +509,5 @@ test.describe("song detail Files section", () => {
     await expect(files.getByTestId("song-file")).toHaveCount(2);
     await expect(files.locator('[data-name="hand.png"]')).toBeVisible();
     await expect(files.locator('[data-name="loose.pdf"]')).toBeVisible();
-  });
-
-  test("add file links a picked file to the song", async ({ page }) => {
-    await addFile("lyrics.pdf", false);
-    const files = await openSong(page);
-    await expect(files).toContainText("No files linked.");
-    await files.getByRole("button", { name: "Add file" }).click();
-    const dialog = page.getByTestId("folder-picker");
-    await dialog.getByRole("button", { name: "Select lyrics.pdf" }).click();
-    await expect(dialog).toBeHidden();
-    await expect(
-      files.locator('[data-name="lyrics.pdf"][data-available="true"]'),
-    ).toBeVisible();
   });
 });

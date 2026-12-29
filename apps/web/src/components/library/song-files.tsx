@@ -6,7 +6,6 @@ import {
   ExternalLink,
   File as FileIcon,
   Folder,
-  Plus,
   Unlink,
 } from "lucide-react";
 import Link from "next/link";
@@ -18,13 +17,12 @@ import { useFileDownload } from "@/components/files/use-file-download";
 import {
   driveOpenUrl,
   entryHref,
+  fileLinkPath,
   isGoogleDoc,
   previewKind,
 } from "@/components/files/file-utils";
-import { FolderPickerDialog } from "@/components/google/folder-picker-dialog";
 import { Button } from "@/components/ui/button";
 import { useSongFiles, useUnlinkSongFile } from "@/lib/queries/drive-browse";
-import { filesContentUrl, useSetFileSongs } from "@/lib/queries/files";
 import { useFileParam } from "@/lib/use-file-param";
 
 /** The slice of a file entry the viewer and type detection read. */
@@ -38,11 +36,12 @@ export function toEntry(file: SongFile): FileEntry {
     modifiedTime: file.modifiedTime ?? "",
     thumbnailAvailable: file.thumbnailAvailable,
     isGigsRoot: false,
+    isPhotosFolder: false,
     gig: file.gig,
     songLinks: [],
   };
 }
-
+/** Images and audio open in the in-app viewer, Google Docs in Drive, other files in the Files tab. */
 /** Images and audio open in the in-app viewer; everything else opens outside it. */
 function opensInApp(file: SongFile): boolean {
   const kind = previewKind(toEntry(file));
@@ -136,13 +135,9 @@ function FileRow({
           >
             {file.name}
           </button>
-        ) : file.available && !file.isFolder ? (
+        ) : file.available && !file.isFolder && isGoogleDoc(entry) ? (
           <a
-            href={
-              isGoogleDoc(entry)
-                ? driveOpenUrl(entry)
-                : filesContentUrl(bandId, file.driveFileId)
-            }
+            href={driveOpenUrl(entry)}
             target="_blank"
             rel="noreferrer"
             aria-label={`Open ${file.name}`}
@@ -150,6 +145,14 @@ function FileRow({
           >
             {file.name}
           </a>
+        ) : file.available && !file.isFolder ? (
+          <Link
+            href={fileLinkPath(file.parentId ?? "root", file.driveFileId)}
+            aria-label={`Open ${file.name}`}
+            className="truncate font-medium hover:underline"
+          >
+            {file.name}
+          </Link>
         ) : file.available && file.isFolder ? (
           <Link
             href={entryHref(entry) ?? "/files"}
@@ -304,7 +307,7 @@ function FolderGroup({
   );
 }
 
-/** Drive files and folders linked to the song, with unlink and an add picker. */
+/** Drive files and folders linked to the song, with unlink. */
 export function SongFiles({
   bandId,
   songId,
@@ -314,9 +317,7 @@ export function SongFiles({
 }) {
   const files = useSongFiles(bandId, songId);
   const { open } = useFileParam(songId);
-  const setSongs = useSetFileSongs(bandId, songId);
   const unlinkFile = useUnlinkSongFile(bandId, songId);
-  const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function unlink(file: SongFile) {
@@ -327,31 +328,22 @@ export function SongFiles({
   }
 
   const list = files.data ?? [];
-  const busy = setSongs.isPending || unlinkFile.isPending;
+  const busy = unlinkFile.isPending;
   const { groups, ungrouped } = groupSongFiles(list);
   return (
     <section className="flex flex-col gap-1.5" data-testid="song-files">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">Files</h3>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            setError(null);
-            setAdding(true);
-          }}
-        >
-          <Plus />
-          Add file
-        </Button>
-      </div>
+      <h3 className="text-sm font-medium">Files</h3>
       {files.isError ? (
         <p role="alert" className="text-sm text-destructive">
           Could not load files.
         </p>
       ) : list.length === 0 && !files.isPending ? (
-        <p className="text-sm text-muted-foreground">No files linked.</p>
+        <p className="text-sm text-muted-foreground">
+          Link a file with &quot;Link to songs&quot; in{" "}
+          <Link href="/files" className="underline hover:text-foreground">
+            Files
+          </Link>
+        </p>
       ) : (
         <ul className="flex flex-col gap-1.5">
           {groups.map(({ folder, autoAdded }) => (
@@ -383,31 +375,6 @@ export function SongFiles({
           {error}
         </p>
       ) : null}
-      <FolderPickerDialog
-        bandId={bandId}
-        open={adding}
-        onOpenChange={setAdding}
-        mode="any"
-        title="Add a file or folder"
-        description="Pick a file or folder from your band's Drive to link to this song."
-        pending={setSongs.isPending}
-        error={error}
-        onSelect={(id, _name, entry) => {
-          setError(null);
-          const existing = entry?.songLinks.map((l) => l.songId) ?? [];
-          setSongs.mutate(
-            {
-              fileId: id,
-              songIds: [...new Set([...existing, songId])],
-            },
-            {
-              onSuccess: () => setAdding(false),
-              onError: () =>
-                setError("Could not link that file. Please try again."),
-            },
-          );
-        }}
-      />
     </section>
   );
 }

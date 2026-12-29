@@ -660,7 +660,10 @@ export class UploadsService implements OnModuleInit {
       : { stored: cur, name: s.fileName, converted: false };
   }
 
-  /** Completes a Files upload: the Drive file is the result, no media item exists. */
+  /**
+   * Completes a Files upload: the Drive file is the result, no media item exists.
+   * `complete` is the last write, so a failure before it leaves a session a retry finishes.
+   */
   private async finalizeFile(
     start: SessionRow,
     ctx: DriveContext,
@@ -836,7 +839,10 @@ export class UploadsService implements OnModuleInit {
     return updated!;
   }
 
-  /** Files sessions take a rename, a Drive folder and a song; media folders are gig-only. */
+  /**
+   * Files sessions take a rename, a Drive folder and a song; media folders are gig-only.
+   * The row is written before Drive, and a failed Drive step restores the row.
+   */
   private async applyFilesPatch(
     row: SessionRow,
     patch: PatchUpload,
@@ -847,50 +853,25 @@ export class UploadsService implements OnModuleInit {
         message: "Files uploads use Drive folders, not media folders",
       });
     }
-    const ctx = await this.structure.requireContext(row.bandId);
     const done = row.status === "complete" && !!row.driveFileId;
+    const ctx =
+      done || patch.driveFolderId !== undefined
+        ? await this.structure.requireContext(row.bandId)
+        : null;
     const set: Partial<typeof uploadSessions.$inferInsert> = {};
     const target =
-      patch.driveFolderId !== undefined
+      ctx && patch.driveFolderId !== undefined
         ? await this.requireFilesTarget(ctx, patch.driveFolderId)
         : undefined;
     if (patch.songId) await this.requireSong(row.bandId, patch.songId, true);
     if (target !== undefined && target !== row.targetDriveFolderId) {
-      if (done)
-        await this.structure.drive.move(ctx.token, row.driveFileId!, target);
       set.targetDriveFolderId = target;
     }
     if (patch.fileName !== undefined) {
-      if (done) {
-        await this.structure.drive.rename(
-          ctx.token,
-          row.driveFileId!,
-          patch.fileName,
-        );
-        await this.db
-          .update(driveFileSongLinks)
-          .set({ name: patch.fileName })
-          .where(
-            and(
-              eq(driveFileSongLinks.bandId, row.bandId),
-              eq(driveFileSongLinks.driveFileId, row.driveFileId!),
-            ),
-          );
-      }
       set.fileName = patch.fileName;
       set.nameCustomized = true;
     }
     if (patch.songId !== undefined && patch.songId !== row.songId) {
-      if (done) {
-        await this.unlinkFileSong(row.bandId, row.driveFileId!, row.songId);
-        await this.linkFileSong(
-          row.bandId,
-          row.driveFileId!,
-          patch.songId,
-          patch.fileName ?? row.fileName,
-          row.mimeType,
-        );
-      }
       set.songId = patch.songId;
     }
     if (Object.keys(set).length === 0) return row;
@@ -899,6 +880,39 @@ export class UploadsService implements OnModuleInit {
       .set(set)
       .where(eq(uploadSessions.id, row.id))
       .returning();
+    if (ctx && done) {
+      const fileId = row.driveFileId!;
+      try {
+        if (target !== undefined && set.targetDriveFolderId !== undefined) {
+          await this.structure.drive.move(ctx.token, fileId, target);
+        }
+        if (patch.fileName !== undefined) {
+          await this.structure.drive.rename(ctx.token, fileId, patch.fileName);
+          await this.db
+            .update(driveFileSongLinks)
+            .set({ name: patch.fileName })
+            .where(
+              and(
+                eq(driveFileSongLinks.bandId, row.bandId),
+                eq(driveFileSongLinks.driveFileId, fileId),
+              ),
+            );
+        }
+        if (set.songId !== undefined) {
+          await this.unlinkFileSong(row.bandId, fileId, row.songId);
+          await this.linkFileSong(
+            row.bandId,
+            fileId,
+            patch.songId ?? null,
+            patch.fileName ?? row.fileName,
+            row.mimeType,
+          );
+        }
+      } catch (err) {
+        await this.restoreFilesRow(row);
+        throw err;
+      }
+    }
     return updated!;
   }
 
@@ -952,6 +966,23 @@ export class UploadsService implements OnModuleInit {
           isNull(driveFileSongLinks.sourceFolderId),
         ),
       );
+  }
+
+  /** Puts the row's previous Drive-facing fields back after a failed Drive step; if that fails too, a retry of the patch converges both. */
+  private async restoreFilesRow(row: SessionRow): Promise<void> {
+    try {
+      await this.db
+        .update(uploadSessions)
+        .set({
+          fileName: row.fileName,
+          nameCustomized: row.nameCustomized,
+          targetDriveFolderId: row.targetDriveFolderId,
+          songId: row.songId,
+        })
+        .where(eq(uploadSessions.id, row.id));
+    } catch (err) {
+      this.log.warn(`Row restore failed for ${row.id}: ${String(err)}`);
+    }
   }
 
   cancel(

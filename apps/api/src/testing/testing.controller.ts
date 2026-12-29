@@ -34,6 +34,7 @@ import { CalendarInviteInboundService } from "../calendar-invites/calendar-invit
 import { CalendarInviteQueue } from "../calendar-invites/calendar-invite.queue.js";
 import { CalendarInviteService } from "../calendar-invites/calendar-invite.service.js";
 import { Clock } from "../clock/clock.js";
+import { clearFeedbackNotesCache } from "../feedback/feedback-status.service.js";
 import { DRIZZLE } from "../db/db.constants.js";
 import { normalizeSourceUrl } from "../songs/source-url.js";
 import {
@@ -91,6 +92,7 @@ export class TestingController {
     await resetDatabase(this.db);
     this.registry.resetAll();
     this.staging.clearCache();
+    clearFeedbackNotesCache();
     this.driveCache.clear();
     this.lookupState.reset();
     this.inviteQueue.reset();

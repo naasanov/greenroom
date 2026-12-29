@@ -6,6 +6,7 @@ const LAYER_SELECTORS = {
   menu: '[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]',
   dialog: '[role="alertdialog"], [role="dialog"]:not([data-vaul-drawer])',
   feedback: "[data-feedback-window]",
+  opener: "[data-layer-opener]",
 } as const;
 
 export type LayerKind = keyof typeof LAYER_SELECTORS;
@@ -14,6 +15,11 @@ export const viewerLayerProps = { "data-viewer": "" };
 export const rightSheetLayerProps = { "data-right-sheet": "" };
 export const ownsEscapeProps = { "data-owns-escape": "" };
 export const feedbackLayerProps = { "data-feedback-window": "" };
+/** Marks a header button whose press never counts as outside another layer. */
+export const layerOpenerProps = { "data-layer-opener": "" };
+
+/** Kinds that never count as outside a drawer, sheet or dialog. */
+export const SIBLING_KINDS = ["feedback", "opener"] as const;
 
 /** True when the target sits inside a live layer of one of the given kinds. */
 export function isInsideLayer(
@@ -45,11 +51,12 @@ export function isInDrawerAbove(target: Element, el: Element): boolean {
 
 /**
  * Wraps a Radix outside-interaction handler so targets inside the given layer
- * kinds never count as outside. The wrappers pass only the feedback window.
+ * kinds never count as outside. The wrappers pass the feedback window and the
+ * header opener buttons.
  */
 export function ignoreInsideLayers<E extends Event>(
   handler?: (event: E) => void,
-  kinds: readonly LayerKind[] = ["feedback"],
+  kinds: readonly LayerKind[] = SIBLING_KINDS,
 ) {
   return (event: E) => {
     if (isInsideLayer(event.target, kinds)) {

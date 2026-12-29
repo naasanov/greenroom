@@ -5,25 +5,49 @@ import {
   DragOverlay,
   MouseSensor,
   pointerWithin,
+  type Modifier,
   useDraggable,
   useDroppable,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
+import { getEventCoordinates } from "@dnd-kit/utilities";
 import { useState, type ReactNode } from "react";
 import type { FileEntry } from "@greenroom/shared";
 import { isProtected } from "./file-utils";
 
 const DROP_PREFIX = "drop:";
 
-/** Only plain folders take drops; gig folders and the gigs root are not destinations. */
-const isDropFolder = (e: FileEntry) =>
-  e.kind === "folder" && !e.gig && !e.isGigsRoot;
+/** Only plain folders take drops; gig folders, the gigs root and Profile photos are not destinations. */
+const isDropFolder = (e: FileEntry) => e.kind === "folder" && !isProtected(e);
+
+/** Centers the overlay on the cursor instead of keeping the grab offset. */
+const snapToCursor: Modifier = ({
+  activatorEvent,
+  draggingNodeRect,
+  transform,
+}) => {
+  const point = activatorEvent ? getEventCoordinates(activatorEvent) : null;
+  if (!point || !draggingNodeRect) return transform;
+  return {
+    ...transform,
+    x:
+      transform.x +
+      point.x -
+      draggingNodeRect.left -
+      draggingNodeRect.width / 2,
+    y:
+      transform.y +
+      point.y -
+      draggingNodeRect.top -
+      draggingNodeRect.height / 2,
+  };
+};
 
 /**
- * Mouse drag of Files entries onto folder rows. `countFor` is how many entries a drag
- * of that id carries (the whole selection when it is selected); `onDrop` gets the dragged
- * id and the folder id. Touch keeps scrolling and uses the Move drawer instead.
+ * Mouse drag of Files entries onto folder rows and breadcrumb drop targets. `countFor` is
+ * how many entries a drag carries; `onDrop` gets the dragged id and the folder id.
+ * Touch keeps scrolling and uses the Move drawer instead.
  */
 export function FilesDnd({
   countFor,
@@ -52,7 +76,7 @@ export function FilesDnd({
       onDragCancel={() => setCount(null)}
     >
       {children}
-      <DragOverlay dropAnimation={null} zIndex={60}>
+      <DragOverlay dropAnimation={null} zIndex={60} modifiers={[snapToCursor]}>
         {count !== null ? (
           <div
             data-testid="files-drag-overlay"
@@ -64,6 +88,12 @@ export function FilesDnd({
       </DragOverlay>
     </DndContext>
   );
+}
+
+/** Makes a breadcrumb segment a drop target; `over` is true while a drag hovers it. */
+export function useCrumbDrop(id: string, disabled: boolean) {
+  const drop = useDroppable({ id: `${DROP_PREFIX}${id}`, disabled });
+  return { setNode: drop.setNodeRef, over: drop.isOver };
 }
 
 /** Props (node callback and mouse handlers) that make an entry draggable, and a folder entry a drop target. */

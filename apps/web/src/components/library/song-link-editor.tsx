@@ -57,7 +57,10 @@ export function matchTags(tags: ReferenceTag[], query: string): ReferenceTag[] {
   ].slice(0, MAX_SUGGESTIONS);
 }
 
-/** Label input with a combobox listbox of the band's tags and the magic keys. */
+/**
+ * Label input with a combobox listbox of the band's tags and the magic keys.
+ * The listbox floats over the content below so the row layout never shifts.
+ */
 function TagInput({
   value,
   tags,
@@ -132,7 +135,7 @@ function TagInput({
           id={listId}
           role="listbox"
           aria-label="Suggested tags"
-          className="mt-1 overflow-hidden rounded-xl border bg-popover p-1 shadow-soft"
+          className="absolute top-full right-0 left-0 z-20 mt-1 overflow-hidden rounded-xl border bg-popover p-1 shadow-soft"
         >
           {options.map((t, i) => (
             <li
