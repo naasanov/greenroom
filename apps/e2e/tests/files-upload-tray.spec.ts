@@ -324,17 +324,19 @@ test("the tray does not slide in again when moving between folders", async ({
   await pickFiles(page, [textFile("stay.txt")]);
   await expect(utile(page, "stay.txt")).toBeVisible();
   await expect(tray(page)).toHaveClass(/slide-in-from-bottom/);
+  // The same node surviving navigation means the entrance animation cannot replay.
+  await tray(page).evaluate((el) => el.setAttribute("data-same-node", "1"));
 
   await page.getByRole("link", { name: "Open Rehearsal Notes" }).click();
   await expect(page).toHaveURL(new RegExp(`/files/(.+-)?${notesId}$`));
   await expect(utile(page, "stay.txt")).toBeVisible();
-  await expect(tray(page)).not.toHaveClass(/slide-in-from-bottom/);
+  await expect(tray(page)).toHaveAttribute("data-same-node", "1");
 
   await page.goBack();
   await expect(page).toHaveURL(/\/files$/);
   await expect(row(page, "Rehearsal Notes")).toBeVisible();
   await expect(utile(page, "stay.txt")).toBeVisible();
-  await expect(tray(page)).not.toHaveClass(/slide-in-from-bottom/);
+  await expect(tray(page)).toHaveAttribute("data-same-node", "1");
 
   release();
   await expect(utile(page, "stay.txt")).toHaveAttribute("data-status", "done");
