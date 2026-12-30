@@ -39,3 +39,14 @@ test("dragging a selected entry carries the whole selection in listing order", (
 test("an id that is not listed carries nothing", () => {
   assert.deepEqual(dragGroup("zzz", items, new Set()), []);
 });
+
+test("protected entries are left out of a dragged selection", () => {
+  const withPhotos = [
+    ...items,
+    { ...entry("p"), kind: "folder" as const, isPhotosFolder: true },
+  ];
+  assert.deepEqual(
+    dragGroup("c", withPhotos, new Set(["c", "p"])).map((e) => e.id),
+    ["c"],
+  );
+});

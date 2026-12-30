@@ -217,6 +217,36 @@ test.describe("Profile photos is protected", () => {
     await expect.poll(() => parentOf("chart.txt")).toBe(rootId);
   });
 
+  test("dragging a file selected with Profile photos moves only the file", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!!isMobile, "Drag is mouse-only; touch uses the Move drawer");
+    await page.goto("/files");
+    await page.getByRole("button", { name: "Select items" }).click();
+    await page.getByRole("button", { name: "Select Profile photos" }).click();
+    await page.getByRole("button", { name: "Select chart.txt" }).click();
+    await expect(
+      page.getByTestId("selection-bar").getByTestId("selection-count"),
+    ).toHaveText("2");
+    const from = (await row(page, "chart.txt").boundingBox())!;
+    const to = (await row(page, "Rehearsal Notes").boundingBox())!;
+    await page.mouse.move(from.x + 120, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 140, from.y + from.height / 2 - 10, {
+      steps: 4,
+    });
+    await expect(page.getByTestId("files-drag-overlay")).toBeVisible();
+    await page.mouse.move(to.x + 120, to.y + to.height / 2, { steps: 8 });
+    await page.mouse.up();
+    const notes = (await m.fake.byName("Rehearsal Notes"))!;
+    await expect.poll(() => parentOf("chart.txt")).toBe(notes.id);
+    await expect.poll(() => parentOf("Profile photos")).toBe(rootId);
+    await expect(page.getByTestId("files-toast")).toHaveText(
+      'Moved "chart.txt" to "Rehearsal Notes"',
+    );
+  });
+
   test("an empty Profile photos can be trashed from the menu", async ({
     page,
   }) => {
@@ -228,6 +258,83 @@ test.describe("Profile photos is protected", () => {
       .getByRole("button", { name: "Move to trash" })
       .click();
     await expect(row(page, "Profile photos")).toHaveCount(0);
-    expect((await m.fake.byName("Profile photos"))?.trashed).toBe(true);
+    await expect
+      .poll(async () => (await m.fake.byName("Profile photos"))?.trashed)
+      .toBe(true);
   });
+
+  test("an empty Profile photos can be selected and bulk trashed", async ({
+    page,
+  }) => {
+    await page.goto("/files");
+    await page.getByRole("button", { name: "Select items" }).click();
+    await page.getByRole("button", { name: "Select Profile photos" }).click();
+    await expect(row(page, "Profile photos")).toHaveAttribute(
+      "data-selected",
+      "true",
+    );
+    const bar = page.getByTestId("selection-bar");
+    await expect(bar.getByTestId("selection-count")).toHaveText("1");
+    // Moving is the one bulk action Profile photos refuses.
+    await bar.getByRole("button", { name: "More actions" }).click();
+    await expect(
+      page.getByRole("menuitem", { name: "Move to folder" }),
+    ).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await bar.getByRole("button", { name: "Move to trash" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Move to trash" })
+      .click();
+    await expect(row(page, "Profile photos")).toHaveCount(0);
+    await expect
+      .poll(async () => (await m.fake.byName("Profile photos"))?.trashed)
+      .toBe(true);
+  });
+
+  test("a Profile photos holding a photo names its own rule when trashed", async ({
+    page,
+  }) => {
+    await expect
+      .poll(async () => (await m.fake.byName("Profile photos"))?.id)
+      .toBeTruthy();
+    const photos = (await m.fake.byName("Profile photos"))!;
+    await m.fake.external({
+      action: "add",
+      name: "avatar.png",
+      parentId: photos.id,
+      mimeType: "image/png",
+      content: "png",
+    });
+    await page.goto("/files");
+    await page.getByRole("button", { name: "Select items" }).click();
+    await page.getByRole("button", { name: "Select Profile photos" }).click();
+    await page
+      .getByTestId("selection-bar")
+      .getByRole("button", { name: "Move to trash" })
+      .click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Move to trash" })
+      .click();
+    await expect(page.getByTestId("files-toast")).toHaveText(
+      "Profile photos can only be moved to trash while it is empty.",
+    );
+    await expect(row(page, "Profile photos")).toBeVisible();
+  });
+});
+
+test("a gig folder cannot be selected and shows the gig hint", async ({
+  page,
+}) => {
+  await page.goto("/files");
+  await page.getByRole("link", { name: "Open Gigs" }).click();
+  await expect(row(page, m.gigTitle)).toBeVisible();
+  await page.getByRole("button", { name: "Select items" }).click();
+  await page.getByRole("button", { name: `Select ${m.gigTitle}` }).click();
+  await expect(page.getByTestId("files-toast")).toHaveText(
+    "Delete the gig to remove its folder",
+  );
+  await expect(row(page, m.gigTitle)).toHaveAttribute("data-selected", "false");
 });

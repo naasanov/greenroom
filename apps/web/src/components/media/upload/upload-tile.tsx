@@ -13,7 +13,11 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import type { UploadEntry } from "./upload-store";
+import type {
+  FilesUploadEntry,
+  GigUploadEntry,
+  UploadEntry,
+} from "./upload-store";
 
 /** Rounded-rect outline that fills clockwise from the top-left as `fraction` grows. */
 function ProgressBorder({
@@ -90,9 +94,48 @@ function Preview({ entry }: { entry: UploadEntry }) {
   return <Icon className="size-6" />;
 }
 
-export function UploadTile({
+export interface UploadTileProps {
+  selected: boolean;
+  editing: boolean;
+  songTitle: string | null;
+  onToggle: () => void;
+  onStartRename: () => void;
+  onRename: (name: string | null) => void;
+  onRetry: () => void;
+  onCancel?: () => void;
+}
+
+/** A gig upload, in the media page's tray or filling a gallery grid cell. */
+export function GigUploadTile({
   entry,
   fill = false,
+  ...rest
+}: UploadTileProps & {
+  entry: GigUploadEntry;
+  /** Fills a gallery grid cell instead of the fixed tray size. */
+  fill?: boolean;
+}) {
+  return <TileView entry={entry} fill={fill} folderTitle={null} {...rest} />;
+}
+
+/** A Files-tab upload in the tray. */
+export function FilesUploadTile({
+  entry,
+  folderTitle,
+  ...rest
+}: UploadTileProps & {
+  entry: FilesUploadEntry;
+  /** Name of the folder the user moved this upload to. */
+  folderTitle: string | null;
+}) {
+  return (
+    <TileView entry={entry} fill={false} folderTitle={folderTitle} {...rest} />
+  );
+}
+
+function TileView({
+  entry,
+  fill,
   selected,
   editing,
   songTitle,
@@ -102,20 +145,10 @@ export function UploadTile({
   onRetry,
   onCancel,
   folderTitle,
-}: {
+}: UploadTileProps & {
   entry: UploadEntry;
-  /** Fills a gallery grid cell instead of the fixed tray size. */
-  fill?: boolean;
-  selected: boolean;
-  editing: boolean;
-  songTitle: string | null;
-  onToggle: () => void;
-  onStartRename: () => void;
-  onRename: (name: string | null) => void;
-  onRetry: () => void;
-  onCancel?: () => void;
-  /** Files tab: name of the folder the user moved this upload to. */
-  folderTitle?: string | null;
+  fill: boolean;
+  folderTitle: string | null;
 }) {
   const done = entry.status === "done";
   const fraction = done
@@ -134,9 +167,11 @@ export function UploadTile({
       data-name={entry.fileName}
       data-status={entry.status}
       data-selected={selected}
-      data-folder={entry.folderId ?? ""}
+      data-folder={entry.kind === "gig" ? (entry.folderId ?? "") : ""}
       data-song={entry.songId ?? ""}
-      data-drive-folder={entry.driveFolderId ?? undefined}
+      data-drive-folder={
+        entry.kind === "files" ? (entry.driveFolderId ?? undefined) : undefined
+      }
       className={cn(
         "relative flex flex-col transition-all duration-500",
         fill ? "min-w-0" : "w-[4.5rem] shrink-0",

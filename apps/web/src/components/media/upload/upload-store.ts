@@ -20,13 +20,9 @@ import { fileFingerprint, isAbortError, uploadFile } from "@/lib/uploader";
 
 export type EntryStatus = "queued" | "uploading" | "done" | "error" | "readd";
 
-export interface UploadEntry {
+interface UploadEntryBase {
   key: string;
   bandId: string;
-  /** Null for a Files-tab upload, which targets `filesFolderId` instead. */
-  gigId: string | null;
-  /** Drive folder id (or "root") of a Files-tab upload; null for gig uploads. */
-  filesFolderId: string | null;
   /** Null after a reload: the browser lost the file, so the user must re-add it. */
   file: File | null;
   fileName: string;
@@ -40,20 +36,37 @@ export interface UploadEntry {
   patchError: string | null;
   retryable: boolean;
   sessionId: string | null;
-  folderId: string | null;
-  /** Drive folder (or "root") a Files upload was moved to; null until chosen. */
-  driveFolderId: string | null;
   songId: string | null;
   item: MediaItem | null;
   /** Finished in a previous visit rather than in this page's queue. */
   restored: boolean;
   /** Done and animating up into the gallery. */
   flying: boolean;
-  /** The user picked a folder (or Unsorted); the entry leaves the tray once done. */
-  placed: boolean;
   previewUrl: string | null;
 }
 
+/** An upload from a gig's media page. */
+export interface GigUploadEntry extends UploadEntryBase {
+  kind: "gig";
+  gigId: string;
+  /** Gallery folder the user picked; null for Unsorted or until chosen. */
+  folderId: string | null;
+  /** The user picked a folder (or Unsorted); the entry leaves the tray once done. */
+  placed: boolean;
+}
+
+/** An upload from the Files tab. */
+export interface FilesUploadEntry extends UploadEntryBase {
+  kind: "files";
+  /** Drive folder id (or "root") the upload was started in. */
+  filesFolderId: string;
+  /** Drive folder (or "root") the upload was moved to; null until chosen. */
+  driveFolderId: string | null;
+}
+
+export type UploadEntry = GigUploadEntry | FilesUploadEntry;
+
+/** `folderId` applies to gig entries and `driveFolderId` to Files entries. */
 interface Patch {
   folderId?: string | null;
   driveFolderId?: string;
@@ -62,10 +75,12 @@ interface Patch {
 }
 
 /** An edit's earlier values, per entry, so a rejected save can undo it. */
-type Previous = Pick<
-  UploadEntry,
-  "folderId" | "placed" | "driveFolderId" | "songId" | "fileName"
->;
+type Previous =
+  | Pick<GigUploadEntry, "kind" | "folderId" | "placed" | "songId" | "fileName">
+  | Pick<FilesUploadEntry, "kind" | "driveFolderId" | "songId" | "fileName">;
+
+type Target =
+  { kind: "gig"; gigId: string } | { kind: "files"; filesFolderId: string };
 
 const CONCURRENCY = 2;
 const PATCH_FAILED = "Could not save that change";
@@ -101,6 +116,31 @@ function describeError(e: unknown): { message: string; retryable: boolean } {
     return { message: "This file is empty", retryable: false };
   }
   return { message: "Upload failed", retryable: true };
+}
+
+/** One entry with an edit applied; `folderId` reaches gig entries, `driveFolderId` Files entries. */
+function applyPatch(e: UploadEntry, patch: Patch): UploadEntry {
+  const shared = {
+    patchError: null,
+    ...(patch.songId !== undefined ? { songId: patch.songId } : {}),
+    ...(patch.fileName !== undefined ? { fileName: patch.fileName } : {}),
+  };
+  if (e.kind === "gig") {
+    return {
+      ...e,
+      ...shared,
+      ...(patch.folderId !== undefined
+        ? { folderId: patch.folderId, placed: true }
+        : {}),
+    };
+  }
+  return {
+    ...e,
+    ...shared,
+    ...(patch.driveFolderId !== undefined
+      ? { driveFolderId: patch.driveFolderId }
+      : {}),
+  };
 }
 
 /**
@@ -145,6 +185,14 @@ export class UploadStore {
     return this.entries.find((e) => e.key === key);
   }
 
+  /** The Drive folder a Files entry uploads to: where it was moved, else where it started. */
+  private chosenFolder(key: string, entry: FilesUploadEntry) {
+    const now = this.current(key);
+    return (
+      (now?.kind === "files" ? now.driveFolderId : null) ?? entry.filesFolderId
+    );
+  }
+
   private remove(keys: string[]) {
     const gone = new Set(keys);
     for (const e of this.entries) {
@@ -157,20 +205,15 @@ export class UploadStore {
   }
 
   add(bandId: string, gigId: string, files: File[]) {
-    this.enqueue(bandId, { gigId, filesFolderId: null }, files);
+    this.enqueue(bandId, { kind: "gig", gigId }, files);
   }
 
   /** Queues Files-tab uploads into a Drive folder id (or "root"). */
   addToFolder(bandId: string, folderId: string, files: File[]) {
-    this.enqueue(bandId, { gigId: null, filesFolderId: folderId }, files);
+    this.enqueue(bandId, { kind: "files", filesFolderId: folderId }, files);
   }
 
-  private enqueue(
-    bandId: string,
-    target: { gigId: string | null; filesFolderId: string | null },
-    files: File[],
-  ) {
-    const { gigId, filesFolderId } = target;
+  private enqueue(bandId: string, target: Target, files: File[]) {
     for (const file of files) {
       const fingerprint = fileFingerprint(file);
       const previewUrl =
@@ -179,10 +222,12 @@ export class UploadStore {
           : null;
       const same = this.entries.find(
         (e) =>
-          e.gigId === gigId &&
-          // A Files upload counts against the folder it is headed to.
-          (e.driveFolderId ?? e.filesFolderId) === filesFolderId &&
-          e.fingerprint === fingerprint,
+          e.fingerprint === fingerprint &&
+          (target.kind === "gig"
+            ? e.kind === "gig" && e.gigId === target.gigId
+            : // A Files upload counts against the folder it is headed to.
+              e.kind === "files" &&
+              (e.driveFolderId ?? e.filesFolderId) === target.filesFolderId),
       );
       if (same && (same.status === "queued" || same.status === "uploading")) {
         if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -199,11 +244,9 @@ export class UploadStore {
         }));
         continue;
       }
-      const entry: UploadEntry = {
+      const base: UploadEntryBase = {
         key: `up-${++this.seq}-${Math.random().toString(36).slice(2, 8)}`,
         bandId,
-        gigId,
-        filesFolderId,
         file,
         fileName: file.name,
         mimeType: file.type || "application/octet-stream",
@@ -215,15 +258,27 @@ export class UploadStore {
         patchError: null,
         retryable: false,
         sessionId: null,
-        folderId: null,
-        driveFolderId: null,
         songId: null,
         item: null,
         restored: false,
         flying: false,
-        placed: false,
         previewUrl,
       };
+      const entry: UploadEntry =
+        target.kind === "gig"
+          ? {
+              ...base,
+              kind: "gig",
+              gigId: target.gigId,
+              folderId: null,
+              placed: false,
+            }
+          : {
+              ...base,
+              kind: "files",
+              filesFolderId: target.filesFolderId,
+              driveFolderId: null,
+            };
       this.entries = [...this.entries, entry];
       this.emit();
     }
@@ -236,6 +291,7 @@ export class UploadStore {
       this.settled.has(s.id) ||
       this.entries.some(
         (e) =>
+          e.kind === "gig" &&
           e.gigId === gigId &&
           (e.sessionId === s.id ||
             (e.sessionId === null && e.fingerprint === s.fingerprint)),
@@ -246,11 +302,11 @@ export class UploadStore {
     );
     if (unfinished.length === 0) return;
     // Completed sessions already live in the gallery; only unfinished ones return.
-    const added: UploadEntry[] = unfinished.map((s) => ({
+    const added: GigUploadEntry[] = unfinished.map((s) => ({
+      kind: "gig",
       key: `up-${++this.seq}-${s.id.slice(0, 6)}`,
       bandId,
       gigId,
-      filesFolderId: null,
       file: null,
       fileName: s.item?.name ?? s.fileName,
       mimeType: s.mimeType ?? "application/octet-stream",
@@ -263,7 +319,6 @@ export class UploadStore {
       retryable: false,
       sessionId: s.id,
       folderId: s.folderId,
-      driveFolderId: null,
       songId: s.songId,
       item: s.item,
       restored: true,
@@ -281,29 +336,15 @@ export class UploadStore {
    */
   patch(keys: string[], patch: Patch) {
     const targets = this.entries.filter(
-      (e) => keys.includes(e.key) && (e.status !== "done" || e.gigId === null),
+      (e) =>
+        keys.includes(e.key) && (e.status !== "done" || e.kind === "files"),
     );
     if (targets.length === 0) return;
     const prev = new Map<string, Previous>(
       targets.map((t) => [t.key, this.previousOf(t)]),
     );
     this.entries = this.entries.map((e) =>
-      prev.has(e.key)
-        ? {
-            ...e,
-            patchError: null,
-            ...(patch.folderId !== undefined
-              ? { folderId: patch.folderId, placed: true }
-              : {}),
-            ...(patch.driveFolderId !== undefined
-              ? { driveFolderId: patch.driveFolderId }
-              : {}),
-            ...(patch.songId !== undefined ? { songId: patch.songId } : {}),
-            ...(patch.fileName !== undefined
-              ? { fileName: patch.fileName }
-              : {}),
-          }
-        : e,
+      prev.has(e.key) ? applyPatch(e, patch) : e,
     );
     this.emit();
     const withSession = targets.filter((t) => t.sessionId);
@@ -348,7 +389,7 @@ export class UploadStore {
         ),
       );
     }
-    if (withSession[0]!.gigId === null) {
+    if (withSession[0]!.kind === "files") {
       // `withSession` holds the pre-edit entries, so a replaced song refreshes too.
       const songIds = [...withSession.map((t) => t.songId), patch.songId];
       void Promise.all(sent).then(() => this.refreshFiles(bandId, songIds));
@@ -356,9 +397,17 @@ export class UploadStore {
   }
 
   private previousOf(e: UploadEntry): Previous {
+    if (e.kind === "gig") {
+      return {
+        kind: "gig",
+        folderId: e.folderId,
+        placed: e.placed,
+        songId: e.songId,
+        fileName: e.fileName,
+      };
+    }
     return {
-      folderId: e.folderId,
-      placed: e.placed,
+      kind: "files",
       driveFolderId: e.driveFolderId,
       songId: e.songId,
       fileName: e.fileName,
@@ -375,13 +424,20 @@ export class UploadStore {
       const before = prev.get(e.key);
       if (!keys.includes(e.key) || !before) return e;
       const next = { ...e, patchError: PATCH_FAILED };
-      if (applied.folderId !== undefined && e.folderId === applied.folderId) {
+      if (
+        next.kind === "gig" &&
+        before.kind === "gig" &&
+        applied.folderId !== undefined &&
+        next.folderId === applied.folderId
+      ) {
         next.folderId = before.folderId;
         next.placed = before.placed;
       }
       if (
+        next.kind === "files" &&
+        before.kind === "files" &&
         applied.driveFolderId !== undefined &&
-        e.driveFolderId === applied.driveFolderId
+        next.driveFolderId === applied.driveFolderId
       ) {
         next.driveFolderId = before.driveFolderId;
       }
@@ -472,15 +528,15 @@ export class UploadStore {
     this.controllers.set(key, controller);
     this.update(key, (e) => ({ ...e, status: "uploading", error: null }));
     const endpoints =
-      entry.gigId === null
+      entry.kind === "files"
         ? // A retry resumes in the chosen folder, where the session now points.
-          filesUploadEndpoints(
-            entry.bandId,
-            this.current(key)?.driveFolderId ?? entry.filesFolderId ?? "root",
-          )
+          filesUploadEndpoints(entry.bandId, this.chosenFolder(key, entry))
         : memberUploadEndpoints(entry.bandId, entry.gigId, () => {
             const e = this.current(key);
-            return { folderId: e?.folderId ?? null, songId: e?.songId ?? null };
+            return {
+              folderId: e?.kind === "gig" ? e.folderId : null,
+              songId: e?.songId ?? null,
+            };
           });
     try {
       const session = await uploadFile(entry.file!, endpoints, {
@@ -495,7 +551,7 @@ export class UploadStore {
             this.pending.delete(key);
             void patchUpload(entry.bandId, s.id, queued.patch)
               .then(() => {
-                if (entry.gigId === null) {
+                if (entry.kind === "files") {
                   this.refreshFiles(entry.bandId, [queued.patch.songId]);
                 }
               })
@@ -522,7 +578,7 @@ export class UploadStore {
         item: session.item,
         fileName: session.item?.name ?? e.fileName,
       }));
-      if (entry.gigId === null) {
+      if (entry.kind === "files") {
         // A finished Files entry stays in the tray until the user dismisses it.
         this.refreshFiles(entry.bandId, [this.current(key)?.songId]);
         return;

@@ -107,8 +107,8 @@ import {
 import { useMediaSelection } from "./use-media-selection";
 import { UploadLinkButton } from "./upload-link-dialog";
 import { useGigUploads } from "./upload/upload-provider";
-import type { UploadEntry } from "./upload/upload-store";
-import { UploadTile } from "./upload/upload-tile";
+import type { GigUploadEntry } from "./upload/upload-store";
+import { GigUploadTile } from "./upload/upload-tile";
 import { BatchBar, isActive } from "./upload/upload-progress";
 import { UploadTray } from "./upload/upload-tray";
 
@@ -141,7 +141,7 @@ interface Section {
   name: string;
   items: MediaItem[];
   /** Placed uploads still in flight (or awaiting their item), shown as tiles. */
-  uploads: UploadEntry[];
+  uploads: GigUploadEntry[];
 }
 
 type FolderDialog =
@@ -969,7 +969,7 @@ export function MediaGallery({
                     />
                   ))}
                   {section.uploads.map((e) => (
-                    <UploadTile
+                    <GigUploadTile
                       key={e.key}
                       entry={e}
                       fill={density !== "names"}
@@ -1258,6 +1258,7 @@ export function MediaGallery({
 
       {ready && trayEntries.length > 0 ? (
         <UploadTray
+          surface="gig"
           entries={entries}
           hiddenKeys={galleryKeys}
           selected={selected}

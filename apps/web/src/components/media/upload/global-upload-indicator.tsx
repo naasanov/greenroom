@@ -10,7 +10,7 @@ import { BatchBar, batchFraction, isActive } from "./upload-progress";
 
 /** Single place that builds the link back to a gig's media page. */
 const uploadHref = (e: UploadEntry) =>
-  e.gigId === null ? "/files" : `/gigs/${e.gigId}/media`;
+  e.kind === "files" ? "/files" : `/gigs/${e.gigId}/media`;
 
 const onMediaPage = (pathname: string) =>
   /^\/gigs\/[^/]+\/media\/?$/.test(pathname);
@@ -30,11 +30,13 @@ export function GlobalUploadIndicator() {
   // The Files tray sits where this bar goes, so the bar yields to it while it shows live work.
   if (
     onFilesPage(pathname) &&
-    entries.some((e) => e.gigId === null && isActive(e))
+    entries.some((e) => e.kind === "files" && isActive(e))
   ) {
     return null;
   }
-  const first = entries.find((e) => isActive(e) && !(media && e.gigId));
+  const first = entries.find(
+    (e) => isActive(e) && !(media && e.kind === "gig"),
+  );
   if (!first) return null;
 
   const counted = entries.filter((e) => e.status !== "readd" && !e.restored);
