@@ -36,7 +36,11 @@ import {
 import { useIsSettingFileSongs } from "@/lib/queries/files";
 import { useFileParam } from "@/lib/use-file-param";
 import { SongChordsSection } from "@/components/chords/song-chords-section";
-import { isInsideLayer, SIBLING_KINDS } from "@/lib/overlay-layers";
+import {
+  isInsideLayer,
+  SIBLING_KINDS,
+  type LayerKind,
+} from "@/lib/overlay-layers";
 import { SongFiles } from "./song-files";
 import { SongViewer, songMediaSections } from "./song-viewer";
 import { CandidatePreview } from "./candidate-preview";
@@ -74,6 +78,15 @@ const EMPTY_META: Draft["meta"] = {
   spotifyTrackId: null,
   youtubeUrl: null,
 };
+
+// Layers whose presses never close the sheet, plus the sheet and its row checkboxes.
+const SHEET_INSIDE_KINDS: readonly LayerKind[] = [
+  ...SIBLING_KINDS,
+  "menu",
+  "dialog",
+  "toast",
+];
+const SHEET_SELECTORS = '[data-testid="right-sheet"], [data-song-select]';
 
 const rowId = () => `row-${crypto.randomUUID()}`;
 
@@ -607,14 +620,8 @@ export function SongSheet({
     const onDown = (e: PointerEvent) => {
       const t = e.target as Element | null;
       if (!t || !t.isConnected) return;
-      if (isInsideLayer(t, SIBLING_KINDS)) return;
-      if (
-        t.closest(
-          '[data-testid="right-sheet"], [data-song-select], [role="menu"], [role="listbox"], [role="alertdialog"], [data-radix-popper-content-wrapper], [role="dialog"]:not([data-vaul-drawer])',
-        )
-      ) {
-        return;
-      }
+      if (isInsideLayer(t, SHEET_INSIDE_KINDS)) return;
+      if (t.closest(SHEET_SELECTORS)) return;
       closeRef.current();
     };
     document.addEventListener("pointerdown", onDown, true);

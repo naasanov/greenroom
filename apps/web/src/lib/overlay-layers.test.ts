@@ -44,6 +44,11 @@ test("header opener buttons count as inside a sibling layer", () => {
   assert.ok(isInsideLayer(fake("[data-layer-opener]"), kinds));
 });
 
+test("a toast counts as inside only when its kind is listed", () => {
+  assert.ok(isInsideLayer(fake("[data-toast]"), ["toast"]));
+  assert.ok(!isInsideLayer(fake("[data-toast]"), ["menu", "dialog"]));
+});
+
 test("dialogs and menus treat only the feedback window as inside", () => {
   const calls: string[] = [];
   const wrapped = ignoreInsideLayers<Event>(() => calls.push("handler"));

@@ -1,10 +1,11 @@
-// The rules for stacked floating layers (drawers, dialogs, menus, selects, right
-// sheets, file viewers, the feedback window): which targets sit inside another
+// The rules for stacked floating layers (drawers, dialogs, menus, selects, toasts,
+// right sheets, file viewers, the feedback window): which targets sit inside another
 // live layer, which layer owns Escape, and the attributes that mark a layer.
 
 const LAYER_SELECTORS = {
   menu: '[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]',
   dialog: '[role="alertdialog"], [role="dialog"]:not([data-vaul-drawer])',
+  toast: "[data-toast]",
   feedback: "[data-feedback-window]",
   opener: "[data-layer-opener]",
 } as const;
@@ -14,6 +15,8 @@ export type LayerKind = keyof typeof LAYER_SELECTORS;
 export const viewerLayerProps = { "data-viewer": "" };
 export const rightSheetLayerProps = { "data-right-sheet": "" };
 export const ownsEscapeProps = { "data-owns-escape": "" };
+/** Marks a toast; a press on it never counts as outside a non-modal sheet. */
+export const toastLayerProps = { "data-toast": "" };
 export const feedbackLayerProps = { "data-feedback-window": "" };
 /** Marks a header button whose press never counts as outside another layer. */
 export const layerOpenerProps = { "data-layer-opener": "" };

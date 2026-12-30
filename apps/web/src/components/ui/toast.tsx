@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { toastLayerProps } from "@/lib/overlay-layers";
 import { cn } from "@/lib/utils";
 
 /** Length of the exit animation; the toast unmounts once it has played. */
@@ -72,6 +73,7 @@ export function Toast({
     <div
       role="status"
       aria-live="polite"
+      {...toastLayerProps}
       data-testid={testId}
       data-state={leaving ? "closed" : "open"}
       onClick={dismissOnClick ? dismiss : undefined}
