@@ -544,6 +544,9 @@ test("the picker hint and waiting notice cover each upload entry point", async (
 test("dragging a tile onto a folder section moves it; a selection moves together", async ({
   page,
 }) => {
+  // Every section fits on screen, so the drag never enters dnd-kit's auto-scroll band.
+  const vp = page.viewportSize();
+  if (vp) await page.setViewportSize({ width: vp.width, height: 1600 });
   await openGallery(page, m.gigId);
   const drag = async (name: string, target: string) => {
     const from = (await tile(page, name)
@@ -556,6 +559,10 @@ test("dragging a tile onto a folder section moves it; a selection moves together
     await page.mouse.down();
     await page.mouse.move(from.x + 30, from.y + 30, { steps: 5 });
     await page.mouse.move(to.x + 40, to.y + to.height / 2, { steps: 15 });
+    await expect(section(page, target)).toHaveAttribute(
+      "data-drop-over",
+      "true",
+    );
     await page.mouse.up();
   };
   await drag("u1.png", "Posed");
