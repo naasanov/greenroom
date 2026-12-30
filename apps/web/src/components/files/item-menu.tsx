@@ -20,10 +20,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { driveOpenUrl, isGoogleDoc, isProtected } from "./file-utils";
+import {
+  driveOpenUrl,
+  isGoogleDoc,
+  isProtected,
+  isSelectable,
+} from "./file-utils";
 
 export interface EntryActions {
-  onOpen: (entry: FileEntry) => void;
   onRename: (entry: FileEntry) => void;
   onDownload: (entry: FileEntry) => void;
   onLinkSongs: (entry: FileEntry) => void;
@@ -47,7 +51,7 @@ export function ItemMenu({
 }) {
   const locked = isProtected(entry);
   // Profile photos cannot move but can be trashed while empty; the API checks that.
-  const trashLocked = entry.isGigsRoot || !!entry.gig;
+  const trashLocked = !isSelectable(entry);
   const canLinkGig = entry.kind === "folder" && !locked;
   const canDownload = entry.kind === "file" && !isGoogleDoc(entry);
   // A folder downloads as a zip of its contents.

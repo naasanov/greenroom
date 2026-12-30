@@ -32,6 +32,9 @@ export function previewKind(e: FileEntry): PreviewKind {
 export const isProtected = (e: FileEntry) =>
   e.isGigsRoot || e.isPhotosFolder || !!e.gig;
 
+/** Gig folders and the gigs root cannot be selected or trashed; an empty Profile photos can be. */
+export const isSelectable = (e: FileEntry) => !e.isGigsRoot && !e.gig;
+
 /** Where activating an entry goes: its folder listing, or the gig's media page. */
 export function entryHref(e: FileEntry): string | null {
   if (e.kind !== "folder") return null;

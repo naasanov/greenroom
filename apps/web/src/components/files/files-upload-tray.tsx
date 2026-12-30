@@ -6,7 +6,7 @@ import { BottomDrawer } from "@/components/app/bottom-drawer";
 import { ConfirmDialog } from "@/components/app/confirm-dialogs";
 import { toggleAll } from "@/components/media/media-selection";
 import type {
-  UploadEntry,
+  FilesUploadEntry,
   UploadStore,
 } from "@/components/media/upload/upload-store";
 import { UploadTray } from "@/components/media/upload/upload-tray";
@@ -29,7 +29,7 @@ export function FilesUploadTray({
 }: {
   bandId: string;
   store: UploadStore;
-  entries: UploadEntry[];
+  entries: FilesUploadEntry[];
   /** The folder on screen (a Drive id or "root"). */
   folderId: string;
   /** Direct subfolders an upload can be moved to; empty hides the Folder button. */
@@ -93,6 +93,7 @@ export function FilesUploadTray({
   return (
     <>
       <UploadTray
+        surface="files"
         animate={animate}
         entries={entries}
         selected={live}
@@ -115,10 +116,7 @@ export function FilesUploadTray({
         onPickSong={() => setSongPicker(scope())}
         onCancelAll={() => store.cancel(keys)}
         onDismissDone={() => store.dismiss(keys)}
-        onReadd={() => {}}
         onHeight={onHeight}
-        className="bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] md:bottom-0"
-        cancelAllDescription="Unfinished uploads will be stopped and discarded."
       />
 
       <BottomDrawer

@@ -6,39 +6,22 @@ import { ConfirmDialog } from "@/components/app/confirm-dialogs";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { PICKER_HINT } from "../picker-wait";
-import type { UploadEntry } from "./upload-store";
+import type {
+  FilesUploadEntry,
+  GigUploadEntry,
+  UploadEntry,
+} from "./upload-store";
 import { BatchBar, isActive } from "./upload-progress";
-import { UploadTile } from "./upload-tile";
+import { FilesUploadTile, GigUploadTile } from "./upload-tile";
 
-/** Thin bottom tray: batch bar, Select all / Folder / Song buttons, and one tile per upload. */
-export function UploadTray({
-  entries,
-  hiddenKeys,
-  selected,
-  editingKey,
-  songTitle,
-  allSelected,
-  onSelectAll,
-  onToggle,
-  onStartRename,
-  onRename,
-  onRetry,
-  onCancel,
-  onPickFolder,
-  noFolder,
-  onPickSong,
-  onCancelAll,
-  onDismissDone,
-  onReadd,
-  onHeight,
-  className,
-  cancelAllDescription = "Unfinished uploads will be stopped and discarded. Finished files stay in the gallery.",
-  folderTitle,
-  animate = true,
-}: {
-  entries: UploadEntry[];
-  /** Entries shown in the gallery instead of the tray list. */
-  hiddenKeys?: Set<string>;
+const GIG_CANCEL_ALL =
+  "Unfinished uploads will be stopped and discarded. Finished files stay in the gallery.";
+const FILES_CANCEL_ALL = "Unfinished uploads will be stopped and discarded.";
+/** The Files tray sits above the tab bar on phones and flush to the bottom on desktop. */
+const FILES_PLACEMENT =
+  "bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] md:bottom-0";
+
+interface UploadTrayBaseProps {
   selected: Set<string>;
   editingKey: string | null;
   songTitle: (id: string | null) => string | null;
@@ -58,19 +41,56 @@ export function UploadTray({
   onPickSong: () => void;
   onCancelAll: () => void;
   onDismissDone: () => void;
-  onReadd: () => void;
   onHeight: (px: number) => void;
-  /** Overrides the default placement (bottom of the viewport). */
-  className?: string;
-  cancelAllDescription?: string;
-  /** Files tab: label for the folder an entry was moved to. */
-  folderTitle?: (e: UploadEntry) => string | null;
+}
+
+interface GigTrayProps {
+  surface: "gig";
+  entries: GigUploadEntry[];
+  /** Entries shown in the gallery instead of the tray list. */
+  hiddenKeys: Set<string>;
+  /** Opens the file picker for entries that lost their file in a reload. */
+  onReadd: () => void;
+}
+
+interface FilesTrayProps {
+  surface: "files";
+  entries: FilesUploadEntry[];
+  /** Label for the folder an entry was moved to. */
+  folderTitle: (e: FilesUploadEntry) => string | null;
   /** Plays the slide-in on mount; false when the tray replaces one already on screen. */
-  animate?: boolean;
-}) {
+  animate: boolean;
+}
+
+export type UploadTrayProps = UploadTrayBaseProps &
+  (GigTrayProps | FilesTrayProps);
+
+/** Thin bottom tray: batch bar, Select all / Folder / Song buttons, and one tile per upload. */
+export function UploadTray(props: UploadTrayProps) {
+  const {
+    selected,
+    editingKey,
+    songTitle,
+    allSelected,
+    onSelectAll,
+    onToggle,
+    onStartRename,
+    onRename,
+    onRetry,
+    onCancel,
+    onPickFolder,
+    noFolder,
+    onPickSong,
+    onCancelAll,
+    onDismissDone,
+    onHeight,
+  } = props;
+  const entries: UploadEntry[] = props.entries;
+  const gig = props.surface === "gig" ? props : null;
+  const files = props.surface === "files" ? props : null;
   const [confirm, setConfirm] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const visible = entries.filter((e) => !hiddenKeys?.has(e.key));
+  const visible = entries.filter((e) => !gig?.hiddenKeys.has(e.key));
   const active = visible.filter(isActive);
   const hasReadd = visible.some((e) => e.status === "readd");
   // Entries awaiting a re-pick cannot be moved or assigned, so only Re-add applies.
@@ -99,8 +119,9 @@ export function UploadTray({
       aria-label="Uploads"
       className={cn(
         "fixed inset-x-0 bottom-0 z-30 border-t bg-background shadow-lift",
-        animate && "animate-in duration-300 slide-in-from-bottom",
-        className,
+        (gig || files?.animate) &&
+          "animate-in duration-300 slide-in-from-bottom",
+        files && FILES_PLACEMENT,
       )}
     >
       <BatchBar entries={entries} className="absolute inset-x-0 top-0" />
@@ -142,12 +163,12 @@ export function UploadTray({
           </>
         )}
         <div className="ml-auto flex items-center gap-1">
-          {hasReadd ? (
+          {gig && hasReadd ? (
             <Button
               variant="secondary"
               size="sm"
               data-testid="upload-readd-pick"
-              onClick={onReadd}
+              onClick={gig.onReadd}
             >
               <Plus /> Re-add
             </Button>
@@ -195,27 +216,34 @@ export function UploadTray({
         data-testid="upload-list"
         className="flex gap-3 overflow-x-auto px-4 pt-2.5 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
       >
-        {visible.map((e) => (
-          <UploadTile
-            key={e.key}
-            entry={e}
-            selected={selected.has(e.key)}
-            editing={editingKey === e.key}
-            songTitle={songTitle(e.songId)}
-            folderTitle={folderTitle?.(e)}
-            onToggle={() => onToggle(e.key)}
-            onStartRename={() => onStartRename(e.key)}
-            onRename={(name) => onRename(e.key, name)}
-            onRetry={() => onRetry(e.key)}
-            onCancel={() => onCancel(e.key)}
-          />
-        ))}
+        {visible.map((e) => {
+          const tile = {
+            selected: selected.has(e.key),
+            editing: editingKey === e.key,
+            songTitle: songTitle(e.songId),
+            onToggle: () => onToggle(e.key),
+            onStartRename: () => onStartRename(e.key),
+            onRename: (name: string | null) => onRename(e.key, name),
+            onRetry: () => onRetry(e.key),
+            onCancel: () => onCancel(e.key),
+          };
+          return e.kind === "files" ? (
+            <FilesUploadTile
+              key={e.key}
+              entry={e}
+              folderTitle={files?.folderTitle(e) ?? null}
+              {...tile}
+            />
+          ) : (
+            <GigUploadTile key={e.key} entry={e} {...tile} />
+          );
+        })}
       </ul>
       <ConfirmDialog
         open={confirm}
         onOpenChange={setConfirm}
         title="Cancel all uploads?"
-        description={cancelAllDescription}
+        description={files ? FILES_CANCEL_ALL : GIG_CANCEL_ALL}
         confirmLabel="Cancel uploads"
         destructive
         onConfirm={() => {

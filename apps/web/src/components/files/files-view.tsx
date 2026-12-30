@@ -12,7 +12,6 @@ import {
   Upload,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FileEntry } from "@greenroom/shared";
 import { FILES_ERROR_CODES, MEDIA_ERROR_CODES } from "@greenroom/shared";
@@ -27,7 +26,6 @@ import {
 } from "@/components/app/view-mode";
 import { DriveLinkPrompt } from "@/components/google/drive-link-prompt";
 import { GoogleLinkReturn } from "@/components/google/google-link-return";
-import { openMediaView } from "@/components/media/media-gallery-page";
 import { Button } from "@/components/ui/button";
 import { isApiError } from "@/lib/api";
 import {
@@ -54,10 +52,10 @@ import { useFilesMove } from "./use-files-move";
 import { useFileDownload } from "./use-file-download";
 import {
   driveOpenUrl,
-  entryHref,
   fileLinkPath,
   isGoogleDoc,
   isProtected,
+  isSelectable,
 } from "./file-utils";
 import type { EntryActions } from "./item-menu";
 import { LinkGigDialog } from "./link-gig-dialog";
@@ -72,9 +70,11 @@ type FilesViewMode = "list" | "grid" | "compact";
 
 const useViewMode = createViewModeChoice("list");
 
-const PROTECTED_HINT = "Delete the gig to remove its folder";
-const PROTECTED_ERROR =
-  "Gig folders, the gigs folder, and Profile photos can't be moved to trash.";
+const GIG_FOLDER_HINT = "Delete the gig to remove its folder";
+const GIG_FOLDER_TRASH_ERROR =
+  "Gig folders and the gigs folder can't be moved to trash.";
+const PHOTOS_TRASH_ERROR =
+  "Profile photos can only be moved to trash while it is empty.";
 
 /** Folder browser: breadcrumbs, list or grid, and the New, rename, trash and song-link flows. */
 export function FilesView({
@@ -87,7 +87,6 @@ export function FilesView({
   /** Set while the route holds another possible Drive id to try after a 404. */
   onMissing?: () => void;
 }) {
-  const router = useRouter();
   const file = useFileParam();
   const integrations = useGoogleIntegrations(bandId);
   const drive = integrations.data?.drive;
@@ -172,8 +171,8 @@ export function FilesView({
   };
 
   const toggle = (entry: FileEntry) => {
-    if (isProtected(entry)) {
-      setToast(PROTECTED_HINT);
+    if (!isSelectable(entry)) {
+      setToast(GIG_FOLDER_HINT);
       return;
     }
     setSelected((prev) => {
@@ -255,12 +254,6 @@ export function FilesView({
   ]);
 
   const actions: EntryActions = {
-    onOpen: (e) => {
-      const href = entryHref(e);
-      if (e.gig) openMediaView(router, e.gig.id);
-      else if (href) router.push(href);
-      else openFile(e);
-    },
     onRename: (e) => {
       setNameError(null);
       setNameDialog({ kind: "rename", fileId: e.id, name: e.name });
@@ -309,7 +302,9 @@ export function FilesView({
       onError: (e) =>
         setToast(
           isApiError(e, 409) && e.code === FILES_ERROR_CODES.gigFolderProtected
-            ? PROTECTED_ERROR
+            ? trashTargets.some((t) => t.isPhotosFolder)
+              ? PHOTOS_TRASH_ERROR
+              : GIG_FOLDER_TRASH_ERROR
             : "Could not move to trash.",
         ),
     });
@@ -417,8 +412,8 @@ export function FilesView({
       onToggle: () => toggle(entry),
       onLongPress: () => {
         if (!canAct) return;
-        // Protected entries cannot be selected, so a press only shows the hint.
-        if (isProtected(entry)) return setToast(PROTECTED_HINT);
+        // Gig folders and the gigs root cannot be selected, so a press only shows the hint.
+        if (!isSelectable(entry)) return setToast(GIG_FOLDER_HINT);
         setSelecting(true);
         toggle(entry);
       },
@@ -634,7 +629,7 @@ export function FilesView({
             label: "Move to folder",
             icon: <FolderTree />,
             overflow: true,
-            disabled: busy,
+            disabled: busy || selectedEntries.some(isProtected),
             onSelect: () => mover.open(selectedEntries),
           },
           {

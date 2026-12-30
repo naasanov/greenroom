@@ -9,7 +9,12 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { UploadStore, type UploadEntry } from "./upload-store";
+import {
+  UploadStore,
+  type FilesUploadEntry,
+  type GigUploadEntry,
+  type UploadEntry,
+} from "./upload-store";
 import { useWakeLock } from "./use-wake-lock";
 
 const UploadContext = createContext<UploadStore | null>(null);
@@ -26,7 +31,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
   useWakeLock(
     entries.some((e) => e.status === "queued" || e.status === "uploading"),
   );
-  const hasFilesEntries = entries.some((e) => e.gigId === null);
+  const hasFilesEntries = entries.some((e) => e.kind === "files");
   // Runs after the routes render, so a tray mounting for the first time still reads false.
   useEffect(() => {
     store.setFilesTrayShown(hasFilesEntries);
@@ -38,6 +43,9 @@ export function UploadProvider({ children }: { children: ReactNode }) {
 
 const EMPTY: UploadEntry[] = [];
 
+const isFilesEntry = (e: UploadEntry): e is FilesUploadEntry =>
+  e.kind === "files";
+
 /** The shared store plus this gig's entries (re-rendered on every change). */
 export function useGigUploads(gigId: string) {
   const store = useContext(UploadContext);
@@ -47,11 +55,13 @@ export function useGigUploads(gigId: string) {
     store.getSnapshot,
     () => EMPTY,
   );
-  const entries = all.filter((e) => e.gigId === gigId);
+  const entries = all.filter(
+    (e): e is GigUploadEntry => e.kind === "gig" && e.gigId === gigId,
+  );
   return { store, entries };
 }
 
-/** The shared store plus the Files-tab entries (those without a gig). */
+/** The shared store plus the Files-tab entries. */
 export function useFilesUploads() {
   const store = useContext(UploadContext);
   if (!store) throw new Error("UploadProvider is missing");
@@ -60,7 +70,7 @@ export function useFilesUploads() {
     store.getSnapshot,
     () => EMPTY,
   );
-  return { store, entries: all.filter((e) => e.gigId === null) };
+  return { store, entries: all.filter(isFilesEntry) };
 }
 
 export function useUploadStore(): UploadStore {
