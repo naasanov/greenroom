@@ -1,4 +1,4 @@
-import { USERS, type BandSeedResult } from "@greenroom/db";
+import { SONGS, USERS, type BandSeedResult } from "@greenroom/db";
 import type { Page } from "@playwright/test";
 import { WEB_URL } from "../src/env.js";
 import { expect, test } from "../src/fixtures.js";
@@ -123,17 +123,23 @@ test("Link to song links the item", async ({ page }) => {
   await openGallery(page, m.gigId);
   await openMenu(page, "u1.png");
   await page.getByRole("menuitem", { name: "Link to song" }).click();
-  await page.getByTestId("song-pick-row").first().click();
-  await expect(tile(page, "u1.png").getByTestId("media-song")).toBeVisible();
+  const row = page.getByTestId("song-pick-row").first();
+  await expect(row).toHaveAccessibleName(SONGS.skyline.title);
+  await row.click();
+  // Linking renames an uncustomized item to the song title once the server answers.
+  await expect(
+    tile(page, `${SONGS.skyline.title}.png`).getByTestId("media-song"),
+  ).toHaveText(SONGS.skyline.title);
   await expect
     .poll(async () => {
       const state = await (
         await m.ava.get(`/bands/${BAND}/gigs/${m.gigId}/media`)
       ).json();
-      return state.unsorted.find((i: { name: string }) => i.name !== "u2.png")
-        ?.songId;
+      return state.unsorted.find(
+        (i: { id: string }) => i.id === mediaIds["u1.png"],
+      )?.songId;
     })
-    .toBeTruthy();
+    .toBe(SONGS.skyline.id);
 });
 
 test("Move to trash confirms and trashes the item", async ({ page }) => {
