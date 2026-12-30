@@ -120,6 +120,7 @@ test.describe("song sidebar references typeahead", () => {
     const list = s.getByRole("listbox", { name: "Suggested tags" });
     await expect(list.getByRole("option")).toHaveText(["Guitar tab"]);
     const popover = await settledBox(list);
+    // e2e-snapshot-read: settledBox polls until the box stops moving before it returns
     expect(await settledBox(value)).toEqual(before);
     // The popover sits over the link input rather than pushing it down.
     expect(popover.y).toBeLessThan(before.y + before.height);
@@ -129,6 +130,7 @@ test.describe("song sidebar references typeahead", () => {
     await label.press("Enter");
     await expect(label).toHaveValue("Guitar tab");
     await expect(list).toHaveCount(0);
+    // e2e-snapshot-read: settledBox polls until the box stops moving before it returns
     expect(await settledBox(value)).toEqual(before);
   });
 });

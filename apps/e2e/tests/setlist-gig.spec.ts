@@ -198,20 +198,16 @@ test("tapping library rows adds and removes songs with check marks", async ({
   await expect(rows(page)).toHaveCount(3);
 
   await closeLibrary(page);
-  expect(await rowTitles(page)).toEqual([
-    "Paper Planes",
-    "Low Tide",
-    "Red Line",
-  ]);
+  await expect
+    .poll(() => rowTitles(page))
+    .toEqual(["Paper Planes", "Low Tide", "Red Line"]);
 
   // Survives a reload.
   await page.reload();
   await expect(rows(page)).toHaveCount(3);
-  expect(await rowTitles(page)).toEqual([
-    "Paper Planes",
-    "Low Tide",
-    "Red Line",
-  ]);
+  await expect
+    .poll(() => rowTitles(page))
+    .toEqual(["Paper Planes", "Low Tide", "Red Line"]);
 });
 
 test("the library picker sorts songs and shares the Music Library sort", async ({
@@ -568,14 +564,18 @@ test("a library song dragged over the setlist highlights it and appends on drop"
   );
 
   await expect(rows(page)).toHaveCount(6);
-  expect(await rowTitles(page)).toEqual([...before, "Harbor Lights"]);
+  await expect
+    .poll(() => rowTitles(page))
+    .toEqual([...before, "Harbor Lights"]);
   await expect(libraryRow(page, "Harbor Lights")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await page.reload();
   await expect(rows(page)).toHaveCount(6);
-  expect(await rowTitles(page)).toEqual([...before, "Harbor Lights"]);
+  await expect
+    .poll(() => rowTitles(page))
+    .toEqual([...before, "Harbor Lights"]);
 });
 
 test("at 1280px the library sits beside the setlist and drag appends", async ({
@@ -609,7 +609,9 @@ test("at 1280px the library sits beside the setlist and drag appends", async ({
   });
   await page.mouse.up();
   await expect(rows(page)).toHaveCount(6);
-  expect(await rowTitles(page)).toEqual([...before, "Harbor Lights"]);
+  await expect
+    .poll(() => rowTitles(page))
+    .toEqual([...before, "Harbor Lights"]);
 });
 
 test("dropping a library song outside the setlist adds nothing", async ({
@@ -670,7 +672,7 @@ test("a library song can be dropped at the end of an empty setlist", async ({
   );
   await page.mouse.up();
   await expect(rows(page)).toHaveCount(1);
-  expect(await rowTitles(page)).toEqual(["Skyline Drive"]);
+  await expect.poll(() => rowTitles(page)).toEqual(["Skyline Drive"]);
 });
 
 test.describe("copy from a gig", () => {
@@ -728,7 +730,9 @@ test.describe("copy from a gig", () => {
       .filter({ hasText: "The Rusty Anchor" })
       .click();
     await expect(rows(page)).toHaveCount(2);
-    expect(await rowTitles(page)).toEqual(["Red Line", "Harbor Lights"]);
+    await expect
+      .poll(() => rowTitles(page))
+      .toEqual(["Red Line", "Harbor Lights"]);
     await expect(total(page)).toHaveText(`2 songs · ${noLength(page, 2)}`);
   });
 
@@ -743,7 +747,9 @@ test.describe("copy from a gig", () => {
     await expect(ask).toBeVisible();
     await ask.getByRole("button", { name: "Replace" }).click();
     await expect(rows(page)).toHaveCount(2);
-    expect(await rowTitles(page)).toEqual(["Red Line", "Harbor Lights"]);
+    await expect
+      .poll(() => rowTitles(page))
+      .toEqual(["Red Line", "Harbor Lights"]);
   });
 
   test("into a filled setlist, Add to end appends", async ({ page }) => {
@@ -789,7 +795,7 @@ test("adding a new song in place appends it to the setlist", async ({
   await sheet.getByLabel("Artist").fill("Us");
   await sheet.getByRole("button", { name: "Done" }).click();
   await expect(rows(page)).toHaveCount(1);
-  expect(await rowTitles(page)).toEqual(["Brand New Tune"]);
+  await expect.poll(() => rowTitles(page)).toEqual(["Brand New Tune"]);
   // The phone library is a stacked drawer that need not stay open behind the sheet.
   if (isMobile) return;
   await expect(libraryRow(page, "Brand New Tune")).toHaveAttribute(
@@ -814,5 +820,5 @@ test("a search with no matches offers Add this song with the text prefilled", as
   await expect(sheet.getByLabel("Title")).toHaveValue("Zebra Crossing");
   await sheet.getByRole("button", { name: "Done" }).click();
   await expect(rows(page)).toHaveCount(1);
-  expect(await rowTitles(page)).toEqual(["Zebra Crossing"]);
+  await expect.poll(() => rowTitles(page)).toEqual(["Zebra Crossing"]);
 });

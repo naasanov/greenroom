@@ -126,6 +126,7 @@ test("right sheet takes focus on open and hides after sliding out", async ({
   const row = page
     .locator("#sheet")
     .getByRole("button", { name: /Midnight City/ });
+  // e2e-snapshot-read: measured inside the page at the commit instant, a retry would read a later state
   expect(await focusOnCommit(row, "open")).toEqual({
     visibility: "visible",
     focused: true,
@@ -134,6 +135,7 @@ test("right sheet takes focus on open and hides after sliding out", async ({
 
   // Still visible as the slide-out starts, hidden once it ends. `inert` blocks
   // focus from the start of the close.
+  // e2e-snapshot-read: measured inside the page at the commit instant, a retry would read a later state
   expect(await focusOnCommit(close, "closed")).toEqual({
     visibility: "visible",
     focused: false,

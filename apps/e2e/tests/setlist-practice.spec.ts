@@ -137,8 +137,10 @@ test("adding songs to a practice with no setlist forks from that occurrence", as
   await expect
     .poll(() => titlesOf(1))
     .toEqual(["Skyline Drive", "Paper Planes"]);
-  expect(await titlesOf(0)).toEqual([]);
-  expect(await titlesOf(2)).toEqual(["Skyline Drive", "Paper Planes"]);
+  await expect.poll(() => titlesOf(0)).toEqual([]);
+  await expect
+    .poll(() => titlesOf(2))
+    .toEqual(["Skyline Drive", "Paper Planes"]);
   expect((await occurrence(1)).setlistStartsHere).toBe(true);
 
   await openOcc(page, 2);
@@ -155,7 +157,7 @@ test("editing a later practice forks and leaves the earlier one alone", async ({
   await expect(rows(page)).toHaveCount(3);
 
   await expect.poll(() => titlesOf(2)).toHaveLength(3);
-  expect(await titlesOf(0)).toEqual(["Red Line", "Jam in A"]);
+  await expect.poll(() => titlesOf(0)).toEqual(["Red Line", "Jam in A"]);
   expect((await occurrence(0)).setlistId).toBe(first);
   expect((await occurrence(1)).setlistId).toBe(first);
   expect((await occurrence(2)).setlistId).not.toBe(first);
@@ -190,8 +192,8 @@ test.describe("later practices with their own setlist", () => {
     await expect(rows(page)).toHaveCount(2);
 
     await expect.poll(() => titlesOf(0)).toEqual(["Red Line", "Low Tide"]);
-    expect(await titlesOf(1)).toEqual(["Red Line", "Low Tide"]);
-    expect(await titlesOf(2)).toEqual(["Harbor Lights"]);
+    await expect.poll(() => titlesOf(1)).toEqual(["Red Line", "Low Tide"]);
+    await expect.poll(() => titlesOf(2)).toEqual(["Harbor Lights"]);
   });
 
   test("Replace runs the setlist forward over the later one", async ({
@@ -205,7 +207,7 @@ test.describe("later practices with their own setlist", () => {
     await expect(rows(page)).toHaveCount(2);
 
     await expect.poll(() => titlesOf(2)).toEqual(["Red Line", "Skyline Drive"]);
-    expect(await titlesOf(0)).toEqual(["Red Line", "Skyline Drive"]);
+    await expect.poll(() => titlesOf(0)).toEqual(["Red Line", "Skyline Drive"]);
   });
 
   test("Cancel makes no change, and a fork keeps the later setlist on Keep", async ({
@@ -218,7 +220,7 @@ test.describe("later practices with their own setlist", () => {
     await expect(conflict(page)).toHaveCount(0);
     await closeLibrary(page);
     await expect(rows(page)).toHaveCount(1);
-    expect(await titlesOf(1)).toEqual(["Red Line"]);
+    await expect.poll(() => titlesOf(1)).toEqual(["Red Line"]);
 
     await openLibrary(page);
     await libraryRow(page, SONGS.skyline.title).click();
@@ -227,8 +229,8 @@ test.describe("later practices with their own setlist", () => {
     await expect(rows(page)).toHaveCount(2);
 
     await expect.poll(() => titlesOf(1)).toEqual(["Red Line", "Skyline Drive"]);
-    expect(await titlesOf(0)).toEqual(["Red Line"]);
-    expect(await titlesOf(2)).toEqual(["Harbor Lights"]);
+    await expect.poll(() => titlesOf(0)).toEqual(["Red Line"]);
+    await expect.poll(() => titlesOf(2)).toEqual(["Harbor Lights"]);
   });
 });
 
@@ -312,7 +314,7 @@ test.describe("linking a gig's setlist", () => {
     await expect(conflict(page)).toHaveCount(0);
     await expect(rows(page)).toHaveCount(2);
     await expect(linkedNote(page)).toBeVisible();
-    expect(await isLinked(1)).toBe(true);
+    await expect.poll(() => isLinked(1)).toBe(true);
 
     // Keyboard reorder is a desktop path.
     if (!isMobile) {
@@ -330,10 +332,9 @@ test.describe("linking a gig's setlist", () => {
       await expect(rows(page).first()).toContainText(SONGS.redLine.title, {
         timeout: 1000,
       });
-      expect(await titlesOf(1)).toEqual([
-        SONGS.redLine.title,
-        SONGS.jamInA.title,
-      ]);
+      await expect
+        .poll(() => titlesOf(1))
+        .toEqual([SONGS.redLine.title, SONGS.jamInA.title]);
     }
 
     await remove.click();
@@ -343,11 +344,10 @@ test.describe("linking a gig's setlist", () => {
     await expect(rows(page)).toHaveCount(1);
     await expect(linkedNote(page)).toHaveCount(0);
     await expect.poll(() => titlesOf(1)).toEqual([SONGS.jamInA.title]);
-    expect(await isLinked(1)).toBe(false);
-    expect(await gigTitles()).toEqual([
-      SONGS.redLine.title,
-      SONGS.jamInA.title,
-    ]);
+    await expect.poll(() => isLinked(1)).toBe(false);
+    await expect
+      .poll(() => gigTitles())
+      .toEqual([SONGS.redLine.title, SONGS.jamInA.title]);
 
     // Unlinked: later edits go straight through.
     await addFromLibrary(page, SONGS.lowTide.title);
@@ -377,9 +377,9 @@ test.describe("linking a gig's setlist", () => {
     await expect(linkedNote(page)).toHaveCount(0);
 
     await expect.poll(() => titlesOf(2)).toHaveLength(3);
-    expect(await isLinked(2)).toBe(false);
-    expect(await isLinked(0)).toBe(true);
-    expect(await gigTitles()).toHaveLength(2);
+    await expect.poll(() => isLinked(2)).toBe(false);
+    await expect.poll(() => isLinked(0)).toBe(true);
+    await expect.poll(() => gigTitles()).toHaveLength(2);
   });
 
   test("Copy takes a one-time snapshot", async ({ page }) => {
@@ -387,7 +387,7 @@ test.describe("linking a gig's setlist", () => {
     await takeFromGig(page, "Copy");
     await expect(linkedNote(page)).toHaveCount(0);
     await expect.poll(() => titlesOf(1)).toHaveLength(2);
-    expect(await isLinked(1)).toBe(false);
+    await expect.poll(() => isLinked(1)).toBe(false);
 
     await page
       .getByRole("button", { name: `Remove ${SONGS.redLine.title}` })
