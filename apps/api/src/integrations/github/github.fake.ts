@@ -3,6 +3,7 @@ import type {
   CreatedComment,
   CreatedIssue,
   GithubAdapter,
+  GithubCommentRef,
   GithubIssue,
   GithubIssueComment,
   GithubReaction,
@@ -71,6 +72,27 @@ export class FakeGithubAdapter implements GithubAdapter {
 
   async appLogin(): Promise<string> {
     return FAKE_APP_LOGIN;
+  }
+
+  async getIssueComment(commentId: number): Promise<GithubCommentRef | null> {
+    const c = this.comments.find((x) => x.id === commentId);
+    if (!c) return null;
+    return {
+      id: c.id,
+      issue: c.issue,
+      body: c.body,
+      author: c.author ?? FAKE_APP_LOGIN,
+    };
+  }
+
+  async addCommentReaction(commentId: number, content: string): Promise<void> {
+    const comment = this.comments.find((c) => c.id === commentId);
+    if (!comment) throw new Error(`Unknown comment ${commentId}`);
+    const mine = (r: GithubReaction) =>
+      r.content === content && r.login === FAKE_APP_LOGIN;
+    if (!comment.reactions?.some(mine)) {
+      (comment.reactions ??= []).push({ content, login: FAKE_APP_LOGIN });
+    }
   }
 
   async listIssueComments(

@@ -55,6 +55,29 @@ export class TestingTicketsController {
     return this.registry.github.recordedComments();
   }
 
+  /** Records a comment by `author` (default: the app login), e.g. a pipeline checklist item. */
+  @Post("comments")
+  @HttpCode(200)
+  async seedComment(
+    @Body() body: { issue?: unknown; body?: unknown; author?: unknown },
+  ): Promise<{ id: number }> {
+    const { issue, body: text, author } = body ?? {};
+    if (
+      !Number.isInteger(issue) ||
+      typeof text !== "string" ||
+      (author !== undefined && typeof author !== "string")
+    ) {
+      throw new BadRequestException("issue, body and author are required");
+    }
+    clearFeedbackNotesCache();
+    const { id } = await this.registry.github.createIssueComment(
+      issue as number,
+      text,
+      author as string | undefined,
+    );
+    return { id };
+  }
+
   /** Adds a reaction by `login` to a recorded comment and drops the notes cache. */
   @Post("reactions")
   @HttpCode(200)

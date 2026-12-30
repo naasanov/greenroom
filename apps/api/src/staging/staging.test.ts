@@ -288,6 +288,23 @@ describe("TtlCache", () => {
     assert.equal(s.calls(), 1);
   });
 
+  it("does not cache a load that was running when clear was called", async () => {
+    let release!: (v: number) => void;
+    let calls = 0;
+    const cache = new TtlCache<number>(() => {
+      calls++;
+      return calls === 1
+        ? new Promise<number>((r) => (release = r))
+        : Promise.resolve(2);
+    });
+    const first = cache.get();
+    cache.clear();
+    release(1);
+    assert.equal(await first, 1);
+    assert.equal(await cache.get(), 2);
+    assert.equal(calls, 2);
+  });
+
   it("serves a value under 10 minutes old on error, then throws", async () => {
     const s = setup();
     await s.cache.get();

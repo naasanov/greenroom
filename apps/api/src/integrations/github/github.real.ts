@@ -1,5 +1,6 @@
 import type {
   CreatedComment,
+  GithubCommentRef,
   GithubIssue,
   GithubIssueComment,
   GithubReaction,
@@ -196,6 +197,58 @@ export class RealGithubAdapter implements GithubAdapter {
         throw e;
       });
     return this.login;
+  }
+
+  async getIssueComment(commentId: number): Promise<GithubCommentRef | null> {
+    const { token, repo } = this.config();
+    const res = await fetch(
+      `https://api.github.com/repos/${repo}/issues/comments/${commentId}`,
+      {
+        headers: this.headers(token, false),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      },
+    );
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(
+        `GitHub comment read failed with ${res.status} repo=${repo}: ${detail.slice(0, 300)}`,
+      );
+    }
+    const data = (await res.json()) as {
+      id: number;
+      body?: string | null;
+      user?: { login?: string } | null;
+      issue_url?: string;
+    };
+    const issue = Number(/\/issues\/(\d+)$/.exec(data.issue_url ?? "")?.[1]);
+    if (!Number.isInteger(issue)) return null;
+    return {
+      id: data.id,
+      issue,
+      body: data.body ?? "",
+      author: data.user?.login ?? "",
+    };
+  }
+
+  // GitHub answers 200 for a reaction that already exists and 201 for a new one.
+  async addCommentReaction(commentId: number, content: string): Promise<void> {
+    const { token, repo } = this.config();
+    const res = await fetch(
+      `https://api.github.com/repos/${repo}/issues/comments/${commentId}/reactions`,
+      {
+        method: "POST",
+        headers: this.headers(token, true),
+        body: JSON.stringify({ content }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      },
+    );
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(
+        `GitHub reaction creation failed with ${res.status} repo=${repo}: ${detail.slice(0, 300)}`,
+      );
+    }
   }
 
   // Scans at most COMMENT_PAGES pages; reaction pages are capped at REACTION_PAGES.
