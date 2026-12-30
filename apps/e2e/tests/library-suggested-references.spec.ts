@@ -647,7 +647,7 @@ test("chips past two rows hide behind a dots chip that reveals them inline", asy
     '[data-testid="suggestion-chip"], [data-testid="reference-chip-ultimate-guitar"]',
   );
   // Spotify is already a row, so YouTube and Ultimate Guitar are the two suggestions.
-  expect(await all.count()).toBe(2 - hidden);
+  await expect.poll(() => all.count()).toBe(2 - hidden);
   // Add row, the visible chips and the dots chip share two rows.
   const tops = async () =>
     new Set(
@@ -659,13 +659,13 @@ test("chips past two rows hide behind a dots chip that reveals them inline", asy
           els.map((e) => Math.round(e.getBoundingClientRect().top)),
         ),
     ).size;
-  expect(await tops()).toBeLessThanOrEqual(2);
+  await expect.poll(() => tops()).toBeLessThanOrEqual(2);
 
   await more.click();
   await expect(more).toHaveAttribute("aria-expanded", "true");
   await expect(all).toHaveText(["YouTube", "Ultimate Guitar"]);
-  expect(await tops()).toBeGreaterThan(2);
+  await expect.poll(() => tops()).toBeGreaterThan(2);
   await more.click();
   await expect(more).toHaveAttribute("aria-expanded", "false");
-  expect(await all.count()).toBe(2 - hidden);
+  await expect.poll(() => all.count()).toBe(2 - hidden);
 });

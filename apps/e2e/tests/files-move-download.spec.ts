@@ -246,7 +246,7 @@ test.describe("move", () => {
     await expect(dialog.getByRole("alert")).toHaveText(
       "Gig media is moved from the gig's media page.",
     );
-    expect(await parentOf("u1.png")).toBe(m.gigFolderId);
+    await expect.poll(() => parentOf("u1.png")).toBe(m.gigFolderId);
   });
 
   test("locked folders have no Move action", async ({ page }) => {
@@ -379,7 +379,7 @@ test.describe("drag onto breadcrumbs", () => {
     // A refused or applied move would toast or drop the row; neither happens.
     await expect(row(page, "take1.txt")).toBeVisible();
     await expect(page.getByTestId("files-toast")).toHaveCount(0);
-    expect(await parentOf("take1.txt")).toBe(notesId);
+    await expect.poll(() => parentOf("take1.txt")).toBe(notesId);
   });
 
   test("protected breadcrumbs are not drop targets", async ({ page }) => {
@@ -391,7 +391,7 @@ test.describe("drag onto breadcrumbs", () => {
     );
     await page.mouse.up();
     await expect(page.getByTestId("files-toast")).toHaveCount(0);
-    expect(await parentOf("u1.png")).toBe(m.gigFolderId);
+    await expect.poll(() => parentOf("u1.png")).toBe(m.gigFolderId);
   });
 
   test("a refused move onto an ancestor shows the error toast", async ({
@@ -403,6 +403,6 @@ test.describe("drag onto breadcrumbs", () => {
       "Gig media is moved from the gig's media page.",
     );
     await expect(row(page, "u1.png")).toBeVisible();
-    expect(await parentOf("u1.png")).toBe(m.gigFolderId);
+    await expect.poll(() => parentOf("u1.png")).toBe(m.gigFolderId);
   });
 });

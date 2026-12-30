@@ -40,6 +40,8 @@ jobs:
           git fetch --no-tags --depth=1 origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
           node scripts/check-migration-journal.mjs --base "origin/${BASE_REF}"
       - run: pnpm install --frozen-lockfile
+      - name: E2E lint rule unit tests
+        run: pnpm --filter @greenroom/e2e test:rules
       - name: Check migration snapshots match the schema
         timeout-minutes: 5
         run: node scripts/check-migration-snapshots.mjs
