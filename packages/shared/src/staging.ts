@@ -58,17 +58,22 @@ export const stagingBuildSchema = z.object({
 });
 export type StagingBuild = z.infer<typeof stagingBuildSchema>;
 
+/** First line of a test checklist comment; the item text follows as HTML-escaped `> `-quoted lines. */
+export const STAGING_CHECKLIST_MARKER =
+  "<!-- greenroom-staging-checklist v1 -->";
+
 /** Status of one feedback note; the contract lives in apps/api/src/feedback/README.md. */
-export const FEEDBACK_STATUSES = ["none", "eyes", "rocket"] as const;
+export const FEEDBACK_STATUSES = ["none", "eyes", "rocket", "tested"] as const;
 export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
 
 export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
   none: "Not seen yet",
   eyes: "Picked up",
   rocket: "Fix live on staging",
+  tested: "Tested",
 };
 
-/** Response of GET /feedback/status: the marked notes on every staged issue. */
+/** Response of GET /feedback/status: the marked notes and checklist items on every staged issue. */
 export const ticketNotesSchema = z.object({
   notes: z.array(
     z.object({
@@ -78,6 +83,16 @@ export const ticketNotesSchema = z.object({
       /** The `greenroom-feedback-id` marker's value, or null. */
       submissionId: z.string().nullable(),
       note: z.string(),
+      status: z.enum(FEEDBACK_STATUSES),
+    }),
+  ),
+  /** Test checklist items written by the pipeline; `tested` once the app login reacted. */
+  checklist: z.array(
+    z.object({
+      /** GitHub comment id. */
+      id: z.number().int(),
+      issue: z.number().int(),
+      text: z.string(),
       status: z.enum(FEEDBACK_STATUSES),
     }),
   ),

@@ -159,6 +159,64 @@ test("a note sent from the panel shows at once as not seen and is not duplicated
   await control.dispose();
 });
 
+test("a checklist item shows as deployed and Mark tested flips it and adds the +1", async ({
+  page,
+  loginAs,
+  testApi,
+}) => {
+  const { control, react } = await setup(loginAs, testApi);
+  const seed = await control.post("/__test__/github-tickets/comments", {
+    data: {
+      issue: 70,
+      author: PIPELINE,
+      body: "<!-- greenroom-staging-checklist v1 -->\n> Export a setlist as PDF",
+    },
+  });
+  const { id } = await seed.json();
+  await control.post("/__test__/github-tickets/comments", {
+    data: {
+      issue: 70,
+      author: "stranger",
+      body: "<!-- greenroom-staging-checklist v1 -->\n> Forged item",
+    },
+  });
+  await react(id, "rocket");
+
+  await page.clock.install();
+  await page.goto("/events");
+  await openPanel(page);
+  const items = page.getByTestId("staging-checklist-item");
+  await expect(items).toHaveCount(1);
+  await expect(items).toContainText("Export a setlist as PDF");
+  await expect(items).toHaveAttribute("data-status", "rocket");
+  await expect(
+    items.getByRole("img", { name: "Fix live on staging" }),
+  ).toBeVisible();
+
+  await items.getByRole("button", { name: /Mark tested/ }).click();
+  await expect(items).toHaveAttribute("data-status", "tested");
+  await expect(items.getByRole("img", { name: "Tested" })).toBeVisible();
+  await expect(items.getByRole("button", { name: /Mark tested/ })).toHaveCount(
+    0,
+  );
+
+  await expect
+    .poll(async () => {
+      const all = await (
+        await control.get("/__test__/github-tickets/comments")
+      ).json();
+      return all.find((c: { id: number }) => c.id === id).reactions;
+    })
+    .toEqual([
+      { content: "rocket", login: PIPELINE },
+      { content: "+1", login: "greenroom-app" },
+    ]);
+  // The api's own read agrees once the poll refreshes.
+  await poll(page);
+  await expect(items).toHaveAttribute("data-status", "tested");
+  await control.dispose();
+});
+
 test("only the feedback owner reads notes, and only for staged issues", async ({
   testApi,
   isMobile,
@@ -191,6 +249,24 @@ test("only the feedback owner reads notes, and only for staged issues", async ({
     });
     expect(res.status()).toBe(201);
   }
+  const item = await control.post("/__test__/github-tickets/comments", {
+    data: {
+      issue: 70,
+      author: PIPELINE,
+      body: "<!-- greenroom-staging-checklist v1 -->\n> Check it",
+    },
+  });
+  const { id } = await item.json();
+  const tested = `/feedback/checklist/${id}/tested`;
+  expect((await member.api.post(tested)).status()).toBe(403);
+  expect(
+    (await owner.api.post("/feedback/checklist/abc/tested")).status(),
+  ).toBe(400);
+  expect(
+    (await owner.api.post("/feedback/checklist/9999/tested")).status(),
+  ).toBe(404);
+  expect((await owner.api.post(tested)).status()).toBe(200);
+  expect((await owner.api.post(tested)).status()).toBe(200);
   const denied = await member.api.get("/feedback/status");
   expect(denied.status()).toBe(403);
   expect((await denied.json()).code).toBe("FEEDBACK_TICKET_NOT_ALLOWED");

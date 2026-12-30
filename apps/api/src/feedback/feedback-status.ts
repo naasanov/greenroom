@@ -1,4 +1,5 @@
 import {
+  STAGING_CHECKLIST_MARKER,
   STAGING_FEEDBACK_MARKER,
   type FeedbackStatus,
 } from "@greenroom/shared";
@@ -29,6 +30,22 @@ export function statusFromReactions(
   return mine.has("eyes") ? "eyes" : "none";
 }
 
+/**
+ * Checklist status: the note statuses, plus `tested` when the pipeline has set
+ * `rocket` and the app login has added `+1` (tested beats rocket).
+ */
+export function checklistStatus(
+  reactions: readonly GithubReaction[],
+  pipeline: string | null,
+  app: string,
+): FeedbackStatus {
+  const status = statusFromReactions(reactions, pipeline);
+  const tested = reactions.some(
+    (r) => r.content === "+1" && r.login.toLowerCase() === app.toLowerCase(),
+  );
+  return status === "rocket" && tested ? "tested" : status;
+}
+
 export interface ParsedFeedbackComment {
   note: string;
   submissionId: string | null;
@@ -37,15 +54,24 @@ export interface ParsedFeedbackComment {
 const unescapeNote = (s: string) =>
   s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
+const quotedText = (lines: string[]) =>
+  lines
+    .filter((l) => l.startsWith(">"))
+    .map((l) => unescapeNote(l.replace(/^> ?/, "")))
+    .join("\n");
+
+/** The item text of a test checklist comment, or null for any other comment. */
+export function parseChecklistComment(body: string): string | null {
+  const lines = body.replace(/\r\n?/g, "\n").split("\n");
+  return lines[0] === STAGING_CHECKLIST_MARKER ? quotedText(lines) : null;
+}
+
 /** The note and submission id of a ticket feedback comment, or null for any other comment. */
 export function parseStagingFeedbackComment(
   body: string,
 ): ParsedFeedbackComment | null {
   const lines = body.replace(/\r\n?/g, "\n").split("\n");
   if (lines[0] !== STAGING_FEEDBACK_MARKER) return null;
-  const quoted = lines
-    .filter((l) => l.startsWith(">"))
-    .map((l) => unescapeNote(l.replace(/^> ?/, "")));
   const id = lines.map((l) => SUBMISSION_ID_RE.exec(l)?.[1]).find(Boolean);
-  return { note: quoted.join("\n"), submissionId: id ?? null };
+  return { note: quotedText(lines), submissionId: id ?? null };
 }

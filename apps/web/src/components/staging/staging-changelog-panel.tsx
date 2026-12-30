@@ -13,9 +13,11 @@ import { isApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { BUILD_SHA } from "./staging-flag";
 import {
+  ChecklistList,
   NoteList,
   usePanelNotes,
   useTicketNotes,
+  type ChecklistItem,
   type PanelNote,
 } from "./staging-notes";
 
@@ -62,6 +64,7 @@ function Group({
   onToggle,
   canSendFeedback,
   notes,
+  checklist,
   onSendFeedback,
 }: {
   group: ChangelogGroup;
@@ -69,6 +72,7 @@ function Group({
   onToggle: () => void;
   canSendFeedback: boolean;
   notes: PanelNote[];
+  checklist: ChecklistItem[];
   onSendFeedback: () => void;
 }) {
   const commitsId = useId();
@@ -197,6 +201,9 @@ function Group({
       {notes.length > 0 ? (
         <NoteList notes={notes} showIssue={g.issues.length > 1} />
       ) : null}
+      {checklist.length > 0 ? (
+        <ChecklistList items={checklist} showIssue={g.issues.length > 1} />
+      ) : null}
       <div
         id={commitsId}
         data-testid="staging-group-commits"
@@ -215,6 +222,7 @@ function Body({
   loading,
   collapsed,
   notes,
+  checklist,
   onToggle,
   onSendFeedback,
 }: {
@@ -223,6 +231,7 @@ function Body({
   loading: boolean;
   collapsed: ReadonlySet<number>;
   notes: ReadonlyMap<number, PanelNote[]>;
+  checklist: readonly ChecklistItem[];
   onToggle: (pr: number) => void;
   onSendFeedback: () => void;
 }) {
@@ -269,6 +278,9 @@ function Body({
             onToggle={() => onToggle(g.pr.number)}
             canSendFeedback={data.ticketFeedback}
             notes={g.issues.flatMap((i) => notes.get(i.number) ?? [])}
+            checklist={checklist.filter((c) =>
+              g.issues.some((i) => i.number === c.issue),
+            )}
             onSendFeedback={onSendFeedback}
           />
         ))
@@ -332,6 +344,7 @@ export default function StagingChangelogPanel({
         loading={loading}
         collapsed={collapsed}
         notes={notes}
+        checklist={listed.data?.checklist ?? []}
         onToggle={toggle}
         onSendFeedback={() => onOpenChange(false)}
       />

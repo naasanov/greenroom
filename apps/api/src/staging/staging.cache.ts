@@ -7,6 +7,7 @@ export const STALE_MAX_MS = 10 * 60_000;
 export class TtlCache<T> {
   private value: { data: T; at: number } | null = null;
   private inflight: Promise<T> | null = null;
+  private generation = 0;
 
   constructor(
     private readonly load: () => Promise<T>,
@@ -18,20 +19,27 @@ export class TtlCache<T> {
     if (this.value && this.now() - this.value.at < this.freshMs) {
       return Promise.resolve(this.value.data);
     }
-    this.inflight ??= this.refresh().finally(() => {
-      this.inflight = null;
-    });
+    if (!this.inflight) {
+      const p: Promise<T> = this.refresh().finally(() => {
+        if (this.inflight === p) this.inflight = null;
+      });
+      this.inflight = p;
+    }
     return this.inflight;
   }
 
+  /** Drops the value and detaches a running load: its result reaches its callers but is not cached. */
   clear(): void {
     this.value = null;
+    this.inflight = null;
+    this.generation++;
   }
 
   private async refresh(): Promise<T> {
+    const generation = this.generation;
     try {
       const data = await this.load();
-      this.value = { data, at: this.now() };
+      if (generation === this.generation) this.value = { data, at: this.now() };
       return data;
     } catch (e) {
       if (this.value && this.now() - this.value.at < STALE_MAX_MS) {

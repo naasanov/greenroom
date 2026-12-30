@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Param, Post } from "@nestjs/common";
 import {
   feedbackSchema,
   type FeedbackInput,
@@ -18,10 +18,20 @@ export class FeedbackController {
     private readonly status: FeedbackStatusService,
   ) {}
 
-  /** Ticket feedback notes on the staged issues with their status (owner only). */
+  /** Ticket feedback notes and checklist items on the staged issues with their status (owner only). */
   @Get("status")
   notes(@CurrentUser() user: User): Promise<TicketNotes> {
     return this.status.list(user);
+  }
+
+  /** Adds the app's `+1` to a pipeline checklist item (owner only, staged issues only). */
+  @Post("checklist/:commentId/tested")
+  @HttpCode(200)
+  markTested(
+    @CurrentUser() user: User,
+    @Param("commentId") commentId: string,
+  ): Promise<{ ok: true }> {
+    return this.status.markTested(user, commentId);
   }
 
   @Post()

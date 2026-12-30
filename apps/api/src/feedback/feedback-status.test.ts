@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { buildStagingFeedbackComment, type User } from "@greenroom/shared";
+import {
+  buildStagingFeedbackComment,
+  STAGING_CHECKLIST_MARKER,
+  type User,
+} from "@greenroom/shared";
 import { FakeGithubAdapter } from "../integrations/github/github.fake.js";
 import {
+  checklistStatus,
+  parseChecklistComment,
   parseStagingFeedbackComment,
   statusFromReactions,
 } from "./feedback-status.js";
@@ -14,6 +20,10 @@ import {
 
 const ID = "6f1c2c9e-3b0a-4f53-9d0f-1a2b3c4d5e6f";
 const bot = "factory-bot";
+const checklistComment = (text: string) =>
+  [STAGING_CHECKLIST_MARKER, ...text.split("\n").map((l) => `> ${l}`)].join(
+    "\n",
+  );
 const r = (content: string, login: string) => ({ content, login });
 
 describe("feedback status model", () => {
@@ -37,6 +47,29 @@ describe("feedback status model", () => {
     });
     assert.equal(parseStagingFeedbackComment("looks good"), null);
     assert.equal(parseStagingFeedbackComment(`hi\n${body}`), null);
+  });
+
+  it("parses checklist items and derives tested from rocket plus the app's +1", () => {
+    const body = checklistComment("Open &lt;Songs&gt; &amp; check\nthe order");
+    assert.equal(
+      parseChecklistComment(body),
+      "Open <Songs> & check\nthe order",
+    );
+    assert.equal(parseChecklistComment("> plain quote"), null);
+    assert.equal(parseChecklistComment(`hi\n${body}`), null);
+
+    const app = "greenroom-app";
+    const rocket = r("rocket", bot);
+    const plus = r("+1", app);
+    assert.equal(checklistStatus([], bot, app), "none");
+    assert.equal(checklistStatus([r("eyes", bot)], bot, app), "eyes");
+    assert.equal(checklistStatus([rocket], bot, app), "rocket");
+    assert.equal(checklistStatus([rocket, plus], bot, app), "tested");
+    assert.equal(checklistStatus([plus], bot, app), "none");
+    assert.equal(
+      checklistStatus([rocket, r("+1", "stranger")], bot, app),
+      "rocket",
+    );
   });
 });
 
@@ -131,6 +164,135 @@ describe("FeedbackStatusService", () => {
     assert.deepEqual(
       (await service.list(owner)).notes.map((n) => n.issue),
       [6],
+    );
+  });
+});
+
+describe("test checklist", () => {
+  afterEach(clearFeedbackNotesCache);
+  const owner = { id: "u-owner" } as User;
+  const item = checklistComment("Export a setlist");
+
+  function setup() {
+    process.env.STAGING = "1";
+    process.env.STAGING_FEEDBACK_OWNER_IDS = "u-owner";
+    process.env.STAGING_PIPELINE_GITHUB_LOGIN = bot;
+    const github = new FakeGithubAdapter();
+    github.seedIssue({ number: 5, labels: ["factory:in-staging"] });
+    const staging = {
+      changelog: async () => ({ groups: [{ issues: [{ number: 5 }] }] }),
+    };
+    return {
+      github,
+      service: new FeedbackStatusService(github, staging as never),
+    };
+  }
+  const status = async (s: FeedbackStatusService) =>
+    (await s.list(owner)).checklist.map((c) => [c.id, c.status]);
+
+  it("lists only pipeline-authored items and walks none, rocket, tested", async () => {
+    const { github, service } = setup();
+    await github.createIssueComment(5, item, bot);
+    await github.createIssueComment(5, item, "Stranger");
+    await github.createIssueComment(5, item);
+    await github.createIssueComment(5, "plain", bot);
+    assert.deepEqual((await service.list(owner)).checklist, [
+      { id: 1, issue: 5, text: "Export a setlist", status: "none" },
+    ]);
+
+    github.seedReaction(1, r("rocket", bot));
+    clearFeedbackNotesCache();
+    assert.deepEqual(await status(service), [[1, "rocket"]]);
+
+    await service.markTested(owner, "1");
+    assert.deepEqual(await status(service), [[1, "tested"]]);
+  });
+
+  it("is idempotent and adds one +1 by the app login", async () => {
+    const { github, service } = setup();
+    await github.createIssueComment(5, item, bot);
+    await service.markTested(owner, "1");
+    await service.markTested(owner, "1");
+    assert.deepEqual(github.recordedComments()[0]!.reactions, [
+      r("+1", "greenroom-app"),
+    ]);
+  });
+
+  it("refuses non-owners, bad ids, non-items and unstaged issues", async () => {
+    const { github, service } = setup();
+    github.seedIssue({ number: 6, labels: [] });
+    await github.createIssueComment(5, item, bot);
+    await github.createIssueComment(5, item, "stranger");
+    await github.createIssueComment(5, "plain", bot);
+    await github.createIssueComment(6, item, bot);
+    const code = (id: string, user = owner) =>
+      service.markTested(user, id).then(
+        () => 200,
+        (e: { getStatus(): number }) => e.getStatus(),
+      );
+    assert.equal(await code("1", { id: "u-other" } as User), 403);
+    assert.equal(await code("1.5"), 400);
+    assert.equal(await code("abc"), 400);
+    assert.equal(await code("99"), 404);
+    assert.equal(await code("2"), 404);
+    assert.equal(await code("3"), 404);
+    assert.equal(await code("4"), 409);
+    assert.equal(await code("1"), 200);
+    assert.deepEqual(
+      github.recordedComments().map((c) => c.reactions?.length ?? 0),
+      [1, 0, 0, 0],
+    );
+  });
+
+  it("refuses a pull request comment with 409", async () => {
+    const { github, service } = setup();
+    github.seedIssue({
+      number: 7,
+      labels: ["factory:in-staging"],
+      isPullRequest: true,
+    });
+    await github.createIssueComment(7, item, bot);
+    await assert.rejects(
+      () => service.markTested(owner, "1"),
+      (e: { getStatus(): number }) => e.getStatus() === 409,
+    );
+    assert.equal(github.recordedComments()[0]!.reactions?.length ?? 0, 0);
+  });
+
+  it("does not let a list in flight during markTested cache stale status", async () => {
+    const { github, service } = setup();
+    await github.createIssueComment(5, item, bot);
+    github.seedReaction(1, r("rocket", bot));
+    const read = github.listIssueComments.bind(github);
+    let release!: () => void;
+    const gate = new Promise<void>((res) => (release = res));
+    let first = true;
+    github.listIssueComments = async (n, want) => {
+      const comments = await read(n, want);
+      if (first) {
+        first = false;
+        await gate;
+      }
+      return comments;
+    };
+    const stale = service.list(owner);
+    await new Promise((res) => setImmediate(res));
+    await service.markTested(owner, "1");
+    release();
+    assert.equal((await stale).checklist[0]!.status, "rocket");
+    assert.deepEqual(await status(service), [[1, "tested"]]);
+  });
+
+  it("shares the reaction read cap with notes", async () => {
+    const { github, service } = setup();
+    for (let i = 0; i < MAX_REACTION_CALLS + 2; i++) {
+      await github.createIssueComment(5, item, bot);
+      github.seedReaction(i + 1, r("rocket", bot));
+    }
+    const { checklist } = await service.list(owner);
+    assert.equal(
+      checklist.filter((c) => c.status === "rocket").length,
+      MAX_REACTION_CALLS,
     );
   });
 });

@@ -38,6 +38,15 @@ export interface GithubIssueComment {
   reactions: GithubReaction[];
 }
 
+export interface GithubCommentRef {
+  id: number;
+  /** Number of the issue the comment is on. */
+  issue: number;
+  body: string;
+  /** Login of the comment's author. */
+  author: string;
+}
+
 export interface GithubAdapter {
   createIssue(input: CreateIssueInput): Promise<CreatedIssue>;
   /** The issue or PR with this number, or null when it does not exist. */
@@ -49,6 +58,10 @@ export interface GithubAdapter {
   hasCommentWith(number: number, text: string, since: Date): Promise<boolean>;
   /** The login the adapter's token acts as. */
   appLogin(): Promise<string>;
+  /** The comment with this id, or null when it does not exist. */
+  getIssueComment(commentId: number): Promise<GithubCommentRef | null>;
+  /** Adds a reaction by the adapter's login; adding one that exists is a no-op. */
+  addCommentReaction(commentId: number, content: string): Promise<void>;
   /**
    * Comments on the issue, oldest first. Reactions are read only for comments that
    * have any and for which `wantReactions` (called in order) returns true.
