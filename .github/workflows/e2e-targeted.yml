@@ -1,0 +1,50 @@
+name: E2E targeted
+
+# Chosen specs on any pushed branch, independent of ci.yml. `pnpm test:e2e:ci` is the caller.
+run-name: E2E targeted ${{ inputs.request-id }} (${{ inputs.project }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      request-id:
+        description: Unique id; the run name carries it so the caller can find its run
+        type: string
+        required: true
+      project:
+        description: Playwright project
+        type: choice
+        options: [desktop, mobile, both]
+        default: desktop
+      specs:
+        description: Space separated Playwright path filters
+        type: string
+      grep:
+        description: Test title pattern
+        type: string
+      staging:
+        description: Build the web app with NEXT_PUBLIC_STAGING=1
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One group per request, so requests never cancel each other.
+concurrency:
+  group: e2e-targeted-${{ inputs.request-id }}
+
+jobs:
+  e2e:
+    name: e2e targeted (${{ matrix.project }})
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ${{ fromJSON(inputs.project == 'both' && '["desktop","mobile"]' || format('["{0}"]', inputs.project)) }}
+    uses: ./.github/workflows/e2e-job.yml
+    with:
+      suite: targeted
+      project: ${{ matrix.project }}
+      specs: ${{ inputs.specs }}
+      grep: ${{ inputs.grep }}
+      staging: ${{ inputs.staging }}
+      report-name: playwright-targeted-report-${{ matrix.project }}

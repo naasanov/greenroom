@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decide, hasSpecFilter } from "./e2e-guard.mjs";
+import { ciCommand, decide, hasSpecFilter } from "./e2e-guard.mjs";
 
 const local = (...args) => decide(args, {});
 
@@ -70,4 +70,35 @@ test("CI set leaves every invocation untouched", () => {
     "--retries=1",
   ];
   assert.deepEqual(decide(quarantine, env).args, quarantine);
+});
+
+test("the factory refuses a filtered local run and prints the CI command", () => {
+  const env = { FACTORY: "1" };
+  const result = decide(["--", "events-", "--project=desktop"], env);
+  assert.equal(result.ok, false);
+  assert.match(
+    result.message,
+    /pnpm test:e2e:ci -- events- --project=desktop\n/,
+  );
+  assert.equal(decide([], env).ok, false);
+});
+
+test("E2E_LOCAL=1, CI, --list and help pass on the factory", () => {
+  const env = { FACTORY: "1", E2E_LOCAL: "1" };
+  assert.equal(decide(["events-"], env).ok, true);
+  assert.equal(decide([], env).ok, false);
+  assert.equal(decide([], { FACTORY: "1", CI: "true" }).ok, true);
+  assert.equal(decide(["--list"], { FACTORY: "1" }).ok, true);
+  assert.equal(decide(["-h"], { FACTORY: "1" }).ok, true);
+});
+
+test("the CI command carries projects, grep and the staging build", () => {
+  assert.equal(
+    ciCommand(["a.spec", "--project", "desktop", "mobile", "-g", "it's on"], {
+      NEXT_PUBLIC_STAGING: "1",
+    }),
+    `pnpm test:e2e:ci -- a.spec --project=both -g 'it'\\''s on' --staging`,
+  );
+  assert.equal(ciCommand(["--grep=x"], {}), "pnpm test:e2e:ci -- -g x");
+  assert.equal(ciCommand([], {}), "pnpm test:e2e:ci -- <area>-");
 });
