@@ -1,6 +1,7 @@
 import type { BandSeedResult } from "@greenroom/db";
 import { SONGS, USERS } from "@greenroom/db";
 import type { Locator, Page } from "@playwright/test";
+import { dragTo } from "../src/drag.js";
 import { expect, test } from "../src/fixtures.js";
 import { agendaCard } from "./agenda-helpers.js";
 import { closeSideDrawer, sideDrawerOf } from "./events-helpers.js";
@@ -15,6 +16,9 @@ test.beforeEach(async ({ testApi, loginAs }) => {
 });
 
 const rows = (page: Page) => page.getByTestId("setlist-row");
+/** The sortable wrappers around `rows`, which carry the drop-over state. */
+const sortableRows = (page: Page) =>
+  page.getByTestId("target-setlist").getByTestId("target-row");
 const total = (page: Page) => page.getByTestId("setlist-total");
 /** The summary note for songs without a length; compact below 640px. */
 const noLength = (page: Page, n: number) =>
@@ -322,29 +326,17 @@ test("a row can be reordered by dragging its handle", async ({
 }) => {
   test.skip(isMobile, "Pointer drag is covered on desktop");
   await openClubGig(page, 5);
-  // Centre the list so the drop point is far from the drawer's auto-scroll edge bands.
-  await rows(page)
-    .nth(2)
-    .evaluate((el) => el.scrollIntoView({ block: "center" }));
   const handle = page.getByRole("button", { name: "Reorder Skyline Drive" });
   await expectStill(handle);
-  const from = (await handle.boundingBox())!;
-  const target = (await rows(page).nth(2).boundingBox())!;
-  const bodyBox = (await (await drawerBody(page)).asElement()!.boundingBox())!;
-  const dropY = target.y + target.height - 8;
-  expect(dropY).toBeGreaterThan(bodyBox.y + bodyBox.height * 0.1);
-  expect(dropY).toBeLessThan(bodyBox.y + bodyBox.height * 0.9);
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(from.x + 10, target.y + target.height - 8, {
-    steps: 12,
+  await dragTo(page, handle, sortableRows(page).nth(2), {
+    // The source row's handle stays fully visible while its overlay is dragged.
+    beforeRelease: async () => {
+      await expect(handle).toBeVisible();
+      await expect(
+        page.locator('[data-testid="target-row"]', { has: handle }),
+      ).toHaveCSS("opacity", "1");
+    },
   });
-  // The source row's handle stays fully visible while its overlay is dragged.
-  await expect(handle).toBeVisible();
-  await expect(
-    page.locator('[data-testid="target-row"]', { has: handle }),
-  ).toHaveCSS("opacity", "1");
-  await page.mouse.up();
   // No drop animation: the overlay is gone as soon as the pointer is released.
   await expect(page.locator('body > div[style*="z-index: 200"]')).toHaveCount(
     0,
@@ -423,6 +415,7 @@ test("dropping a row near the top edge leaves the drawer scroll where it was", a
   await handle.scrollIntoViewIfNeeded();
   const from = (await handle.boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  // e2e-raw-mouse: releases inside the edge band on purpose
   await page.mouse.down();
   await page.mouse.move(from.x + 10, bodyBox.y + 20, { steps: 20 });
   await page.waitForTimeout(300);
@@ -435,6 +428,7 @@ test("dropping a row near the top edge leaves the drawer scroll where it was", a
       { capture: true, once: true },
     );
   });
+  // e2e-raw-mouse: release inside the edge band
   await page.mouse.up();
   const atDrop = await page.evaluate(
     () => (window as unknown as { __atDrop: number }).__atDrop,
@@ -467,6 +461,7 @@ test("holding a dragged row near the drawer's bottom edge scrolls it", async ({
   const from = (await handle.boundingBox())!;
   const bodyBox = (await body.asElement()!.boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  // e2e-raw-mouse: holds in the edge band to scroll, no target
   await page.mouse.down();
   await page.mouse.move(from.x + 10, bodyBox.y + bodyBox.height - 24, {
     steps: 20,
@@ -475,6 +470,7 @@ test("holding a dragged row near the drawer's bottom edge scrolls it", async ({
   await expect.poll(scrollTop).toBeGreaterThan(100);
   const first = await scrollTop();
   await expect.poll(scrollTop).toBeGreaterThan(first);
+  // e2e-raw-mouse: ends the edge hold
   await page.mouse.up();
 });
 
@@ -487,38 +483,36 @@ test("rows settle without bouncing after a drop", async ({
   await openGig(page, seed.gigs.upcomingClub);
   await expect(rows(page)).toHaveCount(5);
   const handle = page.getByRole("button", { name: "Reorder Skyline Drive" });
-  const from = (await handle.boundingBox())!;
-  const target = (await rows(page).nth(2).boundingBox())!;
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(from.x + 10, target.y + target.height - 8, {
-    steps: 12,
-  });
-  await page.waitForTimeout(300);
   // After release every frame must already show the final order, at rest.
-  const frames = page.evaluate(
-    () =>
-      new Promise<{ order: string[]; moving: boolean }[]>((resolve) => {
-        const out: { order: string[]; moving: boolean }[] = [];
-        const tick = () => {
-          const els = [
-            ...document.querySelectorAll<HTMLElement>(
-              '[data-testid="target-row"]',
-            ),
-          ];
-          out.push({
-            order: els.map((e) => e.dataset.itemId ?? ""),
-            moving: els.some(
-              (e) => e.style.transform !== "" && e.style.transform !== "none",
-            ),
-          });
-          if (out.length < 20) requestAnimationFrame(tick);
-          else resolve(out);
-        };
-        requestAnimationFrame(tick);
-      }),
-  );
-  await page.mouse.up();
+  let frames!: Promise<{ order: string[]; moving: boolean }[]>;
+  await dragTo(page, handle, sortableRows(page).nth(2), {
+    beforeRelease: async () => {
+      await page.waitForTimeout(300);
+      frames = page.evaluate(
+        () =>
+          new Promise<{ order: string[]; moving: boolean }[]>((resolve) => {
+            const out: { order: string[]; moving: boolean }[] = [];
+            const tick = () => {
+              const els = [
+                ...document.querySelectorAll<HTMLElement>(
+                  '[data-testid="target-row"]',
+                ),
+              ];
+              out.push({
+                order: els.map((e) => e.dataset.itemId ?? ""),
+                moving: els.some(
+                  (e) =>
+                    e.style.transform !== "" && e.style.transform !== "none",
+                ),
+              });
+              if (out.length < 20) requestAnimationFrame(tick);
+              else resolve(out);
+            };
+            requestAnimationFrame(tick);
+          }),
+      );
+    },
+  });
   const seen = await frames;
   const final = seen[seen.length - 1]!.order;
   const settled = seen.slice(2);
@@ -539,24 +533,17 @@ test("a library song dragged over the setlist highlights it and appends on drop"
   await openLibrary(page);
 
   const target = page.getByTestId("target-setlist");
-  await rows(page).nth(1).scrollIntoViewIfNeeded();
-  const source = (await libraryRow(page, "Harbor Lights").boundingBox())!;
-  const second = (await rows(page).nth(1).boundingBox())!;
-  await page.mouse.move(
-    source.x + source.width / 2,
-    source.y + source.height / 2,
-  );
-  await page.mouse.down();
-  await page.mouse.move(source.x + 20, source.y + 20, { steps: 4 });
-  await expect(target).not.toHaveAttribute("data-drop-active", "true");
-  await page.mouse.move(second.x + second.width / 2, second.y + 8, {
-    steps: 14,
+  await dragTo(page, libraryRow(page, "Harbor Lights"), rows(page).nth(1), {
+    over: target,
+    attribute: "data-drop-active",
+    afterPickup: () =>
+      expect(target).not.toHaveAttribute("data-drop-active", "true"),
+    // No gap, placeholder row or row shifting while hovering.
+    beforeRelease: async () => {
+      await expect(rows(page)).toHaveCount(5);
+      await expect(page.getByTestId("drop-gap")).toHaveCount(0);
+    },
   });
-  await expect(target).toHaveAttribute("data-drop-active", "true");
-  // No gap, placeholder row or row shifting while hovering.
-  await expect(rows(page)).toHaveCount(5);
-  await expect(page.getByTestId("drop-gap")).toHaveCount(0);
-  await page.mouse.up();
   await expect(target).not.toHaveAttribute("data-drop-active", "true");
   // The overlay does not fly back to the library row after the drop.
   await expect(page.locator('body > div[style*="z-index: 200"]')).toHaveCount(
@@ -596,18 +583,10 @@ test("at 1280px the library sits beside the setlist and drag appends", async ({
   expect(lib.x + lib.width).toBeLessThanOrEqual(list.x);
   await expect(rows(page).first()).toBeVisible();
 
-  const source = (await libraryRow(page, "Harbor Lights").boundingBox())!;
-  const second = (await rows(page).nth(1).boundingBox())!;
-  await page.mouse.move(
-    source.x + source.width / 2,
-    source.y + source.height / 2,
-  );
-  await page.mouse.down();
-  await page.mouse.move(source.x + 20, source.y + 20, { steps: 4 });
-  await page.mouse.move(second.x + second.width / 2, second.y + 8, {
-    steps: 14,
+  await dragTo(page, libraryRow(page, "Harbor Lights"), rows(page).nth(1), {
+    over: page.getByTestId("target-setlist"),
+    attribute: "data-drop-active",
   });
-  await page.mouse.up();
   await expect(rows(page)).toHaveCount(6);
   await expect
     .poll(() => rowTitles(page))
@@ -631,10 +610,12 @@ test("dropping a library song outside the setlist adds nothing", async ({
     source.x + source.width / 2,
     source.y + source.height / 2,
   );
+  // e2e-raw-mouse: releases away from any target on purpose
   await page.mouse.down();
   await page.mouse.move(source.x + 20, source.y + 20, { steps: 4 });
   await page.mouse.move(source.x + 40, source.y + 40, { steps: 4 });
   await expect(target).not.toHaveAttribute("data-drop-active", "true");
+  // e2e-raw-mouse: release away from any target
   await page.mouse.up();
 
   await page.waitForTimeout(300);
@@ -654,23 +635,15 @@ test("a library song can be dropped at the end of an empty setlist", async ({
   await page.setViewportSize({ width: 1400, height: 800 });
   await openGig(page, seed.gigs.tentative);
   await openLibrary(page);
-  await libraryRow(page, "Skyline Drive").scrollIntoViewIfNeeded();
-  const source = (await libraryRow(page, "Skyline Drive").boundingBox())!;
-  const zone = (await page.getByTestId("setlist-empty").boundingBox())!;
-  await page.mouse.move(
-    source.x + source.width / 2,
-    source.y + source.height / 2,
+  await dragTo(
+    page,
+    libraryRow(page, "Skyline Drive"),
+    page.getByTestId("setlist-empty"),
+    {
+      over: page.getByTestId("target-setlist"),
+      attribute: "data-drop-active",
+    },
   );
-  await page.mouse.down();
-  await page.mouse.move(source.x + 20, source.y + 20, { steps: 4 });
-  await page.mouse.move(zone.x + zone.width / 2, zone.y + zone.height / 2, {
-    steps: 14,
-  });
-  await expect(page.getByTestId("target-setlist")).toHaveAttribute(
-    "data-drop-active",
-    "true",
-  );
-  await page.mouse.up();
   await expect(rows(page)).toHaveCount(1);
   await expect.poll(() => rowTitles(page)).toEqual(["Skyline Drive"]);
 });

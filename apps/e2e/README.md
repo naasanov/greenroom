@@ -21,6 +21,10 @@ Put it in `tests/*.spec.ts` and import from `../src/fixtures.js`:
 - An auto fixture resets DB and fakes before every test, so start from `empty` and seed what you need.
 - Calendar specs pin the clock: `seedBandFrozen(page, db, testApi)` from `tests/events-helpers.ts` seeds the band relative to the constant `FIXED_NOW`, calls `page.clock.setFixedTime` and `testApi.setClock(FIXED_NOW)`, so the month grid and the API's lineup locks and RSVP horizon never depend on the host date. `testApi.reset()` restores the API's real time (`testApi.clearClock()` does it mid-test); the offset keeps time flowing, it never freezes it.
 
+## Drag and drop
+Drag onto a target with `dragTo(page, source, target)` from `src/drag.ts`. It grows the viewport so dnd-kit cannot auto-scroll under the pointer, waits for the drop-over state (`data-drop-over`, or `over` and `attribute` options), then releases.
+Lint flags hand-written `mouse.down()` / `mouse.up()`. For a gesture that is not a drag onto a target (swipe, resize, long press), add `// e2e-raw-mouse: <reason>` on the same or preceding line.
+
 ## Add a fake-control endpoint
 1. Add the method to `apps/api/src/testing/testing.controller.ts` (read or mutate `this.registry.<fake>`, return JSON).
 2. Add a matching typed method in `src/test-api.ts`.

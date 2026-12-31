@@ -455,6 +455,7 @@ export function TargetRow({
     transform,
     transition,
     isDragging,
+    isOver,
   } = useSortable({
     id: sortId(target.targetId, itemId),
     disabled: !reorder,
@@ -480,6 +481,7 @@ export function TargetRow({
       ref={setNodeRef}
       data-testid="target-row"
       data-item-id={itemId}
+      data-drop-over={isOver && !isDragging ? "true" : undefined}
       className={cn("relative", isDragging && dimWhenDragging && "opacity-30")}
       style={{
         height: target.rowHeight,

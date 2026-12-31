@@ -73,8 +73,10 @@ test("swipe left advances and swipe right goes back", async ({
   await openStage(page);
   const drag = async (fromX: number, toX: number, toY = 305) => {
     await page.mouse.move(fromX, 300);
+    // e2e-raw-mouse: swipe
     await page.mouse.down();
     await page.mouse.move(toX, toY, { steps: 5 });
+    // e2e-raw-mouse: swipe
     await page.mouse.up();
   };
   await drag(250, 100);
@@ -91,8 +93,10 @@ test("a vertical drag does not navigate", async ({ page, isMobile }) => {
   test.skip(isMobile, "Mouse drag; touch swipes are not emulated here");
   await openStage(page);
   await page.mouse.move(200, 400);
+  // e2e-raw-mouse: vertical swipe
   await page.mouse.down();
   await page.mouse.move(210, 200, { steps: 5 });
+  // e2e-raw-mouse: vertical swipe
   await page.mouse.up();
   await expect(position(page)).toHaveText("1 of 5");
 });

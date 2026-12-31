@@ -1,6 +1,7 @@
 import type { BandSeedResult } from "@greenroom/db";
 import { SONGS, USERS } from "@greenroom/db";
 import type { Page } from "@playwright/test";
+import { dragTo } from "../src/drag.js";
 import { expect, test } from "../src/fixtures.js";
 import { BAND } from "./api-media-helpers.js";
 import {
@@ -208,8 +209,10 @@ test("long press starts a selection", async ({ page }) => {
   const open = tile(page, "u1.png").getByTestId("media-open");
   const box = (await open.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  // e2e-raw-mouse: long press in place, not a drag
   await page.mouse.down();
   await page.waitForTimeout(700);
+  // e2e-raw-mouse: ends the long press
   await page.mouse.up();
   await expect(page.getByTestId("selection-count")).toHaveText("1");
   await expect(tile(page, "u1.png")).toHaveAttribute("data-selected", "true");
@@ -544,27 +547,13 @@ test("the picker hint and waiting notice cover each upload entry point", async (
 test("dragging a tile onto a folder section moves it; a selection moves together", async ({
   page,
 }) => {
-  // Every section fits on screen, so the drag never enters dnd-kit's auto-scroll band.
-  const vp = page.viewportSize();
-  if (vp) await page.setViewportSize({ width: vp.width, height: 1600 });
   await openGallery(page, m.gigId);
-  const drag = async (name: string, target: string) => {
-    const from = (await tile(page, name)
-      .getByTestId("media-open")
-      .boundingBox())!;
-    const to = (await section(page, target)
-      .getByTestId("media-section-header")
-      .boundingBox())!;
-    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(from.x + 30, from.y + 30, { steps: 5 });
-    await page.mouse.move(to.x + 40, to.y + to.height / 2, { steps: 15 });
-    await expect(section(page, target)).toHaveAttribute(
-      "data-drop-over",
-      "true",
+  const drag = (name: string, target: string) =>
+    dragTo(
+      page,
+      tile(page, name).getByTestId("media-open"),
+      section(page, target),
     );
-    await page.mouse.up();
-  };
   await drag("u1.png", "Posed");
   await expect(section(page, "Posed").getByTestId("media-tile")).toHaveCount(1);
   await expect(page.getByTestId("media-viewer")).toHaveCount(0);
