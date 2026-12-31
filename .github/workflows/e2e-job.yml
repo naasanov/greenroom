@@ -1,11 +1,11 @@
 name: E2E job
 
-# The browser test job behind e2e, e2e-staging and e2e-quarantine in ci.yml.
+# The browser test job behind e2e, e2e-staging and e2e-quarantine in ci.yml, and e2e-targeted.yml.
 on:
   workflow_call:
     inputs:
       suite:
-        description: shard, staging or quarantine
+        description: shard, staging, quarantine or targeted
         type: string
         required: true
       report-name:
@@ -13,7 +13,7 @@ on:
         type: string
         required: true
       project:
-        description: Playwright project (shard and quarantine suites)
+        description: Playwright project (shard, quarantine and targeted suites)
         type: string
       shard:
         description: Shard index (shard suite)
@@ -21,6 +21,16 @@ on:
       total:
         description: Shard count (shard suite)
         type: number
+      specs:
+        description: Space separated spec path filters (targeted suite)
+        type: string
+      grep:
+        description: Test title pattern (targeted suite)
+        type: string
+      staging:
+        description: Build the web app with NEXT_PUBLIC_STAGING=1 (targeted suite)
+        type: boolean
+        default: false
 
 jobs:
   run:
@@ -50,7 +60,7 @@ jobs:
     steps:
       # An unrecognized suite would skip every test step and pass.
       - name: Reject unknown suite
-        if: ${{ !contains(fromJSON('["shard","staging","quarantine"]'), inputs.suite) }}
+        if: ${{ !contains(fromJSON('["shard","staging","quarantine","targeted"]'), inputs.suite) }}
         run: exit 1
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -93,6 +103,39 @@ jobs:
             const { expected, flaky, skipped } = require("./staging-results.json").stats;
             console.log(`passed ${expected}, flaky ${flaky}, skipped ${skipped}`);
             process.exit(skipped === 0 && expected + flaky > 0 ? 0 : 1);
+          '
+
+      # Runs exactly what was asked for, quarantined tests included.
+      - name: Run targeted specs
+        if: inputs.suite == 'targeted'
+        shell: bash
+        run: |
+          read -r -a FILTERS <<<"$SPECS"
+          # Without a filter or grep this would be the whole suite.
+          if [ ${#FILTERS[@]} -eq 0 ] && [ -z "$GREP" ]; then echo "::error::give a spec filter or a grep"; exit 1; fi
+          for filter in "${FILTERS[@]}"; do
+            if [[ $filter == -* ]]; then echo "::error::spec filters cannot be flags"; exit 1; fi
+          done
+          ARGS=("--project=$PROJECT" "${FILTERS[@]}" --reporter=list,html,json)
+          if [ -n "$GREP" ]; then ARGS+=("--grep=$GREP"); fi
+          pnpm test:e2e -- "${ARGS[@]}"
+        env:
+          PROJECT: ${{ inputs.project }}
+          SPECS: ${{ inputs.specs }}
+          GREP: ${{ inputs.grep }}
+          NEXT_PUBLIC_STAGING: ${{ inputs.staging && '1' || '' }}
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/targeted-results.json
+      # Playwright fails on zero matches but passes when every match is skipped.
+      - name: Require at least one test to have run
+        if: inputs.suite == 'targeted'
+        shell: bash
+        run: |
+          node -e '
+            const { expected, flaky, skipped } = require("./targeted-results.json").stats;
+            console.log(`passed ${expected}, flaky ${flaky}, skipped ${skipped}`);
+            if (expected + flaky > 0) process.exit(0);
+            console.log("::error::no test ran: every match was skipped (project-specific skip, or a staging spec without --staging)");
+            process.exit(1);
           '
 
       - name: Run quarantined e2e tests (one retry)
