@@ -1,5 +1,14 @@
-import { date, integer, jsonb, pgTable, text } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  date,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { tstz, updatedAt } from "./helpers.js";
+import { songs } from "./music.js";
 
 /** One cached Songsterr search hit. */
 export interface SongsterrCachedResult {
@@ -36,4 +45,18 @@ export const songsterrSearchDays = pgTable("songsterr_search_days", {
   day: date("day").primaryKey(),
   searches: integer("searches").notNull().default(0),
   refused: integer("refused").notNull().default(0),
+});
+
+/** The Songsterr link a band chose for a song; without a row the best match is shown. */
+export const songTabChoices = pgTable("song_tab_choices", {
+  songId: uuid("song_id")
+    .primaryKey()
+    .references(() => songs.id, { onDelete: "cascade" }),
+  url: text("url").notNull(),
+  title: text("title"),
+  guitar: boolean("guitar").notNull().default(false),
+  bass: boolean("bass").notNull().default(false),
+  /** A pasted link that no search result carries. */
+  custom: boolean("custom").notNull().default(false),
+  updatedAt: updatedAt(),
 });

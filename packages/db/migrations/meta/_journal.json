@@ -218,6 +218,13 @@
       "when": 1798756724843,
       "tag": "0030_songsterr",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798760472098,
+      "tag": "0031_song_tab_choices",
+      "breakpoints": true
     }
   ]
 }

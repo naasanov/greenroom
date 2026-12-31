@@ -53,3 +53,8 @@ test("bass drum is not a bass part", () => {
   const [v] = matchVersions([r(1, "A", "B", ["Bass Drum"])], "A", "B");
   assert.equal(v!.bass, false);
 });
+
+test("the picker is capped", () => {
+  const many = Array.from({ length: 20 }, (_, i) => r(i + 1, "A", "B"));
+  assert.equal(matchVersions(many, "A", "B").length, 11);
+});

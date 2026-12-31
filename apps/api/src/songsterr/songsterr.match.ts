@@ -2,7 +2,7 @@ import type { SongsterrVersion } from "@greenroom/shared";
 import type { SongsterrResult } from "../integrations/index.js";
 import { normalizeText } from "../songs/song-match.js";
 
-export const MAX_VERSIONS = 3;
+export const MAX_VERSIONS = 11;
 
 // Trailing "(...)", "[...]" and "- Remastered 2011" style additions.
 const SUFFIXES = [
