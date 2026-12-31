@@ -36,6 +36,7 @@ import {
 import { useIsSettingFileSongs } from "@/lib/queries/files";
 import { useFileParam } from "@/lib/use-file-param";
 import { SongChordsSection } from "@/components/chords/song-chords-section";
+import { SongTabsSection } from "./song-tabs-section";
 import {
   isInsideLayer,
   SIBLING_KINDS,
@@ -410,6 +411,7 @@ function SongView({
           references={detail.references}
         />
       ) : null}
+      {detail ? <SongTabsSection bandId={bandId} song={song} /> : null}
       <Section label="Duration">
         <p className="text-sm">{duration ?? "Not set"}</p>
       </Section>
