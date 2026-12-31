@@ -53,7 +53,8 @@ export class SongsterrService {
       const results = await this.results(song.title, song.artist, config);
       return { versions: matchVersions(results, song.title, song.artist) };
     } catch (err) {
-      log.warn(`lookup failed: ${err instanceof Error ? err.message : "?"}`);
+      // Only the name: a database error message carries its query parameters.
+      log.warn(`lookup failed: ${err instanceof Error ? err.name : "unknown"}`);
       return { versions: [] };
     }
   }
