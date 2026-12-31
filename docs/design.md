@@ -367,7 +367,6 @@ Each band has its own settings page at `/bands/<id>/settings`, opened from the s
 - **Notifications:** skipped. No installable app (PWA) wanted, and the group chat remains the main communication channel.
 - **Comments/discussion threads on events:** skipped for the same reason.
 - **Money tracking (gig pay, merch, splits):** skipped for now.
-- **In-app lyrics/chords viewer:** skipped for now. Researched: licensed lyrics APIs (e.g. Musixmatch) are paid, partial on free tiers, and have no chords; no official chords+lyrics API exists (Ultimate Guitar has none, and scraping violates its terms). A possible future version would be user-pasted ChordPro rendered with chords above lyrics, transpose, and stage-mode display. For now, a link to the Ultimate Guitar page in the song's key-value links is enough.
 - **RSVP/availability on gigs:** skipped. Gigs are set up more intentionally (availability is sorted out before booking), so the lineup is managed directly instead. RSVPs stay a practice-only feature.
 
 # Files tab (decided 2026-11-04)
