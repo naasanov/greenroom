@@ -1,7 +1,7 @@
 name: E2E targeted
 
 # Chosen specs on any pushed branch, independent of ci.yml. `pnpm test:e2e:ci` is the caller.
-run-name: E2E targeted ${{ inputs.request-id || 'nomatch' }} (${{ inputs.project || 'desktop' }})
+run-name: E2E targeted ${{ inputs.request-id || 'staging' }} (${{ inputs.project || 'desktop' }})
 
 on:
   push:
@@ -46,7 +46,7 @@ jobs:
     with:
       suite: targeted
       project: ${{ matrix.project }}
-      specs: ${{ inputs.specs || 'zz-matches-nothing' }}
+      specs: ${{ inputs.specs || 'tests/staging-changelog.spec.ts tests/staging-feedback-status.spec.ts tests/ui-polish-toast-feedback.spec.ts' }}
       grep: ${{ inputs.grep || '' }}
-      staging: ${{ inputs.staging || false }}
+      staging: ${{ inputs.staging || true }}
       report-name: playwright-targeted-report-${{ matrix.project }}
