@@ -66,7 +66,7 @@ export function matchRun(runs, id) {
   return runs.find((run) => run.displayTitle.split(" ").includes(id));
 }
 
-/** Failing tests and totals from `gh run view --log-failed` output. */
+/** Failing tests and totals from `gh run view --log-failed`, else the lines up to the error. */
 export function excerpt(log, max = 60) {
   const lines = stripVTControlCharacters(log)
     .split("\n")
@@ -86,16 +86,18 @@ export function excerpt(log, max = 60) {
       seen.add(header[1]);
       const detail = lines.slice(i + 1, i + 12).filter((l) => l.trim());
       picked.push(header[1], ...detail.slice(0, 5));
-    } else if (
-      /^\s*\d+ (failed|flaky|passed|skipped)\b|Error: No tests found|##\[error\]/.test(
-        lines[i],
-      )
-    ) {
+    } else if (/^\s*\d+ (failed|flaky|passed|skipped)\b/.test(lines[i])) {
       picked.push(lines[i]);
     }
   }
-  const useful = picked.length ? picked : lines.filter((l) => l.trim());
-  return (picked.length ? useful.slice(0, max) : useful.slice(-30)).join("\n");
+  if (seen.size) return picked.slice(0, max).join("\n");
+  // Setup, build and "no tests" failures explain themselves just above the first error.
+  const at = lines.findIndex((l) => l.startsWith("##[error]"));
+  return lines
+    .slice(0, at < 0 ? lines.length : at + 1)
+    .filter((l) => l.trim())
+    .slice(-30)
+    .join("\n");
 }
 
 const exec = (cmd, args) =>
@@ -104,7 +106,7 @@ const exec = (cmd, args) =>
     timeout: 60_000,
     maxBuffer: 64 * 1024 * 1024,
     stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
+  }).trimEnd();
 const git = (...args) => exec("git", args);
 const gh = (...args) => exec("gh", args);
 const errorText = (error) => String(error.stderr || error.message).trim();

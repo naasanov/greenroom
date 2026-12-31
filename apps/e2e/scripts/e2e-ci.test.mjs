@@ -65,5 +65,9 @@ test("excerpt keeps failing tests once, with their error and totals", () => {
   assert.match(out, /Error: expected 1/);
   assert.match(out, /1 failed/);
   assert.doesNotMatch(out, /noise|job\tstep/);
-  assert.equal(excerpt(line("setup broke")), "setup broke");
+  const setup = ["Error: no such project", "##[error]exit 1", "teardown"];
+  assert.equal(
+    excerpt(setup.map(line).join("\n")),
+    "Error: no such project\n##[error]exit 1",
+  );
 });
