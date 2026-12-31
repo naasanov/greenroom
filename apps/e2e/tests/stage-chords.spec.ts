@@ -61,8 +61,10 @@ test("shows the sheet for a song with chords and none for one without", async ({
   await expect(position(page)).toHaveText("1 of 5");
 
   await page.mouse.move(700, 300);
+  // e2e-raw-mouse: swipe
   await page.mouse.down();
   await page.mouse.move(300, 305, { steps: 5 });
+  // e2e-raw-mouse: swipe
   await page.mouse.up();
   await expect(title(page)).toHaveText("Midnight Train");
   await expect(reader(page)).toHaveCount(0);

@@ -7,7 +7,7 @@
     "test:e2e": "node scripts/run-e2e.mjs",
     "typecheck": "tsgo -p tsconfig.json --noEmit",
     "lint": "eslint .",
-    "test:rules": "node --test eslint-rules/no-nonretrying-reads.test.mjs"
+    "test:rules": "node --test eslint-rules/*.test.mjs"
   },
   "dependencies": {
     "@greenroom/db": "workspace:*",

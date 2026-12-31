@@ -1,8 +1,27 @@
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import noNonretryingReads from "./eslint-rules/no-nonretrying-reads.mjs";
+import noRawMouseDrag from "./eslint-rules/no-raw-mouse-drag.mjs";
 
-const e2e = { rules: { "no-nonretrying-reads": noNonretryingReads } };
+const e2e = {
+  rules: {
+    "no-nonretrying-reads": noNonretryingReads,
+    "no-raw-mouse-drag": noRawMouseDrag,
+  },
+};
+
+// Specs with unmarked mouse.down/up. Remove a file from this list as its
+// drags move to dragTo and its other gestures get an allow comment.
+const rawMouseDebt = [
+  "tests/audio-player.spec.ts",
+  "tests/components.spec.ts",
+  "tests/drawer-feedback.spec.ts",
+  "tests/feedback-window.spec.ts",
+  "tests/files-move-download.spec.ts",
+  "tests/files-polish.spec.ts",
+  "tests/lineup.spec.ts",
+  "tests/setlist-mobile-polish.spec.ts",
+];
 
 // Specs that still assert awaited reads once. Remove a file from this list
 // as its reads move to expect.poll or a web-first assertion.
@@ -44,10 +63,21 @@ export default tseslint.config(
   {
     files: ["tests/**/*.ts", "src/**/*.ts"],
     plugins: { e2e },
-    rules: { "e2e/no-nonretrying-reads": "error" },
+    rules: {
+      "e2e/no-nonretrying-reads": "error",
+      "e2e/no-raw-mouse-drag": "error",
+    },
   },
   {
     files: nonretryingReadsDebt,
     rules: { "e2e/no-nonretrying-reads": "warn" },
+  },
+  {
+    files: rawMouseDebt,
+    rules: { "e2e/no-raw-mouse-drag": "warn" },
+  },
+  {
+    files: ["src/drag.ts"],
+    rules: { "e2e/no-raw-mouse-drag": "off" },
   },
 );
