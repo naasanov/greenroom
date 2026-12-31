@@ -8,10 +8,10 @@
   },
   "scripts": {
     "dev": "turbo run dev",
-    "build": "turbo run build",
+    "build": "scripts/heavy.sh turbo run build",
     "build:locked": "scripts/build-locked.sh",
-    "lint": "turbo run lint",
-    "typecheck": "turbo run typecheck",
+    "lint": "scripts/heavy.sh turbo run lint",
+    "typecheck": "scripts/heavy.sh turbo run typecheck",
     "format": "prettier --write .",
     "db:up": "docker compose up -d --wait postgres",
     "db:down": "docker compose down",

@@ -37,8 +37,8 @@ Before adding an entry, check for an existing one that covers it and update that
 - [Fly infra gotchas](fly-infra-gotchas.md) — merged FlyV1 deploy token format, deploy from repo root, DNS-only CNAMEs, db is private
 - [Scaffold gotchas](scaffold-gotchas.md) — Nest 12 ESM + ESLint (not oxlint), shadcn `cn` package, shared package must build first; use @googleapis/<api>, not googleapis
 - [Non-modal drawer gotchas](drawer-nonmodal-gotchas.md) — Radix stays modal under Vaul; close event drawers by id; focus trap and aria-hidden caveats
-- [E2E test scope](e2e-test-scope.md) — locally only targeted specs + smoke, never the full suite; CI runs the full suite on push
-- [Local run gotchas](local-run-gotchas.md) — full e2e across midnight fails date specs; `pnpm format` writes, revert stray reformatting; factory runs desktop only (WebKit crashes)
+- [E2E test scope](e2e-test-scope.md) — targeted specs + smoke only, factory runs them in Actions via `pnpm test:e2e:ci`; CI runs the full suite on push
+- [Local run gotchas](local-run-gotchas.md) — factory e2e runs in Actions via `pnpm test:e2e:ci`; full e2e across midnight fails date specs; `pnpm format` writes, revert stray reformatting
 - [Batch pushes](batch-pushes.md) — CI cancels in-progress runs per push; push validated commits together
 - [Known flaky e2e specs](flaky-e2e-specs.md) — the quarantine mechanism (apps/e2e/quarantine.json, now empty, non-blocking CI job) and the causes of past flakes; failures there are never CI failures, never weaken assertions
 - [E2E test timeout budget](e2e-test-timeout-budget.md) — expect timeouts do not extend the 30s test timeout; local --timeout hides it, use test.setTimeout
