@@ -1,7 +1,7 @@
 name: E2E targeted
 
 # Chosen specs on any pushed branch, independent of ci.yml. `pnpm test:e2e:ci` is the caller.
-run-name: E2E targeted ${{ inputs.request-id || 'desktop' }} (${{ inputs.project || 'desktop' }})
+run-name: E2E targeted ${{ inputs.request-id || 'mobile-quarantined-grep' }} (${{ inputs.project || 'mobile' }})
 
 on:
   push:
@@ -41,12 +41,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: ${{ fromJSON(inputs.project == 'both' && '["desktop","mobile"]' || format('["{0}"]', inputs.project || 'desktop')) }}
+        project: ${{ fromJSON(inputs.project == 'both' && '["desktop","mobile"]' || format('["{0}"]', inputs.project || 'mobile')) }}
     uses: ./.github/workflows/e2e-job.yml
     with:
       suite: targeted
       project: ${{ matrix.project }}
-      specs: ${{ inputs.specs || 'smoke.spec' }}
-      grep: ${{ inputs.grep || '' }}
+      specs: ${{ inputs.specs || 'media-upload.spec' }}
+      grep: ${{ inputs.grep || 'the gallery add control picks files after opening the full view from the drawer' }}
       staging: ${{ inputs.staging || false }}
       report-name: playwright-targeted-report-${{ matrix.project }}
