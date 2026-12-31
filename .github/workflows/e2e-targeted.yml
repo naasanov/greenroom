@@ -1,9 +1,11 @@
 name: E2E targeted
 
 # Chosen specs on any pushed branch, independent of ci.yml. `pnpm test:e2e:ci` is the caller.
-run-name: E2E targeted ${{ inputs.request-id }} (${{ inputs.project }})
+run-name: E2E targeted ${{ inputs.request-id || 'desktop' }} (${{ inputs.project || 'desktop' }})
 
 on:
+  push:
+    branches: [factory/388-e2e-on-demand]
   workflow_dispatch:
     inputs:
       request-id:
@@ -31,7 +33,7 @@ permissions:
 
 # One group per request, so requests never cancel each other.
 concurrency:
-  group: e2e-targeted-${{ inputs.request-id }}
+  group: e2e-targeted-${{ inputs.request-id || github.run_id }}
 
 jobs:
   e2e:
@@ -39,12 +41,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: ${{ fromJSON(inputs.project == 'both' && '["desktop","mobile"]' || format('["{0}"]', inputs.project)) }}
+        project: ${{ fromJSON(inputs.project == 'both' && '["desktop","mobile"]' || format('["{0}"]', inputs.project || 'desktop')) }}
     uses: ./.github/workflows/e2e-job.yml
     with:
       suite: targeted
       project: ${{ matrix.project }}
-      specs: ${{ inputs.specs }}
-      grep: ${{ inputs.grep }}
-      staging: ${{ inputs.staging }}
+      specs: ${{ inputs.specs || 'smoke.spec' }}
+      grep: ${{ inputs.grep || '' }}
+      staging: ${{ inputs.staging || false }}
       report-name: playwright-targeted-report-${{ matrix.project }}
