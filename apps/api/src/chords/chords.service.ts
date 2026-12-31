@@ -314,14 +314,6 @@ export class ChordsService {
     return this.toDto(row);
   }
 
-  async remove(bandId: string, songId: string): Promise<void> {
-    await this.requireEnabled(bandId);
-    await this.requireSong(bandId, songId);
-    await this.db
-      .delete(songChordSheets)
-      .where(eq(songChordSheets.songId, songId));
-  }
-
   // ---- helpers ----
 
   /** The pasted URL without query or fragment (the page URL is that same address). */

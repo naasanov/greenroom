@@ -2,6 +2,8 @@
 
 All routes are under `/bands/:bandId/chords` and use `@BandMember()` (non-members get 404). Shared types and Zod schemas: `packages/shared/src/chords.ts`. Errors are `{ code, message }`.
 
+A song's sheet is permanent: it can be edited or re-imported, never removed.
+
 ## Feature flag
 
 `CHORDS_BANDS` is read on every request: `*` enables every band, otherwise a comma-separated list of band ids or slugs. Unset or empty means off. A disabled band gets 404 on every route except `GET /`, which returns `{ enabled: false, songIds: [] }`.
@@ -15,7 +17,6 @@ All routes are under `/bands/:bandId/chords` and use `@BandMember()` (non-member
 | `POST /songs/:songId/import`     | `{ url }` imports from Ultimate Guitar. 400 `UG_INVALID_LINK`, 422 `UG_OFFICIAL_NOT_SUPPORTED`, 502 `UG_IMPORT_FAILED` (unavailable, unparseable, or no chords found).               |
 | `PUT /songs/:songId`             | `{ text }` in the plain-text editor format. Creates a `manual` sheet, or replaces the sheet and sets `editedAt` when the source is Ultimate Guitar. Empty sheet gives 400.            |
 | `PUT /songs/:songId/band-transpose` | `{ semitones }` (-11..11) sets the shared band key offset. 404 `NO_CHORD_SHEET` when none.                                                                                        |
-| `DELETE /songs/:songId`          | Removes the sheet. 204.                                                                                                                                                              |
 
 ## Suggest
 

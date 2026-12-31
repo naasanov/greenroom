@@ -46,6 +46,12 @@ async function arrange(testApi: TestApi) {
   return { api, bandId, song, importChords };
 }
 
+const rejected = (page: Page, songId: string) =>
+  page.evaluate(
+    (id) => localStorage.getItem(`chords-import-rejected:${id}`),
+    songId,
+  );
+
 async function openSong(page: Page, title: string) {
   await openLibrary(page);
   await cards(page).filter({ hasText: title }).click();
@@ -167,6 +173,63 @@ test("a song with a findable Ultimate Guitar link gets chords without a referenc
   await expect(sheet(page).getByTestId("song-chords-add")).toHaveCount(0);
   await sheet(page).getByTestId("song-chords-menu").click();
   await expect(page.getByTestId("song-chords-refresh")).toBeVisible();
+  await expect(page.getByTestId("song-chords-edit")).toBeVisible();
+  await expect(page.getByTestId("song-chords-versions")).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /remove/i })).toHaveCount(0);
+});
+
+test("a stored chords-auto-import guard does not block the import", async ({
+  page,
+  testApi,
+}) => {
+  const { song } = await arrange(testApi);
+  const id = await song("Wonderwall");
+  await page.addInitScript((songId) => {
+    localStorage.setItem(`chords-auto-import:${songId}`, "1");
+  }, id);
+  await openSong(page, "Wonderwall");
+  await expect(sheet(page).getByTestId("song-chords-button")).toBeVisible();
+});
+
+test("a transient import failure is tried once per open and not remembered", async ({
+  page,
+  testApi,
+}) => {
+  const { song } = await arrange(testApi);
+  const url = `${FAKE}/broken-1`;
+  const id = await song("Broken Song", [{ label: "Tab", value: url }]);
+  await openSong(page, "Broken Song");
+  const error = sheet(page).getByTestId("song-chords-error");
+  await expect(error).toBeVisible();
+  // A loop would add fetches while the page sits on the error.
+  await page.waitForTimeout(2_000);
+  expect((await testApi.ugCalls()).fetches).toEqual([url]);
+  await expect.poll(() => rejected(page, id)).toBeNull();
+
+  await page.reload();
+  await expect(error).toBeVisible({ timeout: 15_000 });
+  await expect
+    .poll(async () => (await testApi.ugCalls()).fetches)
+    .toEqual([url, url]);
+});
+
+test("a rejected link is not imported automatically again", async ({
+  page,
+  testApi,
+}) => {
+  const { song } = await arrange(testApi);
+  const url = `${FAKE}/x-official-1`;
+  const id = await song("Official Song", [{ label: "Tab", value: url }]);
+  await openSong(page, "Official Song");
+  await expect(sheet(page).getByTestId("song-chords-error")).toBeVisible();
+  await expect.poll(() => rejected(page, id)).toBe("1");
+
+  await page.reload();
+  await expect(sheet(page).getByTestId("song-chords-empty")).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.waitForTimeout(2_000);
+  expect((await testApi.ugCalls()).fetches).toEqual([url]);
 });
 
 test("Write my own creates a sheet on the fullscreen editor", async ({

@@ -142,15 +142,3 @@ export function useSetBandTranspose(bandId: string, songId: string) {
     },
   });
 }
-
-export function useDeleteChords(bandId: string, songId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () =>
-      api(`/bands/${bandId}/chords/songs/${songId}`, { method: "DELETE" }),
-    onSuccess: () => {
-      qc.removeQueries({ queryKey: chordKeys.sheet(bandId, songId) });
-      void qc.invalidateQueries({ queryKey: chordKeys.index(bandId) });
-    },
-  });
-}

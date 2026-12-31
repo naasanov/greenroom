@@ -76,3 +76,4 @@ Before adding an entry, check for an existing one that covers it and update that
 - [Key press after viewer mount](e2e-keypress-after-mount.md) — wait for focus inside the viewer before pressing arrows or Escape; the URL changes first
 - [Specs run on mobile too](e2e-specs-run-on-mobile.md) — CI runs every spec on the iPhone project; wide-layout specs need a viewport or an isMobile skip
 - [GitHub reads on public repos](github-public-repo-reads.md) — author-filter, bound fan-out, cache above the poll interval, one failing issue must not fail the endpoint
+- [Chords always stay](chords-always-stay.md) — no remove option for chord sheets, in the UI or API

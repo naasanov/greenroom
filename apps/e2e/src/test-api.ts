@@ -271,6 +271,11 @@ export class TestApi {
     await this.call("post", "suggestions/failing", { data: failing });
   }
 
+  /** Searches and tab fetches the Ultimate Guitar fake received since reset. */
+  async ugCalls(): Promise<{ searches: string[]; fetches: string[] }> {
+    return this.call("get", "ug/calls");
+  }
+
   /** Lookups the MusicLink fake received since the last reset. */
   async suggestionCalls(): Promise<{ musiclink: string[] }> {
     return this.call("get", "suggestions/calls");
