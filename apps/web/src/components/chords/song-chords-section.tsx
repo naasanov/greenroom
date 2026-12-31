@@ -9,7 +9,6 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -35,7 +34,6 @@ import {
   useChordSheet,
   useChordsIndex,
   useChordsSuggestion,
-  useDeleteChords,
   useImportChords,
 } from "@/lib/queries/chords";
 
@@ -46,7 +44,7 @@ interface SectionSong {
   durationSeconds: number | null;
 }
 
-const autoKey = (songId: string) => `chords-auto-import:${songId}`;
+const autoKey = (songId: string) => `chords-import-rejected:${songId}`;
 
 // Storage can throw (private mode, quota), so both sides swallow errors.
 function autoGuarded(songId: string): boolean {
@@ -65,9 +63,10 @@ function setAutoGuard(songId: string) {
   }
 }
 
-// A 4xx (other than rate limiting) will not succeed on a retry.
+// Only a rejection of the link (invalid or Official) is final. Network, session
+// and server errors are retried the next time the song is opened.
 const isDefinitiveError = (e: unknown) =>
-  isApiError(e) && e.status >= 400 && e.status < 500 && e.status !== 429;
+  isApiError(e) && (e.status === 400 || e.status === 422);
 
 function importMessage(error: unknown): string {
   return isApiError(error) && error.code === CHORD_ERROR_CODES.official
@@ -98,7 +97,6 @@ export function SongChordsSection({
   const editHref = `/songs/${song.id}/chords/edit`;
 
   const importer = useImportChords(bandId, song.id);
-  const remove = useDeleteChords(bandId, song.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const [pendingVersion, setPendingVersion] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -108,18 +106,13 @@ export function SongChordsSection({
     null,
   );
   const [confirmRefresh, setConfirmRefresh] = useState(false);
-  const [confirmRemove, setConfirmRemove] = useState(false);
-  const [removeFailed, setRemoveFailed] = useState(false);
 
   const autoStarted = useRef<string | null>(null);
 
   const startImport = useCallback(
     (url: string, auto = false) => {
       importer.mutate(url, {
-        onSuccess: () => {
-          setAdding(false);
-          if (auto) setAutoGuard(song.id);
-        },
+        onSuccess: () => setAdding(false),
         onError: (e) => {
           if (auto && isDefinitiveError(e)) setAutoGuard(song.id);
           setFailed({ url, message: importMessage(e) });
@@ -148,12 +141,9 @@ export function SongChordsSection({
     (ready && !ugReference) || (hasSheet && menuOpen),
   );
   const ugLink = ugReference ?? suggestion.data?.match?.url;
-  useEffect(() => {
-    if (hasSheet) setAutoGuard(song.id);
-  }, [hasSheet, song.id]);
+  // One automatic attempt per mounted song, so a failed import never loops.
   useEffect(() => {
     if (!ready || !ugLink || autoStarted.current === song.id) return;
-    // Known limit: a browser without this key can re-import after a band-wide removal.
     if (autoGuarded(song.id)) return;
     autoStarted.current = song.id;
     startImport(ugLink, true);
@@ -273,26 +263,10 @@ export function SongChordsSection({
                   )}
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
-              <DropdownMenuItem
-                variant="destructive"
-                data-testid="song-chords-remove"
-                onSelect={() => setConfirmRemove(true)}
-              >
-                <Trash2 /> Remove chords
-              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
         {errorBlock}
-        {removeFailed ? (
-          <p
-            role="alert"
-            data-testid="song-chords-remove-error"
-            className="text-sm text-destructive"
-          >
-            Could not remove the chords. Try again.
-          </p>
-        ) : null}
         <ConfirmDialog
           open={confirmRefresh}
           onOpenChange={setConfirmRefresh}
@@ -310,21 +284,6 @@ export function SongChordsSection({
           confirmLabel="Replace"
           destructive
           onConfirm={() => pendingVersion && runImport(pendingVersion)}
-        />
-        <ConfirmDialog
-          open={confirmRemove}
-          onOpenChange={setConfirmRemove}
-          title="Remove chords?"
-          description="The chord sheet is deleted for everyone in the band."
-          confirmLabel="Remove"
-          destructive
-          onConfirm={() => {
-            setRemoveFailed(false);
-            remove.mutate(undefined, {
-              onSuccess: () => setAutoGuard(song.id),
-              onError: () => setRemoveFailed(true),
-            });
-          }}
         />
       </div>
     );

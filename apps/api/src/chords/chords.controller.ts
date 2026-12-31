@@ -2,7 +2,6 @@ import {
   BadRequestException,
   Body,
   Controller,
-  Delete,
   Get,
   HttpCode,
   Param,
@@ -103,14 +102,5 @@ export class ChordsController {
     @Body(new ZodPipe(chordsBandTransposeSchema)) body: TransposeBody,
   ): Promise<SongChordSheet> {
     return this.chords.setBandTranspose(m.bandId, songId, body.semitones);
-  }
-
-  @Delete("songs/:songId")
-  @HttpCode(204)
-  async remove(
-    @CurrentMembership() m: BandMembership,
-    @Param("songId") songId: string,
-  ): Promise<void> {
-    await this.chords.remove(m.bandId, songId);
   }
 }

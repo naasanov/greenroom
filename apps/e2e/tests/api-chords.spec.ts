@@ -30,7 +30,7 @@ async function setup(testApi: TestApi) {
   return { api, bandId: band.id as string, base, chords: `${base}/chords`, mk };
 }
 
-test("index, suggest, import, edit, transpose, bulk, delete", async ({
+test("index, suggest, import, edit, transpose, bulk, no delete", async ({
   testApi,
 }) => {
   const { api, chords, mk } = await setup(testApi);
@@ -120,11 +120,12 @@ test("index, suggest, import, edit, transpose, bulk, delete", async ({
     songId,
   ]);
 
-  expect((await api.delete(`${chords}/songs/${songId}`)).status()).toBe(204);
-  expect((await api.get(`${chords}/songs/${songId}`)).status()).toBe(404);
+  // there is no route that removes a sheet
+  expect((await api.delete(`${chords}/songs/${songId}`)).status()).toBe(404);
+  expect((await api.get(`${chords}/songs/${songId}`)).status()).toBe(200);
   expect(await (await api.get(chords)).json()).toEqual({
     enabled: true,
-    songIds: [],
+    songIds: [songId],
   });
 });
 
@@ -207,7 +208,6 @@ test("cross-band access, deleted songs and evil links", async ({ testApi }) => {
       })
     ).status(),
   ).toBe(404);
-  expect((await b.delete(`${bChords}/songs/${songId}`)).status()).toBe(404);
   // and not through band A's routes either
   expect((await b.get(`${a.chords}/songs/${songId}`)).status()).toBe(404);
 
