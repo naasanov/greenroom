@@ -303,4 +303,29 @@ export class TestApi {
     }>("get", "suggestions/cache-row", { params: { sourceUrl } });
     return res.row;
   }
+
+  /** Changes the Songsterr fake's behavior, or the configured refresh token ("" unsets it). */
+  async setSongsterr(options: {
+    mode?: "ok" | "failing" | "refusing";
+    searchDelayMs?: number;
+    refreshDelayMs?: number;
+    rejectSearches?: number;
+    refreshToken?: string;
+  }): Promise<void> {
+    await this.call("post", "songsterr", { data: options });
+  }
+
+  /** Searches and token refreshes the Songsterr fake received since reset. */
+  async songsterrCalls(): Promise<{ searches: string[]; refreshes: number }> {
+    return this.call("get", "songsterr/calls");
+  }
+
+  /** Two token services ask for an access token at the same moment. */
+  async concurrentSongsterrTokens(): Promise<(string | null)[]> {
+    const res = await this.call<{ tokens: (string | null)[] }>(
+      "post",
+      "songsterr/concurrent-tokens",
+    );
+    return res.tokens;
+  }
 }
