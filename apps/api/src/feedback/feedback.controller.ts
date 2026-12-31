@@ -1,8 +1,10 @@
 import { Body, Controller, Get, HttpCode, Param, Post } from "@nestjs/common";
 import {
   feedbackSchema,
+  stagingApprovalSchema,
   type FeedbackInput,
   type FeedbackResult,
+  type StagingApprovalInput,
   type TicketNotes,
   type User,
 } from "@greenroom/shared";
@@ -32,6 +34,17 @@ export class FeedbackController {
     @Param("commentId") commentId: string,
   ): Promise<{ ok: true }> {
     return this.status.markTested(user, commentId);
+  }
+
+  /** Posts the prod approval comment on a staged issue (owner only). */
+  @Post("tickets/:issue/approval")
+  @HttpCode(200)
+  approve(
+    @CurrentUser() user: User,
+    @Param("issue") issue: string,
+    @Body(new ZodPipe(stagingApprovalSchema)) body: StagingApprovalInput,
+  ): Promise<{ ok: true }> {
+    return this.status.approve(user, issue, body.headSha);
   }
 
   @Post()

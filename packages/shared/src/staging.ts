@@ -73,7 +73,37 @@ export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
   tested: "Tested",
 };
 
-/** Response of GET /feedback/status: the marked notes and checklist items on every staged issue. */
+/** First line of a prod approval comment; the contract lives in apps/api/src/feedback/README.md. */
+export const STAGING_APPROVAL_MARKER = "<!-- greenroom-staging-approval v1 -->";
+
+/** Body of an approval comment; `headSha` is the approved PR head. */
+export function buildStagingApprovalComment(
+  headSha: string,
+  stagingSha?: string | null,
+): string {
+  return [
+    STAGING_APPROVAL_MARKER,
+    "**Approved for prod**",
+    "",
+    `- Build: \`${headSha}\``,
+    ...(stagingSha ? [`- Staging build: \`${stagingSha}\``] : []),
+  ].join("\n");
+}
+
+/** Body of POST /feedback/tickets/:issue/approval: the PR head the client is showing. */
+export const stagingApprovalSchema = z.object({
+  headSha: z.string().regex(/^[0-9a-f]{7,40}$/),
+});
+export type StagingApprovalInput = z.infer<typeof stagingApprovalSchema>;
+
+export const APPROVAL_STATUS_LABELS: Record<FeedbackStatus, string> = {
+  none: "Approved, not seen yet",
+  eyes: "Approval picked up",
+  rocket: "Live on prod",
+  tested: "Live on prod",
+};
+
+/** Response of GET /feedback/status: the marked notes, checklist items and approvals on every staged issue. */
 export const ticketNotesSchema = z.object({
   notes: z.array(
     z.object({
@@ -93,6 +123,16 @@ export const ticketNotesSchema = z.object({
       id: z.number().int(),
       issue: z.number().int(),
       text: z.string(),
+      status: z.enum(FEEDBACK_STATUSES),
+    }),
+  ),
+  /** Prod approvals of the current head of a staged PR; `rocket` means live on prod. */
+  approvals: z.array(
+    z.object({
+      /** GitHub comment id. */
+      id: z.number().int(),
+      issue: z.number().int(),
+      sha: z.string(),
       status: z.enum(FEEDBACK_STATUSES),
     }),
   ),

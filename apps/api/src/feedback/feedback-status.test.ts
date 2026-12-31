@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
+  buildStagingApprovalComment,
   buildStagingFeedbackComment,
   STAGING_CHECKLIST_MARKER,
   type User,
@@ -8,6 +9,7 @@ import {
 import { FakeGithubAdapter } from "../integrations/github/github.fake.js";
 import {
   checklistStatus,
+  parseApprovalComment,
   parseChecklistComment,
   parseStagingFeedbackComment,
   statusFromReactions,
@@ -78,14 +80,20 @@ describe("FeedbackStatusService", () => {
   const owner = { id: "u-owner" } as User;
   const note = buildStagingFeedbackComment({ note: "one", submissionId: ID });
 
-  function setup(issues = [5]) {
+  function setup(issues = [5], head = { sha: "abc1234", status: "live" }) {
     process.env.STAGING = "1";
     process.env.STAGING_FEEDBACK_OWNER_IDS = "u-owner";
     process.env.STAGING_PIPELINE_GITHUB_LOGIN = bot;
     const github = new FakeGithubAdapter();
     const staging = {
       changelog: async () => ({
-        groups: [{ issues: issues.map((number) => ({ number })) }],
+        groups: [
+          {
+            pr: { number: 7, headSha: head.sha },
+            status: head.status,
+            issues: issues.map((number) => ({ number })),
+          },
+        ],
       }),
     };
     const reads = { lists: 0, reactions: 0 };
@@ -180,7 +188,9 @@ describe("test checklist", () => {
     const github = new FakeGithubAdapter();
     github.seedIssue({ number: 5, labels: ["factory:in-staging"] });
     const staging = {
-      changelog: async () => ({ groups: [{ issues: [{ number: 5 }] }] }),
+      changelog: async () => ({
+        groups: [{ pr: { headSha: "abc1234" }, issues: [{ number: 5 }] }],
+      }),
     };
     return {
       github,
@@ -294,5 +304,113 @@ describe("test checklist", () => {
       checklist.filter((c) => c.status === "rocket").length,
       MAX_REACTION_CALLS,
     );
+  });
+});
+
+describe("prod approval", () => {
+  afterEach(() => {
+    clearFeedbackNotesCache();
+    delete process.env.STAGED_PRS;
+    delete process.env.BUILD_SHA;
+  });
+  const owner = { id: "u-owner" } as User;
+  const head = "a".repeat(40);
+  const next = "b".repeat(40);
+
+  function setup() {
+    process.env.STAGING = "1";
+    process.env.STAGING_FEEDBACK_OWNER_IDS = "u-owner";
+    process.env.STAGING_PIPELINE_GITHUB_LOGIN = bot;
+    const github = new FakeGithubAdapter();
+    github.seedIssue({ number: 5, labels: ["factory:in-staging"] });
+    github.seedIssue({ number: 6, labels: [] });
+    const group = {
+      pr: { number: 7, headSha: head },
+      status: "live",
+      issues: [{ number: 5 }],
+    };
+    const staging = { changelog: async () => ({ groups: [group] }) };
+    const service = new FeedbackStatusService(github, staging as never);
+    const code = (issue: string, sha: string, user = owner) =>
+      service.approve(user, issue, sha).then(
+        () => 200,
+        (e: { getStatus(): number }) => e.getStatus(),
+      );
+    return { github, service, group, code };
+  }
+
+  it("posts one marked comment per head, also for concurrent requests", async () => {
+    process.env.BUILD_SHA = "c0ffee1";
+    const { github, group, code } = setup();
+    // A marker comment by anyone else does not count as an approval.
+    await github.createIssueComment(
+      5,
+      buildStagingApprovalComment(head),
+      "stranger",
+    );
+    assert.deepEqual(
+      await Promise.all([code("5", head), code("5", head)]),
+      [200, 200],
+    );
+    assert.equal(await code("5", head), 200);
+    const [, mine, ...rest] = github.recordedComments();
+    assert.equal(rest.length, 0);
+    assert.equal(
+      mine!.body,
+      `<!-- greenroom-staging-approval v1 -->\n**Approved for prod**\n\n- Build: \`${head}\`\n- Staging build: \`c0ffee1\``,
+    );
+    assert.equal(parseApprovalComment(mine!.body), head);
+
+    group.pr.headSha = next;
+    assert.equal(await code("5", head), 409);
+    assert.equal(await code("5", next), 200);
+    assert.equal(github.recordedComments().length, 3);
+  });
+
+  it("takes a head that is not live from STAGED_PRS", async () => {
+    const { group, code } = setup();
+    group.status = "updating";
+    group.pr.headSha = next;
+    assert.equal(await code("5", head), 409);
+    process.env.STAGED_PRS = `7:${head}`;
+    assert.equal(await code("5", next), 409);
+    assert.equal(await code("5", head), 200);
+    // A live head counts even when the api's STAGED_PRS lags behind it.
+    group.status = "live";
+    assert.equal(await code("5", next), 200);
+  });
+
+  it("refuses non-owners, bad ids and unstaged issues without posting", async () => {
+    const { github, group, code } = setup();
+    assert.equal(await code("5", head, { id: "u-other" } as User), 403);
+    assert.equal(await code("x", head), 400);
+    assert.equal(await code("6", head), 409);
+    assert.equal(await code("99", head), 409);
+    group.issues = [];
+    assert.equal(await code("5", head), 409);
+    assert.equal(github.recordedComments().length, 0);
+  });
+
+  it("lists the current head's approval with the pipeline's status", async () => {
+    const { github, service, group } = setup();
+    await service.approve(owner, "5", head);
+    await github.createIssueComment(
+      5,
+      buildStagingApprovalComment(head),
+      "stranger",
+    );
+    github.seedReaction(1, r("rocket", "stranger"));
+    const approvals = async () => {
+      clearFeedbackNotesCache();
+      return (await service.list(owner)).approvals;
+    };
+    const mine = { id: 1, issue: 5, sha: head };
+    assert.deepEqual(await approvals(), [{ ...mine, status: "none" }]);
+    github.seedReaction(1, r("eyes", bot));
+    assert.deepEqual(await approvals(), [{ ...mine, status: "eyes" }]);
+    github.seedReaction(1, r("rocket", bot));
+    assert.deepEqual(await approvals(), [{ ...mine, status: "rocket" }]);
+    group.pr.headSha = next;
+    assert.deepEqual(await approvals(), []);
   });
 });

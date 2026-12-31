@@ -29,7 +29,7 @@
 
 ## Feedback status (staging)
 
-`GET /feedback/status` (same `isTicketFeedbackOwner` gate as sending, else `403 FEEDBACK_TICKET_NOT_ALLOWED`) returns `{ notes, checklist }` (`checklist` is described under Test checklist): `notes` holds every comment starting with the `greenroom-staging-feedback v1` marker on each issue in the staging changelog, each with `id` (GitHub comment id), `issue`, `submissionId` (from the `greenroom-feedback-id` line, or null), the unescaped `note` and a `status`. The web panel polls it every 5 seconds only while the changelog sheet is open and shows a just-sent note as `none` until the api lists it. Parsing and status live in `feedback-status.ts`; the factory dashboard must match them.
+`GET /feedback/status` (same `isTicketFeedbackOwner` gate as sending, else `403 FEEDBACK_TICKET_NOT_ALLOWED`) returns `{ notes, checklist, approvals }` (the last two are described under Test checklist and Prod approval): `notes` holds every comment starting with the `greenroom-staging-feedback v1` marker on each issue in the staging changelog, each with `id` (GitHub comment id), `issue`, `submissionId` (from the `greenroom-feedback-id` line, or null), the unescaped `note` and a `status`. The web panel polls it every 5 seconds only while the changelog sheet is open and shows a just-sent note as `none` until the api lists it. Parsing and status live in `feedback-status.ts`; the factory dashboard must match them.
 
 | Status | Icon | Meaning | Reactions on the comment |
 | --- | --- | --- | --- |
@@ -43,7 +43,26 @@
 - Author contract: the repo is public, so only comments written by the app's own GitHub login count (`GithubAdapter.appLogin()`, the login of `GITHUB_FEEDBACK_TOKEN` via `GET /user`, read once and cached; the fake returns `greenroom-app`). Marked comments by anyone else are ignored.
 - Adapter: `listIssueComments(number, wantReactions)` returns comments with `author` and each reaction's `content` and `login`. The real adapter reads a comment's reactions (100 per page, at most 5 pages) only when its summary counts any and `wantReactions` accepts it, 4 at a time; it scans at most 10 pages of 100 comments per issue. The service accepts only its own marked comments and at most 50 reaction reads per refresh across all issues; past that a comment shows `none`. A failing issue (404 or GitHub error) is logged and yields no notes without failing the endpoint. The fake records reactions; specs add them through `POST /__test__/github-tickets/reactions` (`commentId`, `content`, `login`).
 - Cache: one single-flight `TtlCache` (stale value kept on GitHub errors) holds all notes for 6 seconds, above the 5 second web poll, so cost does not depend on the number of viewers. A refresh costs one comments call per staged issue plus one reactions call per marked comment that has any reaction (at most 50), so a few staged issues stay far below a PAT's 5000 requests per hour. The test controller's reset and its ticket seeding endpoints clear it.
-- Not built yet (spec: the staging feedback status ticket, part 3): the "Approve for prod" action with the `greenroom-staging-approval v1` comment.
+
+### Prod approval
+
+`POST /feedback/tickets/:issue/approval` with `{ headSha }` (7 to 40 hex chars) records the owner's approval as a comment on the issue. The api never changes labels and never deploys; an external watcher reads the comment and ships only if the SHA equals the staged PR's current head.
+
+- Marker contract: the app posts exactly these lines, the staging line only when `BUILD_SHA` is set. `Build` is the head SHA of the staged PR that closes the issue; `Staging build` is the api's synthetic merge commit and matches no PR head.
+
+  ```
+  <!-- greenroom-staging-approval v1 -->
+  **Approved for prod**
+
+  - Build: `<head sha>`
+  - Staging build: `<build sha>`
+  ```
+
+- Checks, in order: feedback owner (`403 FEEDBACK_TICKET_NOT_ALLOWED`), the issue exists, is not a PR and carries `factory:in-staging`, and `headSha` is what staging serves for a PR closing it (both `409 FEEDBACK_TICKET_NOT_STAGED`). Staging serves the PR head when its `staging` status is `success`, and otherwise the head listed for that PR in `STAGED_PRS`. A web-only deploy does not redeploy the api, so `STAGED_PRS` alone would lag behind.
+- One comment per issue and head: approvals of one issue run one at a time, and an existing app-authored approval with the same `Build` answers `200 { ok: true }` without posting. A new head can be approved again.
+- Author contract: only marked comments by the app's own login count, as for notes. The staging agent token cannot reach the route (`apps/api/src/agent/README.md`).
+- Status: `approvals` in the status response lists `{ id, issue, sha, status }` for approvals of the current head of a staged PR, within the same refresh, cache and reaction cap. Reactions follow the note contract (`STAGING_PIPELINE_GITHUB_LOGIN` only): `none`, `eyes`, and `rocket`, which here means live on prod.
+- Web: each staged group has an "Approve for prod" button per issue while its head is live, with a confirm that shows the count of untested checklist items without blocking. The status icon replaces the button for that head; a failure shows a toast.
 
 ### Test checklist
 

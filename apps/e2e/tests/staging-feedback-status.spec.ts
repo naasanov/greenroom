@@ -276,3 +276,99 @@ test("only the feedback owner reads notes, and only for staged issues", async ({
   ]);
   await control.dispose();
 });
+
+test("Approve for prod confirms, posts one comment and follows the pipeline's reactions", async ({
+  page,
+  loginAs,
+  testApi,
+}) => {
+  const { control, react } = await setup(loginAs, testApi);
+  await control.post("/__test__/github-tickets/comments", {
+    data: {
+      issue: 70,
+      author: PIPELINE,
+      body: "<!-- greenroom-staging-checklist v1 -->\n> Export a setlist",
+    },
+  });
+  const approvals = async () => {
+    const res = await control.get("/__test__/github-tickets/comments");
+    const all: { id: number; body: string }[] = await res.json();
+    return all.filter((c) => c.body.includes("greenroom-staging-approval"));
+  };
+
+  await page.clock.install();
+  await page.goto("/events");
+  await openPanel(page);
+  const row = page.getByTestId("staging-approval");
+  const button = row.getByRole("button", { name: "Approve for prod" });
+  const dialog = page.getByRole("alertdialog");
+  await button.click();
+  await expect(dialog).toContainText("1 checklist item is still untested.");
+  // Escape closes the confirm and leaves the panel open.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId("staging-changelog-sheet")).toBeVisible();
+
+  // The head moved on the server: refused, with a toast and the button back.
+  await testApi.setChangelog({
+    prs: [{ ...repoData.prs![0]!, headSha: "bbbbbbb" }],
+  });
+  await button.click();
+  const refetched = page.waitForResponse((r) =>
+    r.url().includes("/staging/changelog"),
+  );
+  await dialog.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(page.getByTestId("staging-approve-error")).toBeVisible();
+  await refetched;
+  await expect(button).toBeEnabled();
+  // e2e-snapshot-read: the refusal has already answered
+  expect(await approvals()).toHaveLength(0);
+
+  // The refusal refetched the changelog, so the confirm now approves the new head.
+  await button.click();
+  await dialog.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(row).toHaveAttribute("data-status", "none");
+  await expect(
+    row.getByRole("img", { name: "Approved, not seen yet" }),
+  ).toBeVisible();
+  await expect(button).toHaveCount(0);
+  const [comment, ...rest] = await approvals();
+  expect(rest).toHaveLength(0);
+  expect(comment!.body).toContain("- Build: `bbbbbbb`");
+
+  await react(comment!.id, "eyes");
+  await poll(page);
+  await expect(
+    row.getByRole("img", { name: "Approval picked up" }),
+  ).toBeVisible();
+  await react(comment!.id, "rocket");
+  await poll(page);
+  await expect(row.getByRole("img", { name: "Live on prod" })).toBeVisible();
+  await control.dispose();
+});
+
+test("approving is refused for non-owners and unstaged issues", async ({
+  testApi,
+  loginAs,
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "API-level check, desktop only");
+  const { control, comments } = await setup(loginAs, testApi);
+  const approve = (issue: number, headSha = "aaaaaaa") =>
+    page.request.post(`${API_URL}/feedback/tickets/${issue}/approval`, {
+      data: { headSha },
+    });
+  await control.post("/__test__/github-tickets/issues", {
+    data: { number: 71, labels: [] },
+  });
+  expect((await approve(71)).status()).toBe(409);
+  expect((await approve(70, "ccccccc")).status()).toBe(409);
+  const both = await Promise.all([approve(70), approve(70)]);
+  expect(both.map((r) => r.status())).toEqual([200, 200]);
+  // e2e-snapshot-read: both requests have already answered
+  expect(await comments()).toHaveLength(1);
+  await control.post("/__test__/github-tickets/owners", { data: { ids: [] } });
+  expect((await approve(70)).status()).toBe(403);
+  await control.dispose();
+});
