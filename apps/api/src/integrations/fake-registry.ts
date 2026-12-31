@@ -5,6 +5,7 @@ import { FakeGoogleDriveAdapter } from "./google-drive/google-drive.fake.js";
 import { FakeGoogleOAuthAdapter } from "./google-oauth/google-oauth.fake.js";
 import { FakeGooglePlacesAdapter } from "./google-places/google-places.fake.js";
 import { FakeMusicLinkAdapter } from "./musiclink/musiclink.fake.js";
+import { FakeSongsterrAdapter } from "./songsterr/songsterr.fake.js";
 import { FakeSpotifyAdapter } from "./spotify/spotify.fake.js";
 import { FakeUltimateGuitarAdapter } from "./ultimate-guitar/ultimate-guitar.fake.js";
 import { FakeYoutubeAdapter } from "./youtube/youtube.fake.js";
@@ -18,6 +19,7 @@ export class FakeIntegrationsRegistry {
   readonly youtube = new FakeYoutubeAdapter();
   readonly musiclink = new FakeMusicLinkAdapter();
   readonly ultimateGuitar = new FakeUltimateGuitarAdapter();
+  readonly songsterr = new FakeSongsterrAdapter();
   readonly github = new FakeGithubAdapter();
   readonly githubRepo = new FakeGithubRepoReader();
   readonly email = new FakeEmailAdapter();
@@ -30,6 +32,7 @@ export class FakeIntegrationsRegistry {
     this.youtube.reset();
     this.musiclink.reset();
     this.ultimateGuitar.reset();
+    this.songsterr.reset();
     this.github.reset();
     this.githubRepo.reset();
     this.email.reset();
