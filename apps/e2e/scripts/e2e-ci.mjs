@@ -91,8 +91,8 @@ export function excerpt(log, max = 60) {
     }
   }
   if (seen.size) return picked.slice(0, max).join("\n");
-  // Setup, build and "no tests" failures explain themselves just above the first error.
-  const at = lines.findIndex((l) => l.startsWith("##[error]"));
+  // Setup, build and "no tests" failures explain themselves just above the step's exit line.
+  const at = lines.findIndex((l) => l.startsWith("##[error]Process completed"));
   return lines
     .slice(0, at < 0 ? lines.length : at + 1)
     .filter((l) => l.trim())
