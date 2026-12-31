@@ -9,3 +9,4 @@ export * from "./feedback.js";
 export * from "./google-links.js";
 export * from "./chords.js";
 export * from "./audio-markers.js";
+export * from "./songsterr.js";
