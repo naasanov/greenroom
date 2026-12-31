@@ -282,6 +282,7 @@ test("Approve for prod confirms, posts one comment and follows the pipeline's re
   loginAs,
   testApi,
 }) => {
+  test.setTimeout(90_000);
   const { control, react } = await setup(loginAs, testApi);
   await control.post("/__test__/github-tickets/comments", {
     data: {
@@ -304,6 +305,7 @@ test("Approve for prod confirms, posts one comment and follows the pipeline's re
   const dialog = page.getByRole("alertdialog");
   await button.click();
   await expect(dialog).toContainText("1 checklist item is still untested.");
+  await expect(dialog).toContainText("Build aaaaaaa");
   // Escape closes the confirm and leaves the panel open.
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
@@ -324,9 +326,25 @@ test("Approve for prod confirms, posts one comment and follows the pipeline's re
   // e2e-snapshot-read: the refusal has already answered
   expect(await approvals()).toHaveLength(0);
 
-  // The refusal refetched the changelog, so the confirm now approves the new head.
+  // The refusal refetched the changelog. A head that changes under an open
+  // confirm is called out and cannot be approved from it.
+  const approve = dialog.getByRole("button", { name: "Approve", exact: true });
   await button.click();
-  await dialog.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(dialog).toContainText("Build bbbbbbb");
+  await expect(approve).toBeEnabled();
+  await testApi.setChangelog({
+    prs: [{ ...repoData.prs![0]!, headSha: "ccccccc" }],
+  });
+  await page.clock.fastForward(61_000);
+  await expect(dialog).toContainText("The PR has a newer commit.");
+  await expect(dialog).toContainText("Build bbbbbbb");
+  await expect(approve).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+
+  await button.click();
+  await expect(dialog).toContainText("Build ccccccc");
+  await approve.click();
   await expect(row).toHaveAttribute("data-status", "none");
   await expect(
     row.getByRole("img", { name: "Approved, not seen yet" }),
@@ -334,7 +352,7 @@ test("Approve for prod confirms, posts one comment and follows the pipeline's re
   await expect(button).toHaveCount(0);
   const [comment, ...rest] = await approvals();
   expect(rest).toHaveLength(0);
-  expect(comment!.body).toContain("- Build: `bbbbbbb`");
+  expect(comment!.body).toContain("- Build: `ccccccc`");
 
   await react(comment!.id, "eyes");
   await poll(page);
@@ -344,6 +362,43 @@ test("Approve for prod confirms, posts one comment and follows the pipeline's re
   await react(comment!.id, "rocket");
   await poll(page);
   await expect(row.getByRole("img", { name: "Live on prod" })).toBeVisible();
+  await control.dispose();
+});
+
+test("the confirm for a PR closing several issues names the others and counts all items", async ({
+  page,
+  loginAs,
+  testApi,
+}) => {
+  test.setTimeout(60_000);
+  const { control } = await setup(loginAs, testApi);
+  await control.post("/__test__/github-tickets/issues", {
+    data: { number: 71, labels: [IN_STAGING] },
+  });
+  for (const issue of [70, 71]) {
+    await control.post("/__test__/github-tickets/comments", {
+      data: {
+        issue,
+        author: PIPELINE,
+        body: "<!-- greenroom-staging-checklist v1 -->\n> Check it",
+      },
+    });
+  }
+  const pr = repoData.prs![0]!;
+  const other = { ...pr.issues[0]!, number: 71, title: "Import setlists" };
+  await testApi.setChangelog({
+    prs: [{ ...pr, issues: [...pr.issues, other] }],
+  });
+
+  await page.goto("/events");
+  await openPanel(page);
+  await expect(page.getByTestId("staging-checklist-item")).toHaveCount(2);
+  await page.getByRole("button", { name: "Approve for prod #70" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText(
+    "Approving ships the whole PR, including #71 Import setlists.",
+  );
+  await expect(dialog).toContainText("2 checklist items are still untested.");
   await control.dispose();
 });
 

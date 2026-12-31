@@ -28,6 +28,15 @@ export class TtlCache<T> {
     return this.inflight;
   }
 
+  /** Loads past the cache and stores the result; a failure rejects, with no stale fallback. */
+  async reload(): Promise<T> {
+    this.inflight = null;
+    const generation = ++this.generation;
+    const data = await this.load();
+    if (generation === this.generation) this.value = { data, at: this.now() };
+    return data;
+  }
+
   /** Drops the value and detaches a running load: its result reaches its callers but is not cached. */
   clear(): void {
     this.value = null;

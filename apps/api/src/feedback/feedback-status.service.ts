@@ -207,20 +207,22 @@ export class FeedbackStatusService {
     }
   }
 
-  // A web-only deploy leaves the api's STAGED_PRS behind, so a live head counts
-  // by its `staging` status; any other PR counts by the head in STAGED_PRS.
+  // Only a PR's current head counts. A web-only deploy leaves the api's STAGED_PRS behind,
+  // so a live head counts by its `staging` status and any other by STAGED_PRS.
   private async postApproval(issue: number, headSha: string): Promise<void> {
     await this.assertStagedIssue(issue);
-    const { groups } = await this.staging.changelog();
+    const { groups } = await this.staging.freshChangelog();
     const build = readBuild();
-    const staged = groups
-      .filter((g) => g.issues.some((i) => i.number === issue))
-      .map((g) =>
-        g.status === "live"
-          ? g.pr.headSha
-          : build.stagedPrs.find((p) => p.number === g.pr.number)?.sha,
-      );
-    if (!staged.includes(headSha)) {
+    const served = groups.some(
+      (g) =>
+        g.pr.headSha === headSha &&
+        g.issues.some((i) => i.number === issue) &&
+        (g.status === "live" ||
+          build.stagedPrs.some(
+            (p) => p.number === g.pr.number && p.sha === headSha,
+          )),
+    );
+    if (!served) {
       throw notStaged("Staging does not serve that version of the ticket");
     }
     const app = (await this.github.appLogin()).toLowerCase();

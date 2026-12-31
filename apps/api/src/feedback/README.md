@@ -58,11 +58,12 @@
   - Staging build: `<build sha>`
   ```
 
-- Checks, in order: feedback owner (`403 FEEDBACK_TICKET_NOT_ALLOWED`), the issue exists, is not a PR and carries `factory:in-staging`, and `headSha` is what staging serves for a PR closing it (both `409 FEEDBACK_TICKET_NOT_STAGED`). Staging serves the PR head when its `staging` status is `success`, and otherwise the head listed for that PR in `STAGED_PRS`. A web-only deploy does not redeploy the api, so `STAGED_PRS` alone would lag behind.
+- Checks, in order: feedback owner (`403 FEEDBACK_TICKET_NOT_ALLOWED`), the issue exists, is not a PR and carries `factory:in-staging`, and `headSha` is the current head of a PR closing it that staging serves (both `409 FEEDBACK_TICKET_NOT_STAGED`). Staging serves that head when its `staging` status is `success`, or when `STAGED_PRS` lists it for the PR. A web-only deploy does not redeploy the api, so `STAGED_PRS` alone would lag behind.
+- The approval reads the changelog from GitHub past the 30 second cache (`StagingService.freshChangelog()`) and fails rather than use a stale one. The read refreshes the cache, so the client's refetch after a refusal gets the new head.
 - One comment per issue and head: approvals of one issue run one at a time, and an existing app-authored approval with the same `Build` answers `200 { ok: true }` without posting. A new head can be approved again.
-- Author contract: only marked comments by the app's own login count, as for notes. The staging agent token cannot reach the route (`apps/api/src/agent/README.md`).
+- Author contract: only marked comments by the app's own login count, as for notes. Trust assumption: the watcher trusts comments by that GitHub login, so anything that holds a write token for the account can also approve. The staging agent token cannot reach the route (`apps/api/src/agent/README.md`).
 - Status: `approvals` in the status response lists `{ id, issue, sha, status }` for approvals of the current head of a staged PR, within the same refresh, cache and reaction cap. Reactions follow the note contract (`STAGING_PIPELINE_GITHUB_LOGIN` only): `none`, `eyes`, and `rocket`, which here means live on prod.
-- Web: each staged group has an "Approve for prod" button per issue while its head is live, with a confirm that shows the count of untested checklist items without blocking. The status icon replaces the button for that head; a failure shows a toast.
+- Web: each staged group has an "Approve for prod" button per issue while its head is live. The confirm shows the short SHA of the head it opened on and sends only that head; if the listed head changes meanwhile, it says so and disables Approve (a new head that is not live yet removes the button and its confirm). When the PR closes several issues, it says that approving ships the whole PR and names the others. It shows the count of untested checklist items across all of them without blocking. The status icon replaces the button for that head; a failure shows a toast.
 
 ### Test checklist
 

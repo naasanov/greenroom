@@ -6,7 +6,9 @@ import {
   STAGING_CHECKLIST_MARKER,
   type User,
 } from "@greenroom/shared";
+import { FakeGithubRepoReader } from "../integrations/github/github-repo.fake.js";
 import { FakeGithubAdapter } from "../integrations/github/github.fake.js";
+import { StagingService } from "../staging/staging.service.js";
 import {
   checklistStatus,
   parseApprovalComment,
@@ -329,7 +331,8 @@ describe("prod approval", () => {
       status: "live",
       issues: [{ number: 5 }],
     };
-    const staging = { changelog: async () => ({ groups: [group] }) };
+    const changelog = async () => ({ groups: [group] });
+    const staging = { changelog, freshChangelog: changelog };
     const service = new FeedbackStatusService(github, staging as never);
     const code = (issue: string, sha: string, user = owner) =>
       service.approve(user, issue, sha).then(
@@ -367,17 +370,60 @@ describe("prod approval", () => {
     assert.equal(github.recordedComments().length, 3);
   });
 
-  it("takes a head that is not live from STAGED_PRS", async () => {
+  it("takes a current head that is not live only from STAGED_PRS", async () => {
     const { group, code } = setup();
     group.status = "updating";
-    group.pr.headSha = next;
     assert.equal(await code("5", head), 409);
     process.env.STAGED_PRS = `7:${head}`;
-    assert.equal(await code("5", next), 409);
     assert.equal(await code("5", head), 200);
+    // Once the PR head moves, the head in STAGED_PRS is no longer approvable.
+    group.pr.headSha = next;
+    assert.equal(await code("5", head), 409);
+    assert.equal(await code("5", next), 409);
     // A live head counts even when the api's STAGED_PRS lags behind it.
     group.status = "live";
+    assert.equal(await code("5", head), 409);
     assert.equal(await code("5", next), 200);
+  });
+
+  it("reads the changelog past its cache, so a moved head is refused", async () => {
+    const { github } = setup();
+    const repo = new FakeGithubRepoReader();
+    const staging = new StagingService(repo);
+    const service = new FeedbackStatusService(github, staging);
+    const push = (headSha: string) =>
+      repo.setData({
+        prs: [
+          {
+            number: 7,
+            title: "t",
+            url: "u",
+            headSha,
+            isCrossRepository: false,
+            stagingState: "success",
+            issues: [
+              {
+                number: 5,
+                title: "t",
+                url: "u",
+                labels: ["factory:in-staging"],
+              },
+            ],
+            commits: [],
+          },
+        ],
+      });
+    push(head);
+    await staging.changelog();
+    push(next);
+    await assert.rejects(
+      () => service.approve(owner, "5", head),
+      (e: { getStatus(): number }) => e.getStatus() === 409,
+    );
+    // The refused client refetches and gets the new head, which it can approve.
+    assert.equal((await staging.changelog()).groups[0]!.pr.headSha, next);
+    await service.approve(owner, "5", next);
+    assert.equal(github.recordedComments().length, 1);
   });
 
   it("refuses non-owners, bad ids and unstaged issues without posting", async () => {
