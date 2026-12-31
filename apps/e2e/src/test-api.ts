@@ -235,6 +235,16 @@ export class TestApi {
     return this.call("get", "youtube/created-playlists");
   }
 
+  /** False makes Apple Music behave like a server without its settings. */
+  async setAppleMusicAvailable(available: boolean): Promise<void> {
+    await this.call("post", "apple-music/available", { data: { available } });
+  }
+
+  /** The next Apple Music call fails as if Apple kept refusing the developer token. */
+  async refuseAppleMusicDeveloperToken(): Promise<void> {
+    await this.call("post", "apple-music/refuse-developer-token");
+  }
+
   /** Makes YouTube playlist writes fail as if the daily quota ran out. */
   async setYoutubeQuotaExceeded(on: boolean): Promise<void> {
     await this.call("post", "youtube/quota-exceeded", { data: { on } });

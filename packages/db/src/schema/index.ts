@@ -1,4 +1,5 @@
 export * from "./users.js";
+export * from "./apple-music.js";
 export * from "./bands.js";
 export * from "./gigs.js";
 export * from "./practices.js";

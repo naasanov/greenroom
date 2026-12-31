@@ -83,6 +83,15 @@ export default function PrivacyPage() {
         </section>
 
         <section>
+          <h2>Apple Music</h2>
+          <p>
+            If you connect Apple Music, Greenroom stores that sign-in,
+            encrypted, to save playlists to your library. Disconnecting in
+            settings deletes it.
+          </p>
+        </section>
+
+        <section>
           <h2>Sharing</h2>
           <p>
             Band data is visible to members of that band. Gigs marked public
@@ -98,9 +107,9 @@ export default function PrivacyPage() {
         <section>
           <h2>Deleting your data</h2>
           <p>
-            You can leave a band, delete a band, or disconnect Google or Spotify
-            from settings. To delete your account, email us. You can also revoke
-            access at{" "}
+            You can leave a band, delete a band, or disconnect Google, Spotify
+            or Apple Music from settings. To delete your account, email us. You
+            can also revoke access at{" "}
             <a
               href="https://myaccount.google.com/permissions"
               className={linkClass}

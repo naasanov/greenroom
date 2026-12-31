@@ -1,6 +1,7 @@
 "use client";
 
 import { GoogleSettings } from "@/components/google/google-settings";
+import { AppleMusicRow } from "@/components/settings/apple-music-row";
 import { CalendarInvitesRow } from "@/components/settings/calendar-invites-row";
 import { SectionCard } from "@/components/settings/section-card";
 import { SpotifyRow } from "@/components/settings/spotify-row";
@@ -25,6 +26,7 @@ export function ConnectionsSection({
     >
       <SpotifyRow />
       <YoutubeRow />
+      <AppleMusicRow />
       <CalendarInvitesRow
         userId={user.id}
         bandId={bandId}
