@@ -318,7 +318,7 @@ A web app for a small local band that plays a handful of gigs. The goal is to re
 - **Duplicate check on single adds:** "already in your library" if the song exists.
 - **Large playlist imports:** progress indicator plus an end summary (e.g. "52 added, 8 already in library").
 - **Rejected for now:** tags (original/cover, needs work, etc.) and extra fields like key/tempo. Use notes instead; revisit only if needed.
-- **Songsterr tab suggestion:** when a song is added, the backend searches Songsterr's public search endpoint by title/artist (no key needed; no browser CORS, so it must be server-side). On a match, the form shows "Found a tab on Songsterr. Add it?" and one tap adds it as a link key-value pair. It's a suggestion, never added automatically, since matches can be wrong. Caveat: commercial use may need Songsterr approval; check if this becomes a product. **Rejected:** Ultimate Guitar (no official API; scraping violates their terms).
+- **Songsterr tab links:** opening a song shows up to three matching Songsterr versions below the chords, each marked Guitar and/or Bass and opening on Songsterr in a new tab. A match has the same artist and the same title apart from suffixes such as "(Fingerstyle)"; songs without an artist match on title. Nothing is saved to the song, and nothing shows when there is no match or the lookup is unavailable.
 
 # Roster tab
 - List of band members as cards (same card style as the Music Library): name, photo, instrument icons.
