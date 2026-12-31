@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: ${{ fromJSON(inputs.project == 'both' && '["desktop","mobile"]' || format('["{0}"]', inputs.project || 'both')) }}
+        project: ${{ fromJSON((inputs.project || 'both') == 'both' && '["desktop","mobile"]' || format('["{0}"]', inputs.project || 'both')) }}
     uses: ./.github/workflows/e2e-job.yml
     with:
       suite: targeted
