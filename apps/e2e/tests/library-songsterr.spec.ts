@@ -46,11 +46,6 @@ test("a song shows its Songsterr versions with badges, opening in a new tab", as
   );
   await expect(links.first()).toHaveAttribute("target", "_blank");
   await expect(links.first()).toHaveAttribute("rel", "noopener noreferrer");
-  await links.first().scrollIntoViewIfNeeded();
-  await page.screenshot({
-    path: `test-results/songsterr-${test.info().project.name}.png`,
-  });
-  throw new Error("temporary: upload the screenshot");
 });
 
 test("a slow lookup does not hold back the song", async ({ page, testApi }) => {
