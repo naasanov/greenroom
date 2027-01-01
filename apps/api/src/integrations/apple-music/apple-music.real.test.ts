@@ -104,3 +104,52 @@ test("unconfigured: one warning without values, and no token", (t) => {
     assert.equal(message.includes(value), false);
   }
 });
+
+test("a playlist create refused once with 401 creates one playlist", async (t) => {
+  t.mock.method(Logger.prototype, "warn", () => {});
+  const seen = stubFetch(refused, () =>
+    Response.json({ data: [{ id: "p.abc" }] }, { status: 201 }),
+  );
+  const result = await adapter().createPlaylist("user-token", {
+    name: "Set",
+    description: "d",
+  });
+  assert.deepEqual(result, {
+    status: "ok",
+    playlist: {
+      id: "p.abc",
+      name: "Set",
+      url: "https://music.apple.com/library/playlist/p.abc",
+    },
+  });
+  assert.equal(seen.length, 2);
+});
+
+test("a write is not repeated after a server error", async () => {
+  const seen = stubFetch(() => new Response("", { status: 500 }));
+  await assert.rejects(
+    adapter().addTracks("user-token", "p.abc", ["1"]),
+    /status 500/,
+  );
+  assert.equal(seen.length, 1);
+});
+
+test("catalog calls send no user token and drop unusable entries", async () => {
+  const seen = stubFetch(() =>
+    Response.json({
+      results: {
+        songs: {
+          data: [
+            { id: "1", attributes: { name: "A", artistName: "B" } },
+            { id: "2", attributes: { name: "A" } },
+          ],
+        },
+      },
+    }),
+  );
+  assert.deepEqual(await adapter().searchSongs("gb", "a b"), [
+    { id: "1", name: "A", artistName: "B", durationMs: null },
+  ]);
+  assert.match(seen[0]!.url, /\/catalog\/gb\/search\?types=songs&limit=10/);
+  assert.equal(seen[0]!.headers.get("music-user-token"), null);
+});

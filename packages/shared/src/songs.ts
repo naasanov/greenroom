@@ -570,3 +570,28 @@ export interface ExportResult {
   /** Songs without a Spotify track, in export order. */
   skipped: { songId: string; title: string }[];
 }
+
+/** The row to resolve from: an allowed streaming link, Spotify first. */
+export function sourceUrlOf(rows: { value: string }[]): string | null {
+  const urls = rows.map((r) => r.value.trim()).filter(isSuggestionSourceUrl);
+  return (
+    urls.find((u) => new URL(u).hostname === "open.spotify.com") ??
+    urls[0] ??
+    null
+  );
+}
+
+/** The link to resolve a song's other provider links from: Spotify first, then any allowed streaming link. */
+export function providerSourceUrl(song: {
+  references: { value: string }[];
+  spotifyTrackId: string | null;
+  youtubeUrl: string | null;
+}): string | null {
+  const fromRows = sourceUrlOf(song.references);
+  if (fromRows && new URL(fromRows).hostname === "open.spotify.com") {
+    return fromRows;
+  }
+  if (song.spotifyTrackId) return spotifyTrackUrl(song.spotifyTrackId);
+  const yt = song.youtubeUrl?.trim();
+  return fromRows ?? (yt && isSuggestionSourceUrl(yt) ? yt : null);
+}

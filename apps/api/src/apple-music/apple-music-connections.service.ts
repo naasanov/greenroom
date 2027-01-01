@@ -1,6 +1,8 @@
 import {
   BadGatewayException,
   BadRequestException,
+  ConflictException,
+  HttpException,
   Inject,
   Injectable,
   NotFoundException,
@@ -14,13 +16,18 @@ import {
 } from "@greenroom/shared";
 import { webUrl } from "../auth/auth.constants.js";
 import { clock } from "../clock/clock.js";
-import { encryptToken } from "../common/token-crypto.js";
+import { decryptToken, encryptToken } from "../common/token-crypto.js";
 import { DRIZZLE } from "../db/db.constants.js";
 import {
   APPLE_MUSIC,
   AppleMusicTokenRejectedError,
   type AppleMusicAdapter,
 } from "../integrations/index.js";
+
+export interface AppleMusicConnection {
+  userToken: string;
+  storefront: string;
+}
 
 @Injectable()
 export class AppleMusicConnectionsService {
@@ -72,11 +79,52 @@ export class AppleMusicConnectionsService {
       });
   }
 
+  /** The signed-in person's sign-in, or a 409 asking them to connect. */
+  async require(userId: string): Promise<AppleMusicConnection> {
+    if (!this.appleMusic.configured()) throw this.unavailable();
+    const row = await this.find(userId);
+    if (!row) throw this.loginRequired();
+    return {
+      userToken: decryptToken(row.userTokenEncrypted),
+      storefront: row.storefront,
+    };
+  }
+
+  /**
+   * The error for a write Apple refused. A sign-in that also fails a read has
+   * expired and is removed; one that still reads lacks a subscription.
+   */
+  async refusedWrite(
+    userId: string,
+    userToken: string,
+  ): Promise<HttpException> {
+    const result = await this.appleMusic.storefront(userToken);
+    if (result.status === "ok") {
+      return new ConflictException({
+        code: APPLE_MUSIC_ERROR_CODES.subscriptionRequired,
+        message: "Apple Music needs an active subscription to save playlists",
+      });
+    }
+    // A sign-in made since this export started is left in place.
+    const row = await this.find(userId);
+    if (row && decryptToken(row.userTokenEncrypted) === userToken) {
+      await this.disconnect(userId);
+    }
+    return this.loginRequired();
+  }
+
   /** Apple offers no server-side revoke, so disconnecting deletes the stored token. */
   async disconnect(userId: string): Promise<void> {
     await this.db
       .delete(appleMusicConnections)
       .where(eq(appleMusicConnections.userId, userId));
+  }
+
+  private loginRequired(): ConflictException {
+    return new ConflictException({
+      code: APPLE_MUSIC_ERROR_CODES.loginRequired,
+      message: "Connect Apple Music to export",
+    });
   }
 
   private unavailable(): NotFoundException {
