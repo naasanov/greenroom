@@ -26,6 +26,7 @@ import {
   type SongChordSheet,
   type UgVersion,
 } from "@greenroom/shared";
+import { ThirdPartyLookupsService } from "../bands/index.js";
 import { DRIZZLE } from "../db/db.constants.js";
 import {
   ULTIMATE_GUITAR,
@@ -55,6 +56,7 @@ export class ChordsService {
   constructor(
     @Inject(DRIZZLE) private readonly db: Database,
     @Inject(ULTIMATE_GUITAR) private readonly ug: UltimateGuitarAdapter,
+    private readonly lookups: ThirdPartyLookupsService,
   ) {}
 
   // ---- feature flag ----
@@ -78,13 +80,16 @@ export class ChordsService {
   // ---- index and reads ----
 
   async index(bandId: string): Promise<ChordsIndex> {
-    if (!(await this.isEnabled(bandId))) return { enabled: false, songIds: [] };
+    if (!(await this.isEnabled(bandId))) {
+      return { enabled: false, canImport: false, songIds: [] };
+    }
     const rows = await this.db
       .select({ songId: songChordSheets.songId })
       .from(songChordSheets)
       .innerJoin(songs, eq(songs.id, songChordSheets.songId))
       .where(and(eq(songs.bandId, bandId), isNull(songs.deletedAt)));
-    return { enabled: true, songIds: rows.map((r) => r.songId) };
+    const canImport = await this.lookups.allowed(bandId);
+    return { enabled: true, canImport, songIds: rows.map((r) => r.songId) };
   }
 
   async sheets(bandId: string, songIds: string[]): Promise<SongChordSheet[]> {
@@ -119,6 +124,9 @@ export class ChordsService {
     artist: string | null,
   ): Promise<ChordsSuggestion> {
     await this.requireEnabled(bandId);
+    if (!(await this.lookups.allowed(bandId))) {
+      return { match: null, versions: [] };
+    }
     try {
       const results = await this.searchCached(title, artist);
       return this.pick(results, title, artist);
@@ -229,6 +237,10 @@ export class ChordsService {
     }
     const failed = (message: string) =>
       new BadGatewayException({ code: CHORD_ERROR_CODES.failed, message });
+    // The ordinary failure: retryable, and silent about why nothing was fetched.
+    if (!(await this.lookups.allowed(bandId))) {
+      throw failed("Couldn't import chords from this link");
+    }
 
     let page;
     try {

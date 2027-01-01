@@ -7,6 +7,7 @@ import {
   MyInstrumentsController,
 } from "./bands.controller.js";
 import { BandsService } from "./bands.service.js";
+import { ThirdPartyLookupsService } from "./third-party-lookups.service.js";
 
 @Module({
   controllers: [
@@ -15,7 +16,17 @@ import { BandsService } from "./bands.service.js";
     MyCurrentBandController,
     MyInstrumentsController,
   ],
-  providers: [BandsService, BandMemberGuard, BandAdminGuard],
-  exports: [BandsService, BandMemberGuard, BandAdminGuard],
+  providers: [
+    BandsService,
+    ThirdPartyLookupsService,
+    BandMemberGuard,
+    BandAdminGuard,
+  ],
+  exports: [
+    BandsService,
+    ThirdPartyLookupsService,
+    BandMemberGuard,
+    BandAdminGuard,
+  ],
 })
 export class BandsModule {}

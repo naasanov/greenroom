@@ -8,6 +8,7 @@ import {
   type SuggestReferences,
   type SuggestReferencesResult,
 } from "@greenroom/shared";
+import { ThirdPartyLookupsService } from "../bands/index.js";
 import { DRIZZLE } from "../db/db.constants.js";
 import {
   MUSICLINK,
@@ -25,6 +26,9 @@ export const EMPTY_TTL_MS = 7 * DAY_MS;
 
 const log = new Logger("ReferenceSuggestions");
 
+const fromSpotify = (key: string): boolean =>
+  new URL(key).hostname === "open.spotify.com";
+
 export function isFresh(
   links: MusicLinkLinks,
   fetchedAt: Date,
@@ -41,10 +45,14 @@ export class ReferenceSuggestionsService {
     @Inject(DRIZZLE) private readonly db: Database,
     @Inject(MUSICLINK) private readonly musiclink: MusicLinkAdapter,
     private readonly state: SuggestionLookupState,
+    private readonly lookups: ThirdPartyLookupsService,
   ) {}
 
-  async suggest(input: SuggestReferences): Promise<SuggestReferencesResult> {
-    const links = await this.streamingLinks(input.sourceUrl);
+  async suggest(
+    bandId: string,
+    input: SuggestReferences,
+  ): Promise<SuggestReferencesResult> {
+    const links = await this.streamingLinks(bandId, input.sourceUrl);
     const suggestions: ReferenceSuggestion[] = [];
     for (const ref of SUGGESTIBLE_REFERENCES) {
       const value = links[ref.musiclink];
@@ -53,9 +61,13 @@ export class ReferenceSuggestionsService {
     return { suggestions, providerLinks: providerLinksFromPlatforms(links) };
   }
 
-  private async streamingLinks(sourceUrl?: string): Promise<MusicLinkLinks> {
+  private async streamingLinks(
+    bandId: string,
+    sourceUrl?: string,
+  ): Promise<MusicLinkLinks> {
     const key = normalizeSourceUrl(sourceUrl);
     if (!key) return {};
+    if (fromSpotify(key) && !(await this.lookups.allowed(bandId))) return {};
     const cached = this.state.getCached<MusicLinkLinks>(key);
     if (cached) return cached;
     try {

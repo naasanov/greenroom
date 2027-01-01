@@ -98,6 +98,7 @@ export function SongChordsSection({
   const router = useRouter();
   const index = useChordsIndex(bandId);
   const enabled = index.data?.enabled === true;
+  const canImport = index.data?.canImport === true;
   const inIndex = index.data?.songIds.includes(song.id) ?? false;
   const sheetQuery = useChordSheet(bandId, song.id, enabled && inIndex);
   const sheet = sheetQuery.data;
@@ -147,14 +148,14 @@ export function SongChordsSection({
   const ugReference = references
     .map((r) => r.value.trim())
     .find(isUltimateGuitarUrl);
-  const ready = enabled && !hasSheet;
+  const ready = enabled && canImport && !hasSheet;
   // Without a UG reference the lookup's best match is the song's link; it also
   // feeds the version picker once the menu is open.
   const suggestion = useChordsSuggestion(
     bandId,
     song.title,
     song.artist,
-    (ready && !ugReference) || (hasSheet && menuOpen),
+    (ready && !ugReference) || (canImport && hasSheet && menuOpen),
   );
   const ugLink = ugReference ?? suggestion.data?.match?.url;
   // One automatic attempt per mounted song, so a failed import never loops.
@@ -171,25 +172,26 @@ export function SongChordsSection({
 
   const openReader = () => router.push(`/songs/${song.id}/chords`);
 
-  const errorBlock = failed ? (
-    <div
-      role="alert"
-      data-testid="song-chords-error"
-      className="flex flex-wrap items-center gap-2 px-3 pb-3 text-sm text-destructive"
-    >
-      <span>{failed.message}</span>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        data-testid="song-chords-retry"
-        disabled={importing}
-        onClick={() => runImport(failed.url, failed.auto)}
+  const errorBlock =
+    canImport && failed ? (
+      <div
+        role="alert"
+        data-testid="song-chords-error"
+        className="flex flex-wrap items-center gap-2 px-3 pb-3 text-sm text-destructive"
       >
-        Retry
-      </Button>
-    </div>
-  ) : null;
+        <span>{failed.message}</span>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          data-testid="song-chords-retry"
+          disabled={importing}
+          onClick={() => runImport(failed.url, failed.auto)}
+        >
+          Retry
+        </Button>
+      </div>
+    ) : null;
 
   if (hasSheet) {
     const refresh = () => {
@@ -241,7 +243,9 @@ export function SongChordsSection({
               >
                 <Pencil /> Edit
               </DropdownMenuItem>
-              {sheet?.source === "ultimate-guitar" && sheet.sourceUrl ? (
+              {canImport &&
+              sheet?.source === "ultimate-guitar" &&
+              sheet.sourceUrl ? (
                 <DropdownMenuItem
                   data-testid="song-chords-refresh"
                   disabled={importing}
@@ -252,35 +256,37 @@ export function SongChordsSection({
                   <RefreshCw /> {importing ? "Refreshing..." : "Refresh"}
                 </DropdownMenuItem>
               ) : null}
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger data-testid="song-chords-versions">
-                  <Layers /> Change version
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="w-56">
-                  {versions.length === 0 ? (
-                    <DropdownMenuItem disabled>
-                      {suggestion.isPending
-                        ? "Looking on Ultimate Guitar..."
-                        : "No versions found"}
-                    </DropdownMenuItem>
-                  ) : (
-                    versions.map((v) => (
-                      <DropdownMenuItem
-                        key={v.url}
-                        data-testid="song-chords-version"
-                        disabled={importing || !sheet}
-                        onSelect={() => pickVersion(v.url)}
-                      >
-                        {v.url === sheet?.sourceUrl ? <Check /> : null}
-                        {versionText(v)}
-                        {v.url === sheet?.sourceUrl ? (
-                          <span className="sr-only"> (current)</span>
-                        ) : null}
+              {canImport ? (
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger data-testid="song-chords-versions">
+                    <Layers /> Change version
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="w-56">
+                    {versions.length === 0 ? (
+                      <DropdownMenuItem disabled>
+                        {suggestion.isPending
+                          ? "Looking on Ultimate Guitar..."
+                          : "No versions found"}
                       </DropdownMenuItem>
-                    ))
-                  )}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
+                    ) : (
+                      versions.map((v) => (
+                        <DropdownMenuItem
+                          key={v.url}
+                          data-testid="song-chords-version"
+                          disabled={importing || !sheet}
+                          onSelect={() => pickVersion(v.url)}
+                        >
+                          {v.url === sheet?.sourceUrl ? <Check /> : null}
+                          {versionText(v)}
+                          {v.url === sheet?.sourceUrl ? (
+                            <span className="sr-only"> (current)</span>
+                          ) : null}
+                        </DropdownMenuItem>
+                      ))
+                    )}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
         </ActionRow>
@@ -337,14 +343,16 @@ export function SongChordsSection({
           data-row-target
           className={`${rowTarget} text-muted-foreground`}
           data-testid="song-chords-add"
-          aria-expanded={adding}
-          onClick={() => setAdding(!adding)}
+          aria-expanded={canImport ? adding : undefined}
+          onClick={() =>
+            canImport ? setAdding(!adding) : router.push(editHref)
+          }
         >
           <Plus /> Add chords
         </button>
       </ActionRow>
       {errorBlock}
-      {adding ? (
+      {canImport && adding ? (
         <div className="flex flex-col gap-3 border-t p-3">
           <div className="flex flex-col gap-1">
             <div className="flex gap-2">

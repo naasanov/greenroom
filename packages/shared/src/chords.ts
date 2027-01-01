@@ -44,6 +44,8 @@ export interface SongChordSheet {
 }
 export interface ChordsIndex {
   enabled: boolean;
+  /** Whether sheets can be searched for and fetched from Ultimate Guitar. */
+  canImport: boolean;
   songIds: string[];
 }
 export interface UgVersion {

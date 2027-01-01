@@ -104,9 +104,10 @@ export class SongsController {
   @Post("suggest-references")
   @HttpCode(200)
   async suggestReferences(
+    @CurrentMembership() m: BandMembership,
     @Body(new ZodPipe(suggestReferencesSchema)) body: SuggestReferences,
   ): Promise<SuggestReferencesResult> {
-    return this.suggestions.suggest(body);
+    return this.suggestions.suggest(m.bandId, body);
   }
 
   @Post("import")

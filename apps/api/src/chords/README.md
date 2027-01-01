@@ -4,13 +4,17 @@ All routes are under `/bands/:bandId/chords` and use `@BandMember()` (non-member
 
 A song's sheet is permanent: it can be edited or re-imported, never removed.
 
+## Third-party lookups
+
+A band with `bands.third_party_lookups` off gets no Ultimate Guitar request: `GET /` reports `canImport: false`, `POST /suggest` returns an empty suggestion and `POST /songs/:songId/import` fails with `UG_IMPORT_FAILED`. Saved sheets stay readable, editable and transposable. The column is changed in the database only and is never sent to clients. `ThirdPartyLookupsService` (`bands/`) answers for this, Songsterr and MusicLink.
+
 ## Feature flag
 
-`CHORDS_BANDS` is read on every request: `*` enables every band, otherwise a comma-separated list of band ids or slugs. Unset or empty means off. A disabled band gets 404 on every route except `GET /`, which returns `{ enabled: false, songIds: [] }`.
+`CHORDS_BANDS` is read on every request: `*` enables every band, otherwise a comma-separated list of band ids or slugs. Unset or empty means off. A disabled band gets 404 on every route except `GET /`, which returns `{ enabled: false, canImport: false, songIds: [] }`.
 
 | Route                            | Purpose                                                                                                                                                                              |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /`                          | `{ enabled, songIds }`: non-deleted songs of the band that have a sheet.                                                                                                              |
+| `GET /`                          | `{ enabled, canImport, songIds }`: non-deleted songs of the band that have a sheet.                                                                                                              |
 | `POST /suggest`                  | `{ title, artist? }` returns `{ match, versions }`. Always 200; failures give `{ match: null, versions: [] }`.                                                                        |
 | `POST /sheets`                   | `{ songIds }` (max 200) returns `{ sheets }` for this band's non-deleted songs; other ids are ignored.                                                                                |
 | `GET /songs/:songId`             | The `SongChordSheet`. 404 `NO_CHORD_SHEET` when none; plain 404 when the song is not in the band or is deleted.                                                                       |

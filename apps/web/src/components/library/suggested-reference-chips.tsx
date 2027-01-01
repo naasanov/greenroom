@@ -95,6 +95,7 @@ function useChordsOffer(
   rows: { label: string; value: string }[],
 ): ChordsOffer | null {
   const index = useChordsIndex(bandId);
+  const canImport = index.data?.canImport === true;
   const hasUg = rows.some((r) => isUltimateGuitarUrl(r.value));
   // Lookups wait for a settled title of 3+ characters so partial typing stays quiet.
   const settledTitle = useDebounced(title.trim(), 800);
@@ -103,10 +104,10 @@ function useChordsOffer(
     bandId,
     settledTitle,
     settledArtist,
-    index.data?.enabled === true && !hasUg && settledTitle.length >= 3,
+    canImport && !hasUg && settledTitle.length >= 3,
   );
   const match = lookup.data?.match;
-  if (index.data?.enabled !== true || hasUg || !match) return null;
+  if (!canImport || hasUg || !match) return null;
   return { match };
 }
 

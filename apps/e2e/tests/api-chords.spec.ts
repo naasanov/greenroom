@@ -38,6 +38,7 @@ test("index, suggest, import, edit, transpose, bulk, no delete", async ({
 
   expect(await (await api.get(chords)).json()).toEqual({
     enabled: true,
+    canImport: true,
     songIds: [],
   });
 
@@ -86,6 +87,7 @@ test("index, suggest, import, edit, transpose, bulk, no delete", async ({
 
   expect(await (await api.get(chords)).json()).toEqual({
     enabled: true,
+    canImport: true,
     songIds: [songId],
   });
 
@@ -125,6 +127,7 @@ test("index, suggest, import, edit, transpose, bulk, no delete", async ({
   expect((await api.get(`${chords}/songs/${songId}`)).status()).toBe(200);
   expect(await (await api.get(chords)).json()).toEqual({
     enabled: true,
+    canImport: true,
     songIds: [songId],
   });
 });
