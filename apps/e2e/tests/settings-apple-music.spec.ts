@@ -59,7 +59,7 @@ test("a second person on the same browser is not connected", async ({
   await expect(status(page)).toHaveText("Connected");
 
   await context.clearCookies();
-  await loginAs("second-person@example.com");
+  await loginAs(USERS.ben.email);
   await page.goto("/settings?tab=connections");
   await expect(status(page)).toHaveText("Not connected");
 });
