@@ -59,6 +59,15 @@ test("one button opens the best match; a picked version is shared with the band"
   await expect(button(page)).toHaveAttribute("href", TAB(13));
   await expect(button(page)).toHaveAttribute("target", "_blank");
   await expect(button(page)).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(button(page)).toHaveAccessibleName("Songsterr");
+  // The embedded icon decodes.
+  await expect
+    .poll(() =>
+      button(page)
+        .locator("img[data-songsterr-icon]")
+        .evaluate((img: HTMLImageElement) => img.naturalWidth),
+    )
+    .toBe(64);
 
   await openVersions(page);
   await expect(versions(page).first()).toContainText("Guitar");
@@ -116,7 +125,12 @@ test("a slow lookup does not hold back the song", async ({ page, testApi }) => {
   await openSong(page, "Wonderwall");
   await expect(sheet(page).getByText("Not in any setlist yet.")).toBeVisible();
   await expect(sheet(page).getByTestId("song-tabs")).toHaveCount(0);
+  // A placeholder holds the row, so the music app row does not move.
+  const music = sheet(page).getByTestId("music-provider-button");
+  await expect(sheet(page).getByTestId("song-row-pending")).toHaveCount(1);
+  const before = (await music.boundingBox())!;
   await expect(button(page)).toBeVisible({ timeout: 10_000 });
+  expect((await music.boundingBox())!.y).toBeCloseTo(before.y, 0);
 });
 
 test("without settings and without a saved link nothing shows", async ({

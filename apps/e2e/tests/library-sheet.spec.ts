@@ -255,3 +255,27 @@ test("Used in is last, after Files, and lists one upcoming practice", async ({
   await expect(practices).toHaveCount(1);
   await expect(practices).not.toContainText("Extra practice 0");
 });
+
+test("the sheet shows the title once, with its actions in one card", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await openLibrary(page);
+  await cards(page).filter({ hasText: "Skyline Drive" }).click();
+  const s = sheet(page);
+  await expect(s.getByTestId("song-meta")).toHaveText(/ \u00b7 3:34$/);
+  await expect(s.getByRole("heading", { name: "Duration" })).toHaveCount(0);
+  const card = s.getByTestId("song-actions");
+  await expect(card.getByTestId("music-provider-button")).toBeVisible();
+  const row = card.getByTestId("music-provider-button");
+  expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+
+  const bar = s.getByTestId("sheet-title");
+  await expect(bar).toHaveCSS("opacity", "0");
+  await expect(s).toHaveAccessibleName("Skyline Drive");
+  const body = s.getByTestId("right-sheet-body");
+  await body.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(bar).toHaveCSS("opacity", "1");
+  await body.evaluate((el) => el.scrollTo(0, 0));
+  await expect(bar).toHaveCSS("opacity", "0");
+});

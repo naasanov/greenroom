@@ -43,6 +43,7 @@ import {
   type LayerKind,
 } from "@/lib/overlay-layers";
 import { SongFiles } from "./song-files";
+import { ActionCard, RowPlaceholder } from "./song-action-rows";
 import { SongViewer, songMediaSections } from "./song-viewer";
 import { CandidatePreview } from "./candidate-preview";
 import { SmartInput } from "./smart-input";
@@ -380,13 +381,16 @@ function SongView({
   song,
   detail,
   detailError,
+  titleRef,
 }: {
   bandId: string;
   song: SongSummary;
   detail: SongDetail | undefined;
   detailError: boolean;
+  titleRef: React.RefCallback<HTMLElement>;
 }) {
   const duration = formatDuration(song.durationSeconds);
+  const meta = [song.artist, duration].filter(Boolean).join(" · ");
   return (
     <div className="flex flex-col gap-5" data-testid="song-view">
       <div className="flex items-start gap-3">
@@ -397,31 +401,50 @@ function SongView({
           icon={<Music2 className="size-7 opacity-70" />}
         />
         <div className="flex min-w-0 flex-1 flex-col">
-          <p className="text-base font-semibold break-words">{song.title}</p>
-          <p className="text-sm text-muted-foreground">
-            {song.artist ?? "No artist"}
+          <p
+            ref={titleRef}
+            data-testid="song-title"
+            className="text-base font-semibold break-words"
+          >
+            {song.title}
           </p>
+          {meta ? (
+            <p
+              data-testid="song-meta"
+              className="text-sm break-words text-muted-foreground"
+            >
+              {meta}
+            </p>
+          ) : null}
         </div>
       </div>
-      {detail ? <MusicProviderButton song={detail} /> : null}
       {detail ? (
-        <SongChordsSection
-          bandId={bandId}
-          song={song}
-          references={detail.references}
-        />
-      ) : null}
-      {detail ? (
-        <SongTabsSection
-          key={song.id}
-          bandId={bandId}
-          song={song}
-          references={detail.references}
-        />
-      ) : null}
-      <Section label="Duration">
-        <p className="text-sm">{duration ?? "Not set"}</p>
-      </Section>
+        <ActionCard>
+          <SongChordsSection
+            bandId={bandId}
+            song={song}
+            references={detail.references}
+          />
+          <SongTabsSection
+            key={song.id}
+            bandId={bandId}
+            song={song}
+            references={detail.references}
+          />
+          <MusicProviderButton song={detail} />
+        </ActionCard>
+      ) : detailError ? null : (
+        <ActionCard>
+          <RowPlaceholder />
+          <RowPlaceholder />
+          <RowPlaceholder />
+        </ActionCard>
+      )}
+      {duration ? null : (
+        <Section label="Duration">
+          <p className="text-sm">Not set</p>
+        </Section>
+      )}
       {detail ? (
         <>
           <ReferencesSection key={detail.id} bandId={bandId} song={detail} />
@@ -536,6 +559,20 @@ export function SongSheet({
   nonModal?: boolean;
 }) {
   const adding = target.kind === "add";
+  // The bar repeats the song's title only once the large one has scrolled away.
+  const [titlePassed, setTitlePassed] = useState(false);
+  const titleRef = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => setTitlePassed(!entries.at(-1)!.isIntersecting),
+      { root: el.closest('[data-testid="right-sheet-body"]') },
+    );
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      setTitlePassed(false);
+    };
+  }, []);
   const songId = target.kind === "song" ? target.id : null;
   const desktop = useMediaQuery("(min-width: 768px)");
 
@@ -789,6 +826,7 @@ export function SongSheet({
           song={shown}
           detail={song}
           detailError={detail.isError}
+          titleRef={titleRef}
         />
       </div>
     );
@@ -804,6 +842,7 @@ export function SongSheet({
         onOpenChange={(o) => !o && onRequestClose()}
         title={title}
         subtitle={subtitle}
+        titleHidden={!adding && !editing && !titlePassed}
         onPrevious={
           showNav && index > 0
             ? () => onSelect(siblings[index - 1]!)
