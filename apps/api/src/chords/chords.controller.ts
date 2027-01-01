@@ -73,7 +73,7 @@ export class ChordsController {
   importSheet(
     @CurrentMembership() m: BandMembership,
     @Param("songId") songId: string,
-    @Body() body: { url?: unknown },
+    @Body() body: { url?: unknown; createOnly?: unknown },
   ): Promise<SongChordSheet> {
     // Checked here (not by the Zod pipe) so the error carries the UG_INVALID_LINK code.
     const url = typeof body?.url === "string" ? body.url.trim() : "";
@@ -83,7 +83,12 @@ export class ChordsController {
         message: "That is not an Ultimate Guitar link",
       });
     }
-    return this.chords.importSheet(m.bandId, songId, url);
+    return this.chords.importSheet(
+      m.bandId,
+      songId,
+      url,
+      body.createOnly === true,
+    );
   }
 
   @Put("songs/:songId")

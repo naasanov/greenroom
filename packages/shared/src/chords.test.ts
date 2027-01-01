@@ -9,6 +9,7 @@ import {
   CHORD_ERROR_CODES,
   chordsImportSchema,
   formatChord,
+  highlightPlainText,
   isUltimateGuitarUrl,
   parseChord,
   parsePlainText,
@@ -340,5 +341,18 @@ test("Ultimate Guitar is a magic reference key on UG hosts only", () => {
   );
   assert.ok(
     !SUGGESTIBLE_REFERENCES.some((r) => (r.key as string) === "ultimateGuitar"),
+  );
+});
+
+test("editor highlighting reads each line the way the parser does", () => {
+  const source = " [Verse 1]\nAm  F | x2\nAm I here\nChorus:\n\n  ";
+  const lines = highlightPlainText(source);
+  assert.equal(
+    lines.map((l) => l.map((p) => p.text).join("")).join("\n"),
+    source,
+  );
+  assert.deepEqual(
+    lines.map((l) => l.filter((p) => p.kind !== "plain").map((p) => p.text)),
+    [["[Verse 1]"], ["Am", "F"], [], ["Chorus:"], [], []],
   );
 });
