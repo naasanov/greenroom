@@ -45,7 +45,11 @@ import {
   type SentMagicLink,
   SuggestionLookupState,
   type RawRepoData,
+  FAKE_APPLE_MUSIC_WRITE_FAILURES,
   FAKE_YOUTUBE_ITEM_FAILURES,
+  type FakeAppleMusicPlaylist,
+  type FakeAppleMusicSong,
+  type FakeAppleMusicWriteFailure,
   type FakeYoutubeItemFailure,
   type FakeSongsterrMode,
   SONGSTERR,
@@ -514,6 +518,35 @@ export class TestingController {
   }
 
   /** Asks two separate token services at once, as two API processes would. */
+  /** Adds songs to the Apple Music fake's catalog. */
+  @Post("apple-music/songs")
+  @HttpCode(200)
+  addAppleMusicSongs(@Body() body: { songs: FakeAppleMusicSong[] }): {
+    ok: true;
+  } {
+    this.registry.appleMusic.addSongs(body.songs);
+    return { ok: true };
+  }
+
+  /** Playlists the Apple Music fake created through export, in creation order. */
+  @Get("apple-music/created-playlists")
+  appleMusicCreatedPlaylists(): FakeAppleMusicPlaylist[] {
+    return this.registry.appleMusic.createdPlaylists();
+  }
+
+  /** Makes Apple Music library writes fail; `null` clears it. */
+  @Post("apple-music/write-failure")
+  @HttpCode(200)
+  setAppleMusicWriteFailure(
+    @Body() body: { failure: FakeAppleMusicWriteFailure | null },
+  ): { ok: true } {
+    const { failure } = body;
+    if (failure && !FAKE_APPLE_MUSIC_WRITE_FAILURES.includes(failure))
+      throw new BadRequestException("Unknown failure");
+    this.registry.appleMusic.setWriteFailure(failure);
+    return { ok: true };
+  }
+
   /** False makes Apple Music behave like a server without its settings. */
   @Post("apple-music/available")
   @HttpCode(200)

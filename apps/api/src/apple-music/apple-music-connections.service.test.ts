@@ -3,7 +3,11 @@ import { afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { HttpException, Logger } from "@nestjs/common";
 import type { Database } from "@greenroom/db";
-import { RealAppleMusicAdapter } from "../integrations/index.js";
+import {
+  FakeAppleMusicAdapter,
+  RealAppleMusicAdapter,
+} from "../integrations/index.js";
+import { encryptToken } from "../common/token-crypto.js";
 import { AppleMusicConnectionsService } from "./apple-music-connections.service.js";
 
 const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
@@ -68,4 +72,54 @@ test("a connection saves once the storefront check gets past a 401", async (t) =
   );
   await service.connect("u1", "user-token");
   assert.deepEqual(writes, ["upsert"]);
+});
+
+/** A connections table holding one row, which records deletes. */
+function oneRowDb(userToken: string) {
+  const writes: string[] = [];
+  const row = {
+    userTokenEncrypted: encryptToken(userToken),
+    storefront: "us",
+  };
+  const db = {
+    select: () => ({ from: () => ({ where: async () => [row] }) }),
+    delete: () => ({ where: async () => void writes.push("delete") }),
+  };
+  return { writes, db: db as unknown as Database };
+}
+
+async function refusal(
+  stored: string,
+  used: string,
+  failure: "expired" | "no-subscription",
+) {
+  const apple = new FakeAppleMusicAdapter();
+  apple.setWriteFailure(failure);
+  const { writes, db } = oneRowDb(stored);
+  const error = await new AppleMusicConnectionsService(db, apple).refusedWrite(
+    "u1",
+    used,
+  );
+  return { writes, body: error.getResponse() };
+}
+
+const TOKEN = "fake-music-user-ana";
+
+test("an expired sign-in is removed and asks to connect again", async () => {
+  const { writes, body } = await refusal(TOKEN, TOKEN, "expired");
+  assert.partialDeepStrictEqual(body, { code: "APPLE_MUSIC_LOGIN_REQUIRED" });
+  assert.deepEqual(writes, ["delete"]);
+});
+
+test("a newer sign-in survives an older one expiring", async () => {
+  const { writes } = await refusal(`${TOKEN}-new`, TOKEN, "expired");
+  assert.deepEqual(writes, []);
+});
+
+test("a sign-in that still reads needs a subscription and is kept", async () => {
+  const { writes, body } = await refusal(TOKEN, TOKEN, "no-subscription");
+  assert.partialDeepStrictEqual(body, {
+    code: "APPLE_MUSIC_SUBSCRIPTION_REQUIRED",
+  });
+  assert.deepEqual(writes, []);
 });

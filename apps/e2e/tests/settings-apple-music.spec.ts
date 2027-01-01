@@ -42,7 +42,7 @@ test("a failed connect offers to try again in place", async ({
   await testApi.refuseAppleMusicDeveloperToken();
   await connectButton(page).click();
   await expect(row(page).getByRole("alert")).toHaveText(
-    "Couldn't connect Apple Music.",
+    "Couldn't connect Apple Music. Saving playlists needs an Apple Music subscription.",
   );
   await row(page).getByRole("button", { name: "Try again" }).click();
   await expect(status(page)).toHaveText("Connected");

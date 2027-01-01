@@ -17,6 +17,7 @@ import {
   SETLIST_ERROR_CODES,
   type AddSongToSetlist,
   type CopySetlist,
+  type AppleMusicExportResult,
   type ExportResult,
   type YoutubeExportResult,
   type GigHistoryEntry,
@@ -26,6 +27,7 @@ import {
   type SongAddedToSetlist,
 } from "@greenroom/shared";
 import { DRIZZLE } from "../db/db.constants.js";
+import { AppleMusicExportService } from "../songs/apple-music-export.service.js";
 import { ExportService } from "../songs/export.service.js";
 import { YoutubeExportService } from "../songs/youtube-export.service.js";
 import { SongsService } from "../songs/songs.service.js";
@@ -61,6 +63,7 @@ export class SetlistsService {
     private readonly songsService: SongsService,
     private readonly exporter: ExportService,
     private readonly youtubeExporter: YoutubeExportService,
+    private readonly appleMusicExporter: AppleMusicExportService,
   ) {}
 
   /** Exports the setlist's songs, in setlist order, to a new Spotify playlist. */
@@ -98,6 +101,28 @@ export class SetlistsService {
         title: i.title,
         youtubeUrl: i.youtubeUrl,
         youtubeMusicUrl: i.youtubeMusicUrl,
+      })),
+    );
+  }
+
+  /** Saves the setlist's songs, in setlist order, as a playlist in the user's Apple Music library. */
+  async exportToAppleMusic(
+    userId: string,
+    bandId: string,
+    setlistId: string,
+    name: string,
+  ): Promise<AppleMusicExportResult> {
+    const detail = await this.get(bandId, setlistId);
+    return this.appleMusicExporter.exportSongs(
+      userId,
+      name,
+      detail.items.map((i) => ({
+        id: i.songId,
+        title: i.title,
+        artist: i.artist,
+        durationSeconds: i.durationSeconds,
+        spotifyTrackId: i.spotifyTrackId,
+        youtubeUrl: i.youtubeUrl,
       })),
     );
   }

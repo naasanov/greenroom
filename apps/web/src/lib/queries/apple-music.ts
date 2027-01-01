@@ -3,12 +3,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import type {
-  AppleMusicDeveloperToken,
-  AppleMusicStatus,
+import {
+  APPLE_MUSIC_ERROR_CODES,
+  type AppleMusicDeveloperToken,
+  type AppleMusicExportResult,
+  type AppleMusicStatus,
 } from "@greenroom/shared";
-import { api } from "@/lib/api";
+import { api, isApiError } from "@/lib/api";
 import { prepareMusicKit, type MusicKitSignIn } from "@/lib/musickit";
+import type { ExportTarget } from "@/lib/queries/spotify-export";
 
 export const appleMusicKey = ["integrations", "apple-music"] as const;
 
@@ -27,6 +30,34 @@ export function useDisconnectAppleMusic() {
   return useMutation({
     mutationFn: () => api("/integrations/apple-music", { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: appleMusicKey }),
+  });
+}
+
+/** Saves the library or a setlist as a playlist in the connected Apple Music library. */
+export function useExportToAppleMusic(bandId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ target, name }: { target: ExportTarget; name: string }) =>
+      api(
+        target.kind === "library"
+          ? `/bands/${bandId}/songs/export/apple-music`
+          : `/bands/${bandId}/setlists/${target.setlistId}/export/apple-music`,
+        {
+          method: "POST",
+          body:
+            target.kind === "library" ? { name, sort: target.sort } : { name },
+          schema: z.custom<AppleMusicExportResult>(),
+        },
+      ),
+    onError: (e) => {
+      // An expired sign-in flips the dialog back to the connect prompt.
+      if (
+        isApiError(e, 409) &&
+        e.code === APPLE_MUSIC_ERROR_CODES.loginRequired
+      ) {
+        void qc.invalidateQueries({ queryKey: appleMusicKey });
+      }
+    },
   });
 }
 
@@ -60,6 +91,12 @@ export function useConnectAppleMusic(enabled: boolean, fake: boolean) {
   const [round, setRound] = useState(0);
   const signIn = useRef<MusicKitSignIn | null>(null);
   const attempt = useRef(0);
+  const [wasEnabled, setWasEnabled] = useState(enabled);
+  // Turned on again (an expired sign-in): nothing is ready until it reloads.
+  if (enabled !== wasEnabled) {
+    setWasEnabled(enabled);
+    if (enabled) setLoad("loading");
+  }
 
   useEffect(() => {
     if (!enabled) return;
