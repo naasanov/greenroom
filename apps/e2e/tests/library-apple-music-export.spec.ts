@@ -77,6 +77,30 @@ test("an expired sign-in asks to connect again, then exports", async ({
   await expect(dialog(page).getByTestId("export-summary")).toBeVisible();
 });
 
+test("without a subscription the dialog says so and stays connected", async ({
+  page,
+  loginAs,
+  testApi,
+}) => {
+  await loginAs(USERS.ava.email);
+  await openExport(page);
+  await connectButton(page).click();
+  await expect(exportButton(page)).toBeEnabled();
+  await testApi.setAppleMusicWriteFailure("no-subscription");
+  await exportButton(page).click();
+  await expect(dialog(page).getByTestId("export-apple-music-error")).toHaveText(
+    "Saving playlists needs an active Apple Music subscription.",
+  );
+  await expect(exportButton(page)).toBeEnabled();
+  await expect(connectButton(page)).toHaveCount(0);
+  expect(await testApi.appleMusicCreatedPlaylists()).toEqual([]);
+
+  await page.goto("/settings?tab=connections");
+  await expect(page.getByTestId("settings-apple-music-status")).toHaveText(
+    "Connected",
+  );
+});
+
 test("a partly saved playlist is linked from the error", async ({
   page,
   loginAs,

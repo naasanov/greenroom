@@ -72,7 +72,8 @@ export function AppleMusicRow() {
         </p>
       ) : phase === "failed" || load === "failed" ? (
         <p role="alert" className="text-sm text-destructive">
-          Couldn&apos;t connect Apple Music.
+          Couldn&apos;t connect Apple Music. Saving playlists needs an Apple
+          Music subscription.
         </p>
       ) : null}
       <ConfirmDialog
