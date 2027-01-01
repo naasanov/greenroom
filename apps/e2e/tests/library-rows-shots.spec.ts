@@ -26,6 +26,20 @@ test("temporary screenshots", async ({ page, testApi, loginAs }) => {
         theme === "dark",
       );
       await page.waitForTimeout(500);
+      const probe = await sheet(page)
+        .getByTestId("song-actions")
+        .evaluate((card) =>
+          Array.from(card.querySelectorAll("button[aria-label]")).map((b) => {
+            const chain: string[] = [];
+            for (let e: Element | null = b; e; e = e.parentElement) {
+              const o = getComputedStyle(e).opacity;
+              if (o !== "1") chain.push(`${e.tagName} opacity ${o}`);
+            }
+            const c = getComputedStyle(b);
+            return `${b.getAttribute("aria-label")} color=${c.color} disabled=${(b as HTMLButtonElement).disabled} focus=${b === document.activeElement} hover=${b.matches(":hover")} ${chain.join(",")} ${b.innerHTML.slice(0, 60)}`;
+          }),
+        );
+      console.log(title, theme, probe);
       await page.screenshot({
         path: `test-results/shot-${title.split(" ")[0]}-${theme}-${name}.png`,
       });
