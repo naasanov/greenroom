@@ -29,6 +29,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import {
+  ActionRow,
+  RowPlaceholder,
+  rowMenuButton,
+  rowTarget,
+} from "@/components/library/song-action-rows";
 import { isApiError } from "@/lib/api";
 import {
   useChordSheet,
@@ -149,6 +155,7 @@ export function SongChordsSection({
     startImport(ugLink, true);
   }, [ready, ugLink, song.id, startImport]);
 
+  if (index.isPending) return <RowPlaceholder />;
   if (!enabled) return null;
 
   const openReader = () => router.push(`/songs/${song.id}/chords`);
@@ -157,7 +164,7 @@ export function SongChordsSection({
     <div
       role="alert"
       data-testid="song-chords-error"
-      className="flex flex-wrap items-center gap-2 text-sm text-destructive"
+      className="flex flex-wrap items-center gap-2 px-3 pb-3 text-sm text-destructive"
     >
       <span>{failed.message}</span>
       <Button
@@ -187,23 +194,24 @@ export function SongChordsSection({
       else runImport(url);
     };
     return (
-      <div className="flex flex-col gap-2" data-testid="song-chords">
-        <div className="flex items-center gap-2">
-          <Button
+      <div data-testid="song-chords">
+        <ActionRow>
+          <button
             type="button"
-            size="lg"
-            className="min-w-0 flex-1"
+            data-row-target
+            className={rowTarget}
             data-testid="song-chords-button"
             onClick={openReader}
           >
-            <Guitar /> Chords
-          </Button>
+            <Guitar className="text-primary" /> Chords
+          </button>
           <DropdownMenu modal={false} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
-                variant="outline"
-                size="icon-lg"
+                variant="ghost"
+                size="icon-sm"
+                className={rowMenuButton}
                 aria-label="Chord options"
                 data-testid="song-chords-menu"
               >
@@ -265,7 +273,7 @@ export function SongChordsSection({
               </DropdownMenuSub>
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
+        </ActionRow>
         {errorBlock}
         <ConfirmDialog
           open={confirmRefresh}
@@ -291,12 +299,14 @@ export function SongChordsSection({
 
   if (importer.isPending) {
     return (
-      <p
-        data-testid="song-chords-importing"
-        className="flex items-center gap-2 text-sm text-muted-foreground"
-      >
-        <Loader2 className="size-4 animate-spin" /> Importing chords...
-      </p>
+      <div>
+        <p
+          data-testid="song-chords-importing"
+          className="flex min-h-13 items-center gap-2 px-3 text-sm text-muted-foreground"
+        >
+          <Loader2 className="size-4 animate-spin" /> Importing chords...
+        </p>
+      </div>
     );
   }
 
@@ -310,10 +320,22 @@ export function SongChordsSection({
   };
 
   return (
-    <div className="flex flex-col gap-2" data-testid="song-chords-empty">
+    <div data-testid="song-chords-empty">
+      <ActionRow>
+        <button
+          type="button"
+          data-row-target
+          className={`${rowTarget} text-muted-foreground`}
+          data-testid="song-chords-add"
+          aria-expanded={adding}
+          onClick={() => setAdding(!adding)}
+        >
+          <Plus /> Add chords
+        </button>
+      </ActionRow>
       {errorBlock}
       {adding ? (
-        <div className="flex flex-col gap-3 rounded-2xl border bg-card p-3">
+        <div className="flex flex-col gap-3 border-t p-3">
           <div className="flex flex-col gap-1">
             <div className="flex gap-2">
               <Input
@@ -352,18 +374,7 @@ export function SongChordsSection({
             Write my own
           </Button>
         </div>
-      ) : (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="self-start text-muted-foreground"
-          data-testid="song-chords-add"
-          onClick={() => setAdding(true)}
-        >
-          <Plus /> Add chords
-        </Button>
-      )}
+      ) : null}
     </div>
   );
 }
