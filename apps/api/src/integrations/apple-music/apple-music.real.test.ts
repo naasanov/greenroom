@@ -20,12 +20,12 @@ afterEach(() => {
 
 /** Answers with each status in turn, repeating the last one. */
 function stubFetch(
-  ...responses: Response[]
+  ...responses: (() => Response)[]
 ): { url: string; headers: Headers }[] {
   const seen: { url: string; headers: Headers }[] = [];
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     seen.push({ url, headers: new Headers(init?.headers) });
-    return responses[Math.min(seen.length, responses.length) - 1]!.clone();
+    return responses[Math.min(seen.length, responses.length) - 1]!();
   }) as typeof fetch;
   return seen;
 }
@@ -38,7 +38,7 @@ const bearers = (seen: { headers: Headers }[]) =>
   seen.map((s) => s.headers.get("authorization"));
 
 test("reads the storefront with both tokens", async () => {
-  const seen = stubFetch(storefrontGb());
+  const seen = stubFetch(storefrontGb);
   const result = await adapter().storefront("user-token");
   assert.deepEqual(result, { status: "ok", storefront: "gb" });
   assert.equal(seen[0]!.url, "https://api.music.apple.com/v1/me/storefront");
@@ -47,7 +47,7 @@ test("reads the storefront with both tokens", async () => {
 });
 
 test("403 is a refused user token, without a retry", async () => {
-  const seen = stubFetch(new Response("", { status: 403 }));
+  const seen = stubFetch(() => new Response("", { status: 403 }));
   assert.deepEqual(await adapter().storefront("user-token"), {
     status: "unauthorized",
   });
@@ -56,7 +56,7 @@ test("403 is a refused user token, without a retry", async () => {
 
 test("a 401 is retried with the same developer token, and only a count is logged", async (t) => {
   const warn = t.mock.method(Logger.prototype, "warn", () => {});
-  const seen = stubFetch(refused(), storefrontGb());
+  const seen = stubFetch(refused, storefrontGb);
   const result = await adapter().storefront("user-token");
   assert.deepEqual(result, { status: "ok", storefront: "gb" });
   assert.equal(seen.length, 2);
@@ -70,7 +70,7 @@ test("a 401 is retried with the same developer token, and only a count is logged
 test("401 every time re-signs once, then gives up", async (t) => {
   t.mock.method(Logger.prototype, "warn", () => {});
   // Signatures differ each time, so a re-signed token is a new string.
-  const seen = stubFetch(refused());
+  const seen = stubFetch(refused);
   await assert.rejects(adapter().storefront("user-token"), {
     name: "AppleMusicTokenRejectedError",
     message: "Apple Music refused the developer token",

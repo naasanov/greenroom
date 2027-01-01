@@ -14,7 +14,7 @@ import {
 } from "@greenroom/shared";
 import { webUrl } from "../auth/auth.constants.js";
 import { clock } from "../clock/clock.js";
-import { decryptToken, encryptToken } from "../common/token-crypto.js";
+import { encryptToken } from "../common/token-crypto.js";
 import { DRIZZLE } from "../db/db.constants.js";
 import {
   APPLE_MUSIC,
