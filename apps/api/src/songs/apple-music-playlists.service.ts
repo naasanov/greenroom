@@ -53,27 +53,51 @@ export class AppleMusicPlaylistsService {
     userId: string,
     ref: AppleMusicPlaylistRef,
   ): Promise<AppleMusicPlaylistSongs | null> {
+    return this.open(
+      userId,
+      ref,
+      (store, id) => this.appleMusic.catalogPlaylist(store, id),
+      (token, store, id) => this.appleMusic.libraryPlaylist(token, store, id),
+    );
+  }
+
+  /** `read` without the songs, for the cost of one page of them at most. */
+  summary(
+    userId: string,
+    ref: AppleMusicPlaylistRef,
+  ): Promise<{ name: string; trackCount: number | null } | null> {
+    return this.open(
+      userId,
+      ref,
+      (store, id) => this.appleMusic.catalogPlaylistSummary(store, id),
+      (token, store, id) =>
+        this.appleMusic.libraryPlaylistSummary(token, store, id),
+    );
+  }
+
+  private open<T extends { status: "ok" }>(
+    userId: string,
+    ref: AppleMusicPlaylistRef,
+    fromCatalog: (
+      storefront: string,
+      playlistId: string,
+    ) => Promise<T | { status: "not-found" }>,
+    fromLibrary: (
+      userToken: string,
+      storefront: string,
+      playlistId: string,
+    ) => Promise<T | { status: "not-found" } | { status: "unauthorized" }>,
+  ): Promise<T | null> {
     return this.guard(async () => {
       if (ref.kind === "catalog") {
-        const res = await this.appleMusic.catalogPlaylist(
-          ref.storefront,
-          ref.playlistId,
-        );
-        return res.status === "ok"
-          ? { name: res.name, tracks: res.tracks }
-          : null;
+        const res = await fromCatalog(ref.storefront, ref.playlistId);
+        return res.status === "ok" ? res : null;
       }
       const { userToken, storefront } = await this.connections.require(userId);
-      const res = await this.appleMusic.libraryPlaylist(
-        userToken,
-        storefront,
-        ref.playlistId,
-      );
+      const res = await fromLibrary(userToken, storefront, ref.playlistId);
       if (res.status === "unauthorized")
         throw await this.refused(userId, userToken);
-      return res.status === "ok"
-        ? { name: res.name, tracks: res.tracks }
-        : null;
+      return res.status === "ok" ? res : null;
     });
   }
 

@@ -4,9 +4,11 @@ import {
   type AppleMusicAdapter,
   type AppleMusicAddTracksResult,
   type AppleMusicCatalogPlaylistResult,
+  type AppleMusicCatalogSummaryResult,
   type AppleMusicCreatePlaylistResult,
   type AppleMusicLibraryPlaylistResult,
   type AppleMusicLibraryPlaylistsResult,
+  type AppleMusicLibrarySummaryResult,
   type AppleMusicSong,
   type AppleMusicStorefrontResult,
   type AppleMusicTrack,
@@ -42,6 +44,12 @@ export const FAKE_APPLE_MUSIC_WRITE_FAILURES = [
 ] as const;
 export type FakeAppleMusicWriteFailure =
   (typeof FAKE_APPLE_MUSIC_WRITE_FAILURES)[number];
+
+const summary = (playlist: { name: string; tracks: AppleMusicTrack[] }) => ({
+  status: "ok" as const,
+  name: playlist.name,
+  trackCount: playlist.tracks.length,
+});
 
 export class FakeAppleMusicAdapter implements AppleMusicAdapter {
   private available = true;
@@ -128,6 +136,23 @@ export class FakeAppleMusicAdapter implements AppleMusicAdapter {
     return found
       ? { status: "ok", name: found.name, tracks: found.tracks }
       : { status: "not-found" };
+  }
+
+  async libraryPlaylistSummary(
+    userToken: string,
+    storefront: string,
+    playlistId: string,
+  ): Promise<AppleMusicLibrarySummaryResult> {
+    const res = await this.libraryPlaylist(userToken, storefront, playlistId);
+    return res.status === "ok" ? summary(res) : res;
+  }
+
+  async catalogPlaylistSummary(
+    storefront: string,
+    playlistId: string,
+  ): Promise<AppleMusicCatalogSummaryResult> {
+    const res = await this.catalogPlaylist(storefront, playlistId);
+    return res.status === "ok" ? summary(res) : res;
   }
 
   async createPlaylist(

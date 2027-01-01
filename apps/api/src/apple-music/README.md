@@ -11,7 +11,7 @@ MusicKit JS signs the person in from the browser; the API stores the resulting u
 
 `APPLE_MUSIC_KEY_B64` (base64 of the `.p8` file, one line), `APPLE_MUSIC_KEY_ID` and `APPLE_MUSIC_TEAM_ID` are read at startup. With any of them missing or unusable the API logs one warning and `available` is false.
 
-Apple answers a valid developer token with 401 at random, so every call repeats a 401 with jittered backoff, then signs a new token and tries once more. Only then is it a 502; a 401 never removes a connection. The API logs how many 401s each call met.
+Apple answers a valid developer token with 401 at random, so every call repeats a 401 with jittered backoff, then signs a new token and tries once more. An expired user token may also get a 401, so a user-token call that is still refused then reads a catalog storefront with the developer token alone. If that fails too, it is a 502 and the connection stays; if it works, the 401 is treated like a 403. The API logs how many 401s each call met.
 
 ## Export
 
@@ -30,4 +30,4 @@ With fake integrations, connecting never loads MusicKit and any token starting `
 
 ## Import
 
-Reading library playlists uses the same sign-in, through the song import routes (`songs/README.md`). Public catalog playlists need only the server's developer token. A 403 on a library read is judged like a refused write: a sign-in that still reads the storefront lacks a subscription, otherwise it is removed.
+Reading library playlists uses the same sign-in, through the song import routes (`songs/README.md`). Public catalog playlists need only the server's developer token. A 403 (or a 401 put on the user token) on a library read is judged like a refused write: a sign-in that still reads the storefront lacks a subscription, otherwise it is removed.

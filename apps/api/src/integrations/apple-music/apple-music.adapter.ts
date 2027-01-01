@@ -48,6 +48,14 @@ export type AppleMusicCatalogPlaylistResult =
 export type AppleMusicLibraryPlaylistResult =
   AppleMusicCatalogPlaylistResult | { status: "unauthorized" };
 
+/** A playlist without its songs. The count is null when Apple does not say. */
+export type AppleMusicCatalogSummaryResult =
+  | { status: "ok"; name: string; trackCount: number | null }
+  | { status: "not-found" };
+
+export type AppleMusicLibrarySummaryResult =
+  AppleMusicCatalogSummaryResult | { status: "unauthorized" };
+
 export type AppleMusicCreatePlaylistResult =
   { status: "ok"; playlist: AppleMusicPlaylist } | { status: "unauthorized" };
 
@@ -83,6 +91,17 @@ export interface AppleMusicAdapter {
     storefront: string,
     playlistId: string,
   ): Promise<AppleMusicCatalogPlaylistResult>;
+  /** `libraryPlaylist` reduced to name and count, reading at most one page of songs. */
+  libraryPlaylistSummary(
+    userToken: string,
+    storefront: string,
+    playlistId: string,
+  ): Promise<AppleMusicLibrarySummaryResult>;
+  /** `catalogPlaylist` reduced to name and count, reading at most one page of songs. */
+  catalogPlaylistSummary(
+    storefront: string,
+    playlistId: string,
+  ): Promise<AppleMusicCatalogSummaryResult>;
   /** An empty playlist in the user's library. */
   createPlaylist(
     userToken: string,

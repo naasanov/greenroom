@@ -133,12 +133,12 @@ export class ImportsService implements OnModuleInit {
     };
     const apple = this.appleRef(url);
     if (apple) {
-      const playlist = await this.appleMusic.read(userId, apple);
+      const playlist = await this.appleMusic.summary(userId, apple);
       return playlist
         ? {
             status: "importable",
             name: playlist.name,
-            trackCount: playlist.tracks.length,
+            trackCount: playlist.trackCount,
           }
         : invalid;
     }
@@ -170,19 +170,25 @@ export class ImportsService implements OnModuleInit {
   ): Promise<ImportProgress> {
     const apple = this.appleRef(url);
     let data: ImportJobData;
+    let found: { name: string; total: number };
     if (apple) {
       data = { userId, bandId, source: "apple-music", playlist: apple };
+      // The job reads the songs, so this only confirms the playlist opens.
+      const playlist = await this.appleMusic.summary(userId, apple);
+      if (!playlist) throw this.playlistNotFound();
+      found = { name: playlist.name, total: playlist.trackCount ?? 0 };
     } else {
       const playlistId = PLAYLIST_URL_RE.test(url) ? parseSpotifyId(url) : null;
       if (!playlistId) {
         throw new BadRequestException("Not a playlist link");
       }
       data = { userId, bandId, playlistId };
+      const playlist = await this.load(data);
+      found = { name: playlist.name, total: playlist.tracks.length };
     }
-    const playlist = await this.load(data);
     const importId = randomUUID();
-    const progress = this.blank(importId, "queued", playlist.name);
-    progress.total = playlist.tracks.length;
+    const progress = this.blank(importId, "queued", found.name);
+    progress.total = found.total;
     this.remember(importId, bandId, progress);
     try {
       await this.jobs.send<ImportJobData>(PLAYLIST_IMPORT_QUEUE, data, {

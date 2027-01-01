@@ -29,10 +29,16 @@ export type AppleMusicPlaylistRef =
   | { kind: "library"; playlistId: string }
   | { kind: "catalog"; storefront: string; playlistId: string };
 
+const BARE_HOST_RE = /^music\.apple\.com\//i;
+
+/** Also takes a link pasted without its `https://`. */
 export function appleMusicPlaylistRef(
   value: string | null | undefined,
 ): AppleMusicPlaylistRef | null {
-  const url = value ? parseAppleMusicUrl(value) : null;
+  const text = value?.trim();
+  const url = text
+    ? parseAppleMusicUrl(BARE_HOST_RE.test(text) ? `https://${text}` : text)
+    : null;
   if (!url) return null;
   const parts = url.pathname.split("/").filter(Boolean);
   const storefront = /^[a-z]{2}$/.test(parts[0] ?? "") ? parts.shift() : null;

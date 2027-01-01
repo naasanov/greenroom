@@ -68,3 +68,23 @@ test("an Apple failure becomes a plain 502", async (t) => {
     message: "Apple Music is not answering right now",
   });
 });
+
+test("a summary gives the name and count, signing in only for the library", async () => {
+  const { service, asked } = setup();
+  assert.partialDeepStrictEqual(await service.summary("u1", catalog), {
+    name: "Hits",
+    trackCount: 0,
+  });
+  assert.deepEqual(asked, []);
+  assert.partialDeepStrictEqual(await service.summary("u1", library), {
+    name: "Mine",
+    trackCount: 0,
+  });
+  assert.deepEqual(asked, ["u1"]);
+});
+
+test("a refused summary asks the connection service why", async () => {
+  const { apple, service } = setup();
+  apple.setWriteFailure("no-subscription");
+  await assert.rejects(service.summary("u1", library), { message: "refused" });
+});

@@ -232,3 +232,39 @@ test("with Apple Music off its links are not playlist links", async ({
   expect(start.status()).toBe(400);
   await api.dispose();
 });
+
+test("check and import are rate limited, each on its own count", async ({
+  testApi,
+}) => {
+  const api = await apiAs(testApi, USERS.ava.email);
+  const headers = { "x-test-ip": `import-limit-${crypto.randomUUID()}` };
+  const post = (path: string) =>
+    api.post(`${BASE}/${path}`, { data: { url: "not a link" }, headers });
+  for (let i = 0; i < 30; i++) {
+    expect((await post("import/check")).status()).toBe(200);
+  }
+  expect((await post("import/check")).status()).toBe(429);
+  expect((await post("import")).status()).toBe(400);
+  await api.dispose();
+});
+
+test("a playlist link without https is read, and is not one with Apple Music off", async ({
+  testApi,
+}) => {
+  const api = await apiAs(testApi, USERS.ava.email);
+  const bare = CATALOG_LINK.replace("https://", "");
+  expect(await (await check(api, bare)).json()).toMatchObject({
+    status: "importable",
+    name: "Covers",
+  });
+  const resolve = async () =>
+    (
+      await api.post(`${BASE}/resolve`, { data: { input: CATALOG_LINK } })
+    ).json();
+  // e2e-snapshot-read: the resolve call has already answered
+  expect(await resolve()).toMatchObject({ kind: "playlist" });
+  await testApi.setAppleMusicAvailable(false);
+  // e2e-snapshot-read: the resolve call has already answered
+  expect(await resolve()).toMatchObject({ kind: "search", candidates: [] });
+  await api.dispose();
+});

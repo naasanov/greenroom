@@ -35,6 +35,9 @@ const OWNER_ONLY =
 const SPOTIFY_PLAYLIST_RE =
   /spotify:playlist:|open\.spotify\.com\/(?:intl-[a-z]+\/)?playlist\//;
 const APPLE_HOST_RE = /music\.apple\.com/;
+const NEEDS_SUBSCRIPTION =
+  "Reading your playlists needs an active Apple Music subscription.";
+const TOO_MANY = "Too many tries. Wait a minute, then try again.";
 
 function summary(p: ImportProgress): string {
   const parts = [`${p.added} added`];
@@ -97,6 +100,7 @@ function checkMessage(check: PlaylistCheck, invalid: string): string {
 }
 
 function checkFailure(error: unknown): { message: string; retry: boolean } {
+  if (isApiError(error, 429)) return { message: TOO_MANY, retry: true };
   if (isApiError(error, 409)) {
     if (error.code === APPLE_MUSIC_ERROR_CODES.loginRequired) {
       return {
@@ -105,11 +109,7 @@ function checkFailure(error: unknown): { message: string; retry: boolean } {
       };
     }
     if (error.code === APPLE_MUSIC_ERROR_CODES.subscriptionRequired) {
-      return {
-        message:
-          "Reading your playlists needs an active Apple Music subscription.",
-        retry: true,
-      };
+      return { message: NEEDS_SUBSCRIPTION, retry: true };
     }
   }
   return { message: "Couldn't check this link.", retry: true };
@@ -117,6 +117,26 @@ function checkFailure(error: unknown): { message: string; retry: boolean } {
 
 const appleLoginRequired = (e: unknown): boolean =>
   isApiError(e, 409) && e.code === APPLE_MUSIC_ERROR_CODES.loginRequired;
+
+function startFailure(error: unknown): string {
+  if (appleLoginRequired(error)) {
+    return "Connect Apple Music to import this playlist.";
+  }
+  if (
+    isApiError(error, 409) &&
+    error.code === APPLE_MUSIC_ERROR_CODES.subscriptionRequired
+  ) {
+    return NEEDS_SUBSCRIPTION;
+  }
+  if (isApiError(error, 403)) {
+    return "Spotify won't share this playlist with your account. Only playlists you own or collaborate on can be imported.";
+  }
+  if (isApiError(error, 404))
+    return "Can't find this playlist. Check the link.";
+  if (isApiError(error, 400)) return "That doesn't look like a playlist link.";
+  if (isApiError(error, 429)) return TOO_MANY;
+  return "Could not start the import. Please try again.";
+}
 
 function CheckStatus({
   state,
@@ -165,7 +185,8 @@ function ConnectPrompt({
 }: {
   url: string;
   notice?: string;
-  onCancel: () => void;
+  /** Left out when the prompt sits inside the import form. */
+  onCancel?: () => void;
 }) {
   const target = url.trim() ? `?import=${encodeURIComponent(url.trim())}` : "";
   return (
@@ -188,10 +209,15 @@ function ConnectPrompt({
         </p>
       ) : null}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button onClick={() => connectSpotify(`/library${target}`)}>
+        {onCancel ? (
+          <Button type="button" variant="outline" onClick={onCancel}>
+            Cancel
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          onClick={() => connectSpotify(`/library${target}`)}
+        >
           Connect Spotify
         </Button>
       </div>
@@ -285,10 +311,6 @@ function ImportBody({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const error = start.error;
-  const missing = isApiError(error, 404);
-  const forbidden = isApiError(error, 403);
-
   if (importId && data && finished) {
     const failed = data.status === "failed";
     return (
@@ -314,16 +336,15 @@ function ImportBody({
     !apple.isPending &&
     (!appleAvailable || SPOTIFY_PLAYLIST_RE.test(link));
 
-  if (needsLogin || checkNeedsLogin || spotifyMissing) {
-    return (
-      <ConnectPrompt
-        url={url}
-        notice={
-          connectError ? "Couldn't connect Spotify. Try again." : undefined
-        }
-        onCancel={onDone}
-      />
-    );
+  // A check error counts only while the field still shows the link it was for.
+  const askSpotify =
+    needsLogin || (checkCurrent && checkNeedsLogin) || spotifyMissing;
+  const connectNotice = connectError
+    ? "Couldn't connect Spotify. Try again."
+    : undefined;
+  // Spotify is the only source without Apple Music, so the prompt is the dialog.
+  if (askSpotify && !appleAvailable) {
+    return <ConnectPrompt url={url} notice={connectNotice} onCancel={onDone} />;
   }
 
   return (
@@ -354,9 +375,11 @@ function ImportBody({
           setUrl(e.target.value);
           setPicked(null);
           setSkipCheck(false);
+          setNeedsLogin(false);
           start.reset();
         }}
       />
+      {askSpotify ? <ConnectPrompt url={url} notice={connectNotice} /> : null}
       <AppleMusicPicker
         bandId={bandId}
         selectedId={picked?.id ?? null}
@@ -366,10 +389,11 @@ function ImportBody({
           // A picked playlist needs no typing pause before its check.
           setCheckedLink(appleMusicPlaylistUrl(p.id));
           setSkipCheck(false);
+          setNeedsLogin(false);
           start.reset();
         }}
       />
-      {link && !start.isError ? (
+      {askSpotify ? null : link && !start.isError ? (
         checked ? (
           <CheckStatus
             state={checked.status}
@@ -397,26 +421,24 @@ function ImportBody({
           />
         )
       ) : null}
-      {start.isError ? (
+      {start.isError && !askSpotify ? (
         <p
           role="alert"
           data-testid="import-error"
           className="text-sm text-destructive"
         >
-          {appleLoginRequired(error)
-            ? "Connect Apple Music to import this playlist."
-            : forbidden
-              ? "Spotify won't share this playlist with your account. Only playlists you own or collaborate on can be imported."
-              : missing
-                ? "Can't find this playlist. Check the link."
-                : isApiError(error, 400)
-                  ? "That doesn't look like a playlist link."
-                  : "Could not start the import. Please try again."}
+          {startFailure(start.error)}
         </p>
       ) : null}
-      <Button type="submit" size="lg" disabled={!canImport || start.isPending}>
-        <ListMusic /> {start.isPending ? "Starting..." : "Import"}
-      </Button>
+      {askSpotify ? null : (
+        <Button
+          type="submit"
+          size="lg"
+          disabled={!canImport || start.isPending}
+        >
+          <ListMusic /> {start.isPending ? "Starting..." : "Import"}
+        </Button>
+      )}
     </form>
   );
 }

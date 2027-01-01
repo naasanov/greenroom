@@ -92,6 +92,27 @@ test("a Spotify link without Spotify connected still asks to connect it", async 
   await expect(dialog(page).getByTestId("import-connect")).toContainText(
     "Connect Spotify to import playlists",
   );
+  await expect(connectButton(page)).toBeVisible();
+  await linkInput(page).fill(CATALOG_LINK);
+  await expect(dialog(page).getByTestId("import-check")).toContainText(
+    "Covers",
+  );
+  await expect(dialog(page).getByTestId("import-connect")).toHaveCount(0);
+});
+
+test("a subscription that lapses before Import is named", async ({
+  page,
+  testApi,
+}) => {
+  await openImport(page);
+  await connectButton(page).click();
+  await dialog(page).getByRole("button", { name: "Gig Set" }).click();
+  await expect(importButton(page)).toBeEnabled();
+  await testApi.setAppleMusicWriteFailure("no-subscription");
+  await importButton(page).click();
+  await expect(dialog(page).getByTestId("import-error")).toHaveText(
+    "Reading your playlists needs an active Apple Music subscription.",
+  );
 });
 
 test("an Apple Music link that names no playlist is invalid", async ({

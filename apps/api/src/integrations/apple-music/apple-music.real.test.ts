@@ -71,13 +71,70 @@ test("401 every time re-signs once, then gives up", async (t) => {
   t.mock.method(Logger.prototype, "warn", () => {});
   // Signatures differ each time, so a re-signed token is a new string.
   const seen = stubFetch(refused);
-  await assert.rejects(adapter().storefront("user-token"), {
+  await assert.rejects(adapter().searchSongs("gb", "a"), {
     name: "AppleMusicTokenRejectedError",
     message: "Apple Music refused the developer token",
   });
   assert.equal(seen.length, 6);
   assert.equal(new Set(bearers(seen).slice(0, 5)).size, 1);
   assert.notEqual(bearers(seen)[5], bearers(seen)[0]);
+});
+
+/** Refuses every call carrying a user token, and accepts the developer token. */
+const expiredUser = (): { url: string; headers: Headers }[] => {
+  const seen: { url: string; headers: Headers }[] = [];
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    seen.push({ url, headers });
+    return headers.has("music-user-token") ? refused() : storefrontGb();
+  }) as typeof fetch;
+  return seen;
+};
+
+test("a 401 that only a user token gets is a refused sign-in", async (t) => {
+  t.mock.method(Logger.prototype, "warn", () => {});
+  const seen = expiredUser();
+  assert.deepEqual(await adapter().storefront("user-token"), {
+    status: "unauthorized",
+  });
+  assert.equal(seen.length, 7);
+  assert.equal(seen[6]!.url, "https://api.music.apple.com/v1/storefronts/us");
+  assert.equal(seen[6]!.headers.get("music-user-token"), null);
+});
+
+test("every user-token call reports that 401 as unauthorized", async (t) => {
+  t.mock.method(Logger.prototype, "warn", () => {});
+  expiredUser();
+  const apple = adapter();
+  const calls = [
+    apple.libraryPlaylists("user-token"),
+    apple.libraryPlaylist("user-token", "gb", "p.a"),
+    apple.libraryPlaylistSummary("user-token", "gb", "p.a"),
+    apple.createPlaylist("user-token", { name: "Set", description: "d" }),
+    apple.addTracks("user-token", "p.a", ["1"]),
+  ];
+  for (const result of await Promise.all(calls))
+    assert.deepEqual(result, { status: "unauthorized" });
+});
+
+test("a refused developer token never reads as a refused sign-in", async (t) => {
+  t.mock.method(Logger.prototype, "warn", () => {});
+  const seen = stubFetch(refused);
+  await assert.rejects(adapter().storefront("user-token"), {
+    name: "AppleMusicTokenRejectedError",
+  });
+  assert.equal(seen.length, 12);
+});
+
+test("a developer check that errors leaves the sign-in alone", async (t) => {
+  t.mock.method(Logger.prototype, "warn", () => {});
+  globalThis.fetch = (async (_url: string, init?: RequestInit) =>
+    new Headers(init?.headers).has("music-user-token")
+      ? refused()
+      : new Response("", { status: 403 })) as typeof fetch;
+  await assert.rejects(adapter().storefront("user-token"), {
+    name: "AppleMusicTokenRejectedError",
+  });
 });
 
 test("a network error is not treated as a refusal", async () => {
@@ -282,4 +339,80 @@ test("a catalog playlist is read without a user token", async () => {
     seen.map((s) => s.headers.get("music-user-token")),
     [null, null],
   );
+});
+
+const songs = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({
+    id: String(i + 1),
+    type: "songs",
+    attributes: { name: "A", artistName: "B" },
+  }));
+
+test("a summary counts a single page of songs without the music videos", async () => {
+  const seen = stubFetch(named("Mine"), () =>
+    Response.json({
+      data: [
+        librarySong({}),
+        librarySong({}),
+        { id: "v.1", type: "library-music-videos", attributes: {} },
+      ],
+    }),
+  );
+  assert.deepEqual(
+    await adapter().libraryPlaylistSummary("user-token", "gb", "p.a"),
+    { status: "ok", name: "Mine", trackCount: 2 },
+  );
+  assert.equal(seen.length, 2);
+  assert.match(seen[1]!.url, /\/tracks\?limit=100$/);
+});
+
+test("a summary of a long playlist reads one page and takes Apple's total", async () => {
+  for (const [meta, trackCount] of [
+    [{ total: 450 }, 450],
+    [undefined, null],
+    [{ total: "450" }, null],
+  ] as const) {
+    const seen = stubFetch(named("Long"), () =>
+      Response.json({ data: songs(100), next: "/x?offset=100", meta }),
+    );
+    assert.deepEqual(await adapter().catalogPlaylistSummary("us", "pl.a"), {
+      status: "ok",
+      name: "Long",
+      trackCount,
+    });
+    assert.equal(seen.length, 2);
+  }
+});
+
+test("a summary of an empty or missing playlist", async () => {
+  const gone = () => new Response("", { status: 404 });
+  stubFetch(named("Empty"), gone);
+  assert.deepEqual(await adapter().catalogPlaylistSummary("us", "pl.a"), {
+    status: "ok",
+    name: "Empty",
+    trackCount: 0,
+  });
+  stubFetch(gone);
+  assert.deepEqual(await adapter().catalogPlaylistSummary("us", "pl.a"), {
+    status: "not-found",
+  });
+});
+
+test("one deadline covers every page of a playlist read", async () => {
+  let pages = 0;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    init?.signal?.throwIfAborted();
+    if (!url.includes("/tracks")) return named("Endless")();
+    pages += 1;
+    return Response.json({ data: [], next: `/x?offset=${pages * 100}` });
+  }) as typeof fetch;
+  const apple = new RealAppleMusicAdapter(ENV, noWait, {
+    lookupMs: 100,
+    fullReadMs: 100,
+  });
+  await assert.rejects(apple.catalogPlaylist("us", "pl.a"), {
+    name: "TimeoutError",
+  });
+  assert.ok(pages > 1 && pages < 20, `read ${pages} pages`);
 });

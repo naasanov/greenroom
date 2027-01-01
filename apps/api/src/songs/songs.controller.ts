@@ -8,7 +8,9 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from "@nestjs/common";
+import { ThrottlerGuard } from "@nestjs/throttler";
 import {
   checkPlaylistSchema,
   createSongSchema,
@@ -114,6 +116,7 @@ export class SongsController {
 
   @Post("import")
   @HttpCode(202)
+  @UseGuards(ThrottlerGuard)
   startImport(
     @CurrentUser() user: User,
     @CurrentMembership() m: BandMembership,
@@ -124,6 +127,7 @@ export class SongsController {
 
   @Post("import/check")
   @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
   checkImport(
     @CurrentUser() user: User,
     @Body(new ZodPipe(checkPlaylistSchema)) body: CheckPlaylist,

@@ -65,3 +65,21 @@ test("ignores songs, albums and other hosts as playlists", () => {
     assert.equal(appleMusicPlaylistRef(url), null, url);
   }
 });
+
+test("takes a playlist link pasted without https", () => {
+  assert.deepEqual(
+    appleMusicPlaylistRef(" music.apple.com/us/playlist/x/pl.abc "),
+    { kind: "catalog", storefront: "us", playlistId: "pl.abc" },
+  );
+  assert.deepEqual(
+    appleMusicPlaylistRef("Music.Apple.com/library/playlist/p.Ab1"),
+    { kind: "library", playlistId: "p.Ab1" },
+  );
+  for (const url of [
+    "music.apple.com.example.com/us/playlist/x/pl.abc",
+    "example.com/music.apple.com/us/playlist/x/pl.abc",
+    "music.apple.com@example.com/us/playlist/x/pl.abc",
+  ]) {
+    assert.equal(appleMusicPlaylistRef(url), null, url);
+  }
+});
