@@ -514,6 +514,22 @@ export class TestingController {
   }
 
   /** Asks two separate token services at once, as two API processes would. */
+  /** False makes Apple Music behave like a server without its settings. */
+  @Post("apple-music/available")
+  @HttpCode(200)
+  setAppleMusicAvailable(@Body() body: { available: boolean }): { ok: true } {
+    this.registry.appleMusic.setAvailable(body.available);
+    return { ok: true };
+  }
+
+  /** The next Apple Music call fails as if Apple kept refusing the developer token. */
+  @Post("apple-music/refuse-developer-token")
+  @HttpCode(200)
+  refuseAppleMusicDeveloperToken(): { ok: true } {
+    this.registry.appleMusic.refuseDeveloperToken();
+    return { ok: true };
+  }
+
   @Post("songsterr/concurrent-tokens")
   @HttpCode(200)
   async concurrentSongsterrTokens(): Promise<{ tokens: (string | null)[] }> {

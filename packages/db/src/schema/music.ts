@@ -24,6 +24,7 @@ export const songs = pgTable(
     durationSeconds: integer("duration_seconds"),
     spotifyTrackId: text("spotify_track_id"),
     youtubeUrl: text("youtube_url"),
+    appleMusicId: text("apple_music_id"),
     imageUrl: text("image_url"),
     notes: text("notes"),
     createdAt: createdAt(),
