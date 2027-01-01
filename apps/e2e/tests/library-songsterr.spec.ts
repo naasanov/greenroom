@@ -6,7 +6,11 @@ import type { TestApi } from "../src/test-api.js";
 import { apiAs, cards, openLibrary, sheet } from "./library-helpers.js";
 
 const AVA = USERS.ava.email;
+const TAB = (n: number) => `https://www.songsterr.com/a/wsa/fake-tab-s${n}`;
+const PASTED = "https://www.songsterr.com/a/wsa/our-own-bass-tab-s99";
 let seed: BandSeedResult;
+
+test.setTimeout(60_000);
 
 test.beforeEach(async ({ testApi, loginAs }) => {
   seed = await testApi.seed("band");
@@ -27,47 +31,98 @@ async function openSong(page: Page, title: string) {
   await expect(sheet(page).getByTestId("song-view")).toBeVisible();
 }
 
-test("a song shows its Songsterr versions with badges, opening in a new tab", async ({
+const button = (page: Page) => sheet(page).getByTestId("song-tab-link");
+const versions = (page: Page) => page.getByTestId("song-tabs-version");
+
+async function openVersions(page: Page) {
+  await sheet(page).getByTestId("song-tabs-menu").click();
+  await page.getByTestId("song-tabs-versions").click();
+  await expect(versions(page)).toHaveCount(4);
+}
+
+async function paste(page: Page, url: string) {
+  await sheet(page).getByTestId("song-tabs-paste").fill(url);
+  await sheet(page).getByTestId("song-tabs-paste-save").click();
+}
+
+test("one button opens the best match; a picked version is shared with the band", async ({
+  page,
+  testApi,
+  loginAs,
+}) => {
+  await addSong(testApi, "Wonderwall");
+  await openSong(page, "Wonderwall");
+  await expect(button(page)).toHaveAttribute("href", TAB(13));
+  await expect(button(page)).toHaveAttribute("target", "_blank");
+  await expect(button(page)).toHaveAttribute("rel", "noopener noreferrer");
+
+  await openVersions(page);
+  await expect(versions(page).first()).toContainText("Guitar");
+  await expect(versions(page).first()).toContainText("Bass");
+  await expect(versions(page).first()).toContainText("(current)");
+  await versions(page).filter({ hasText: "Fingerstyle" }).click();
+  await expect(button(page)).toHaveAttribute("href", TAB(11));
+
+  await loginAs(USERS.ben.email);
+  await openSong(page, "Wonderwall");
+  await expect(button(page)).toHaveAttribute("href", TAB(11));
+});
+
+test("pasting refuses bad links, and replacing a pasted link asks first", async ({
   page,
   testApi,
 }) => {
   await addSong(testApi, "Wonderwall");
   await openSong(page, "Wonderwall");
-
-  const links = sheet(page).getByTestId("song-tab-link");
-  await expect(links).toHaveCount(3);
-  await expect(links.first()).toContainText("Guitar");
-  await expect(links.first()).toContainText("Bass");
-  await expect(links.nth(1)).toContainText("Wonderwall (Bass Cover)");
-  await expect(links.nth(1)).not.toContainText("Guitar");
-  await expect(links.first()).toHaveAttribute(
-    "href",
-    "https://www.songsterr.com/a/wsa/fake-tab-s13",
+  await sheet(page).getByTestId("song-tabs-menu").click();
+  await page.getByTestId("song-tabs-edit").click();
+  await paste(page, "https://evil.example/a/wsa/x-tab-s1");
+  await expect(sheet(page).getByRole("alert")).toContainText(
+    "doesn't look like a Songsterr tab link",
   );
-  await expect(links.first()).toHaveAttribute("target", "_blank");
-  await expect(links.first()).toHaveAttribute("rel", "noopener noreferrer");
+  await paste(page, PASTED);
+  await expect(button(page)).toHaveAttribute("href", PASTED);
+  await expect(sheet(page).getByTestId("song-tabs-paste")).toHaveCount(0);
+
+  await openVersions(page);
+  await versions(page).filter({ hasText: "Fingerstyle" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("Replace custom link?");
+  await dialog.getByRole("button", { name: "Replace" }).click();
+  await expect(button(page)).toHaveAttribute("href", TAB(11));
+
+  await openVersions(page);
+  await versions(page).filter({ hasText: "Bass Cover" }).click();
+  await expect(button(page)).toHaveAttribute("href", TAB(14));
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});
+
+test("with no match a tab link can be added", async ({ page, testApi }) => {
+  await addSong(testApi, "Nothing Here");
+  await openSong(page, "Nothing Here");
+  await expect(button(page)).toHaveCount(0);
+  await sheet(page).getByTestId("song-tabs-add").click();
+  await paste(page, PASTED);
+  await expect(button(page)).toHaveAttribute("href", PASTED);
 });
 
 test("a slow lookup does not hold back the song", async ({ page, testApi }) => {
   await addSong(testApi, "Wonderwall");
   await testApi.setSongsterr({ searchDelayMs: 4000 });
   await openSong(page, "Wonderwall");
-  await expect(
-    sheet(page)
-      .getByTestId("used-in")
-      .or(sheet(page).getByText("Not in any setlist yet.")),
-  ).toBeVisible();
+  await expect(sheet(page).getByText("Not in any setlist yet.")).toBeVisible();
   await expect(sheet(page).getByTestId("song-tabs")).toHaveCount(0);
-  await expect(sheet(page).getByTestId("song-tab-link")).toHaveCount(3, {
-    timeout: 10_000,
-  });
+  await expect(button(page)).toBeVisible({ timeout: 10_000 });
 });
 
-test("a failed lookup shows nothing", async ({ page, testApi }) => {
+test("without settings and without a saved link nothing shows", async ({
+  page,
+  testApi,
+}) => {
   await addSong(testApi, "Wonderwall");
-  await testApi.setSongsterr({ mode: "failing" });
+  await testApi.setSongsterr({ refreshToken: "" });
   const answered = page.waitForResponse((r) => r.url().endsWith("/songsterr"));
   await openSong(page, "Wonderwall");
-  expect(await (await answered).json()).toEqual({ versions: [] });
+  expect(await (await answered).json()).toMatchObject({ current: null });
   await expect(sheet(page).getByTestId("song-tabs")).toHaveCount(0);
 });

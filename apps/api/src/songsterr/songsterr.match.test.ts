@@ -23,13 +23,14 @@ test("same artist and base title; exact title, then bass, then guitar", () => {
     "Wonderwall",
     "Oasis",
   );
-  assert.deepEqual(ids(out), [4, 3, 1]);
+  assert.deepEqual(ids(out), [4, 3, 1, 5]);
   assert.deepEqual(
     out.map((v) => [v.guitar, v.bass]),
     [
       [false, false],
       [false, true],
       [true, false],
+      [false, false],
     ],
   );
 });
