@@ -345,7 +345,7 @@ export function AppShell({
           />
           <div className="flex-1" />
           {STAGING_ENABLED ? <StagingChangelogButton /> : null}
-          <FeedbackWidget bandId={activeBandId} />
+          <FeedbackWidget />
           <ProfileButton
             {...profile}
             onSettings={onProfileSettings}

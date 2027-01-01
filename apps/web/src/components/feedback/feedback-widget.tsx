@@ -99,7 +99,7 @@ let draft = "";
  * phones) for sending feedback as a GitHub issue. It is non-modal, floats above
  * drawers and dialogs, and only closes via its own controls.
  */
-export function FeedbackWidget({ bandId }: { bandId?: string }) {
+export function FeedbackWidget() {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState(draft);
   const [sending, setSending] = useState(false);
@@ -191,7 +191,6 @@ export function FeedbackWidget({ bandId }: { bandId?: string }) {
       message: text,
       pageUrl: window.location.href.slice(0, 2000),
       userAgent: navigator.userAgent.slice(0, 500),
-      bandId,
       ...(category ? { category } : {}),
       // A ticket takes the place of the area: it already says what this is about.
       ...(onTicket

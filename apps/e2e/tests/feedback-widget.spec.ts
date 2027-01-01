@@ -4,7 +4,7 @@ import { API_URL } from "../src/env.js";
 import { expect, test } from "../src/fixtures.js";
 
 // Mirrors FEEDBACK_MESSAGE_MAX in packages/shared (the e2e package does not depend on it).
-const FEEDBACK_MESSAGE_MAX = 61000;
+const FEEDBACK_MESSAGE_MAX = 61800;
 
 // Spaced words wrap cheaply; one unbroken 61k-character word stalls layout.
 const words = (n: number) =>

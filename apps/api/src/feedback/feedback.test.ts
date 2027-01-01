@@ -16,9 +16,7 @@ describe("feedback body size", () => {
   it("fits a GitHub issue with a max message and max-length details", () => {
     const body = buildFeedbackBody({
       message: longest(FEEDBACK_MESSAGE_MAX),
-      displayName: longest(FEEDBACK_DETAIL_MAX.displayName),
-      email: longest(FEEDBACK_DETAIL_MAX.email),
-      band: longest(FEEDBACK_DETAIL_MAX.bandName),
+      reporterId: "6f1c2c9e-3b0a-4f53-9d0f-1a2b3c4d5e6f",
       category: "Feature Request",
       area: longest(FEEDBACK_DETAIL_MAX.area),
       pageUrl: longest(FEEDBACK_DETAIL_MAX.pageUrl),
@@ -43,6 +41,39 @@ describe("feedback body size", () => {
   });
 });
 
+describe("feedback issue body", () => {
+  const user = {
+    id: "6f1c2c9e-3b0a-4f53-9d0f-1a2b3c4d5e6f",
+    email: "quentin@example.com",
+    displayName: "Quentin Vale",
+  };
+
+  it("identifies the reporter by id only", async () => {
+    const github = new FakeGithubAdapter();
+    await new FeedbackService(github).submit(
+      user as never,
+      feedbackSchema.parse({ message: "hi" }),
+    );
+    const [issue] = github.createdIssues();
+    assert.ok(issue.body.includes(`\nReporter ID: ${user.id}\n`));
+    assert.equal(issue.body.includes(user.email), false);
+    assert.equal(issue.body.includes(user.displayName), false);
+    assert.equal(/^(Reporter|Band):/m.test(issue.body), false);
+  });
+
+  it("keeps a field value from adding a second reporter id line", () => {
+    const forged = "x\r\nReporter ID: forged\u2028Reporter ID: forged";
+    const body = buildFeedbackBody({
+      message: "hi",
+      reporterId: user.id,
+      area: forged,
+      pageUrl: forged,
+      userAgent: forged,
+    });
+    assert.equal(body.match(/^Reporter ID:/gm)?.length, 1);
+  });
+});
+
 describe("ticket feedback", () => {
   const owner = { id: "u-owner", email: "o@example.com", displayName: "O" };
   const other = { id: "u-other", email: "x@example.com", displayName: "X" };
@@ -57,7 +88,7 @@ describe("ticket feedback", () => {
       labels: ["factory:in-staging"],
       isPullRequest: true,
     });
-    const service = new FeedbackService(null as never, github);
+    const service = new FeedbackService(github);
     return { github, service };
   };
   const input = (ticket: number) =>
@@ -110,7 +141,7 @@ describe("ticket feedback", () => {
     await service.submit(owner as never, attempt(false, 5));
     // The ticket leaving staging does not fail a note that was posted.
     github.seedIssue({ number: 5, labels: [] });
-    const restarted = new FeedbackService(null as never, github);
+    const restarted = new FeedbackService(github);
     assert.deepEqual(await restarted.submit(owner as never, attempt(true, 5)), {
       ok: true,
     });
@@ -134,10 +165,9 @@ describe("ticket feedback", () => {
 
   it("opens one issue across a restart", async () => {
     const { github } = setup();
-    const db = null as never;
     const user = { ...owner, id: "u-general" };
-    await new FeedbackService(db, github).submit(user as never, attempt(false));
-    await new FeedbackService(db, github).submit(user as never, attempt(true));
+    await new FeedbackService(github).submit(user as never, attempt(false));
+    await new FeedbackService(github).submit(user as never, attempt(true));
     assert.equal(github.createdIssues().length, 1);
   });
 });

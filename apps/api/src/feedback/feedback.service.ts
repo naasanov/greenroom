@@ -8,8 +8,6 @@ import {
   Logger,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import { and, eq, isNull } from "drizzle-orm";
-import { bands, memberships, type Database } from "@greenroom/db";
 import {
   buildFeedbackBody,
   buildStagingFeedbackComment,
@@ -20,7 +18,6 @@ import {
   type FeedbackResult,
   type User,
 } from "@greenroom/shared";
-import { DRIZZLE } from "../db/db.constants.js";
 import {
   GITHUB,
   GithubNotConfiguredError,
@@ -66,10 +63,7 @@ export class FeedbackService {
     { at: number; result: Promise<FeedbackResult> }
   >();
 
-  constructor(
-    @Inject(DRIZZLE) private readonly db: Database,
-    @Inject(GITHUB) private readonly github: GithubAdapter,
-  ) {}
+  constructor(@Inject(GITHUB) private readonly github: GithubAdapter) {}
 
   /** Records an attempt for the user or throws 429 past the hourly cap. */
   private checkRate(userId: string): void {
@@ -89,22 +83,6 @@ export class FeedbackService {
     }
     recent.push(now);
     this.sent.set(userId, recent);
-  }
-
-  private async bandName(userId: string, bandId?: string) {
-    if (!bandId) return null;
-    const [row] = await this.db
-      .select({ name: bands.name })
-      .from(memberships)
-      .innerJoin(bands, eq(bands.id, memberships.bandId))
-      .where(
-        and(
-          eq(memberships.bandId, bandId),
-          eq(memberships.userId, userId),
-          isNull(memberships.leftAt),
-        ),
-      );
-    return row?.name ?? null;
   }
 
   private async submitTicket(
@@ -206,15 +184,12 @@ export class FeedbackService {
         this.rethrowGithub(e, "Issue lookup failed");
       }
     }
-    const band = await this.bandName(user.id, input.bandId);
     const category = FEEDBACK_CATEGORIES.find(
       (c) => c.value === input.category,
     );
     const body = buildFeedbackBody({
       message: input.message,
-      displayName: user.displayName,
-      email: user.email,
-      band,
+      reporterId: user.id,
       category: category?.label,
       area: input.area,
       pageUrl: input.pageUrl,

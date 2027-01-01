@@ -63,6 +63,7 @@ A web app for a small local band that plays a handful of gigs. The goal is to re
 # Feedback
 - A feedback widget at the top of the app that anyone can submit through — for UI issues or anything missed in the build.
 - Feedback submissions go directly to the GitHub repo as issues — no separate admin interface needed. The widget posts to our backend; the server opens the GitHub issue (keeps GitHub credentials server-side, never client-side). Reuses the existing backend.
+- The repo is public, so an issue carries an anonymous reporter id (matched to a person only in the app database), never a name, email or band (decided 2026-12-31).
 - Note: the overnight autonomous agent that reviews/fixes feedback is NOT part of this design or implementation — it's handled separately elsewhere, and was only mentioned in passing.
 
 # Auth & Onboarding
