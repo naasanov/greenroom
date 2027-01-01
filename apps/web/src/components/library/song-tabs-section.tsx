@@ -30,6 +30,12 @@ import {
   useSongsterrLink,
   useSongsterrVersions,
 } from "@/lib/queries/songsterr";
+import {
+  ActionRow,
+  RowPlaceholder,
+  rowMenuButton,
+  rowTarget,
+} from "./song-action-rows";
 
 /** The song sheet's Songsterr row, laid out like the chords row above it. */
 export function SongTabsSection({
@@ -43,7 +49,8 @@ export function SongTabsSection({
 }) {
   const reference =
     references.map((r) => songsterrTabUrl(r.value)).find(Boolean) ?? "";
-  const link = useSongsterrLink(bandId, song, reference).data;
+  const query = useSongsterrLink(bandId, song, reference);
+  const link = query.data;
   const save = useSetSongsterrLink(bandId, song, reference);
   const [menuOpen, setMenuOpen] = useState(false);
   // A submenu has no room beside the menu on a phone, so the list replaces it.
@@ -59,6 +66,7 @@ export function SongTabsSection({
     menuOpen && link?.enabled === true,
   );
 
+  if (query.isPending) return <RowPlaceholder />;
   if (!link || (!link.current && !link.enabled)) return null;
   const { current } = link;
 
@@ -114,25 +122,27 @@ export function SongTabsSection({
     );
 
   return (
-    <div className="flex flex-col gap-2" data-testid="song-tabs">
+    <div data-testid="song-tabs">
       {current ? (
-        <div className="flex items-center gap-2">
-          <Button asChild size="lg" className="min-w-0 flex-1">
-            <a
-              href={current.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="song-tab-link"
-            >
-              <ListMusic /> Songsterr <ExternalLink />
-            </a>
-          </Button>
+        <ActionRow>
+          <a
+            href={current.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-row-target
+            className={rowTarget}
+            data-testid="song-tab-link"
+          >
+            <ListMusic className="text-muted-foreground" /> Songsterr
+            <ExternalLink className="text-muted-foreground" />
+          </a>
           <DropdownMenu modal={false} onOpenChange={onMenu}>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
-                variant="outline"
-                size="icon-lg"
+                variant="ghost"
+                size="icon-sm"
+                className={rowMenuButton}
                 aria-label="Songsterr options"
                 data-testid="song-tabs-menu"
               >
@@ -181,15 +191,28 @@ export function SongTabsSection({
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
-      ) : null}
+        </ActionRow>
+      ) : (
+        <ActionRow>
+          <button
+            type="button"
+            data-row-target
+            className={`${rowTarget} text-muted-foreground`}
+            data-testid="song-tabs-add"
+            aria-expanded={editing}
+            onClick={() => (editing ? setEditing(false) : openEditor())}
+          >
+            <Plus /> Add Songsterr tab
+          </button>
+        </ActionRow>
+      )}
       {save.isError ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="px-3 pb-3 text-sm text-destructive">
           Couldn&apos;t save the link. Please try again.
         </p>
       ) : null}
       {editing ? (
-        <div className="flex flex-col gap-1 rounded-2xl border bg-card p-3">
+        <div className="flex flex-col gap-1 border-t p-3">
           <div className="flex gap-2">
             <Input
               data-testid="song-tabs-paste"
@@ -217,18 +240,7 @@ export function SongTabsSection({
             </p>
           ) : null}
         </div>
-      ) : current ? null : (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="self-start text-muted-foreground"
-          data-testid="song-tabs-add"
-          onClick={openEditor}
-        >
-          <Plus /> Add Songsterr tab
-        </Button>
-      )}
+      ) : null}
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => !open && setPending(null)}

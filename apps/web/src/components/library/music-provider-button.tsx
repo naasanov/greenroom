@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronDown, ExternalLink } from "lucide-react";
+import { ExternalLink, MoreHorizontal, Settings } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import {
   MUSIC_PROVIDERS,
@@ -18,11 +19,18 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useMe } from "@/lib/queries";
 import { useSetMusicProvider } from "@/lib/queries/music-provider";
 import { useSuggestedReferences } from "@/lib/queries/songs";
+import {
+  ActionRow,
+  RowPlaceholder,
+  rowMenuButton,
+  rowTarget,
+} from "./song-action-rows";
 import { providerSourceUrl } from "./song-utils";
 
 type Hrefs = Record<MusicProvider, string>;
@@ -80,27 +88,38 @@ function OpenItem({
 }
 
 /**
- * Opens the song in the user's music app. Before a choice exists the button
- * asks which app, saves the answer and opens it; afterwards it opens directly,
- * with a menu for the other apps.
+ * The song sheet's music app row. Before a choice exists a tap asks which app,
+ * saves the answer and opens it; afterwards it opens directly, with a menu.
  */
 export function MusicProviderButton({ song }: { song: SongDetail }) {
   const me = useMe();
   const save = useSetMusicProvider();
   const hrefs = useProviderHrefs(song);
+  if (me.isPending) return <RowPlaceholder />;
   if (!me.data) return null;
   const chosen = me.data.musicProvider;
 
   if (!chosen) {
     return (
-      <div className="flex flex-col items-start gap-1">
+      <div>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" data-testid="music-provider-button">
-              <MusicProviderIcon provider={null} /> Open in music app
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-auto min-w-56">
+          <ActionRow>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                data-row-target
+                className={rowTarget}
+                data-testid="music-provider-button"
+              >
+                <MusicProviderIcon
+                  provider={null}
+                  className="text-muted-foreground"
+                />{" "}
+                Open in music app
+              </button>
+            </DropdownMenuTrigger>
+          </ActionRow>
+          <DropdownMenuContent align="start" className="w-auto min-w-56">
             <DropdownMenuLabel>Where do you listen to music?</DropdownMenuLabel>
             {MUSIC_PROVIDERS.map((p) => (
               <OpenItem
@@ -114,7 +133,7 @@ export function MusicProviderButton({ song }: { song: SongDetail }) {
           </DropdownMenuContent>
         </DropdownMenu>
         {save.isError ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="px-3 pb-3 text-sm text-destructive">
             Couldn&apos;t save your music app. The link still opened.
           </p>
         ) : null}
@@ -124,35 +143,46 @@ export function MusicProviderButton({ song }: { song: SongDetail }) {
 
   const others = MUSIC_PROVIDERS.filter((p) => p !== chosen);
   return (
-    <div className="flex self-start" data-testid="music-provider-split">
-      <Button asChild variant="outline" className="rounded-r-none border-r-0">
+    <div data-testid="music-provider-split">
+      <ActionRow>
         <a
           href={hrefs[chosen]}
           {...linkProps}
+          data-row-target
+          className={rowTarget}
+          aria-label={`Open in ${MUSIC_PROVIDER_LABELS[chosen]}`}
           data-testid="music-provider-button"
         >
-          <MusicProviderIcon provider={chosen} /> Open in{" "}
+          <MusicProviderIcon provider={chosen} />{" "}
           {MUSIC_PROVIDER_LABELS[chosen]}
+          <ExternalLink className="text-muted-foreground" />
         </a>
-      </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="outline"
-            size="icon"
-            className="rounded-l-none"
-            aria-label="Open in another music app"
-            data-testid="music-provider-menu"
-          >
-            <ChevronDown />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-auto min-w-56">
-          {others.map((p) => (
-            <OpenItem key={p} provider={p} href={hrefs[p]} />
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className={rowMenuButton}
+              aria-label="Open in another music app"
+              data-testid="music-provider-menu"
+            >
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-auto min-w-56">
+            {others.map((p) => (
+              <OpenItem key={p} provider={p} href={hrefs[p]} />
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href="/settings" data-testid="music-provider-default">
+                <Settings /> Change default app
+              </Link>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ActionRow>
     </div>
   );
 }

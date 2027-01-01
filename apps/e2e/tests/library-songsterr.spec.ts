@@ -116,7 +116,12 @@ test("a slow lookup does not hold back the song", async ({ page, testApi }) => {
   await openSong(page, "Wonderwall");
   await expect(sheet(page).getByText("Not in any setlist yet.")).toBeVisible();
   await expect(sheet(page).getByTestId("song-tabs")).toHaveCount(0);
+  // A placeholder holds the row, so the music app row does not move.
+  const music = sheet(page).getByTestId("music-provider-button");
+  await expect(sheet(page).getByTestId("song-row-pending")).toHaveCount(1);
+  const before = (await music.boundingBox())!;
   await expect(button(page)).toBeVisible({ timeout: 10_000 });
+  expect((await music.boundingBox())!.y).toBeCloseTo(before.y, 0);
 });
 
 test("without settings and without a saved link nothing shows", async ({
