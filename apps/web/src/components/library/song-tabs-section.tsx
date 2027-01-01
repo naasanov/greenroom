@@ -46,6 +46,9 @@ export function SongTabsSection({
   const link = useSongsterrLink(bandId, song, reference).data;
   const save = useSetSongsterrLink(bandId, song, reference);
   const [menuOpen, setMenuOpen] = useState(false);
+  // A submenu has no room beside the menu on a phone, so the list replaces it.
+  const [narrow, setNarrow] = useState(false);
+  const [listing, setListing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [paste, setPaste] = useState("");
   const [pasteError, setPasteError] = useState(false);
@@ -80,6 +83,35 @@ export function SongTabsSection({
     choose(url);
   };
   const versions = picker.data?.versions ?? [];
+  const onMenu = (open: boolean) => {
+    setMenuOpen(open);
+    if (!open) return;
+    setNarrow(window.matchMedia("(max-width: 639px)").matches);
+    setListing(false);
+  };
+  const versionItems =
+    versions.length === 0 ? (
+      <DropdownMenuItem disabled>
+        {picker.isPending ? "Looking on Songsterr..." : "No versions found"}
+      </DropdownMenuItem>
+    ) : (
+      versions.map((v) => (
+        <DropdownMenuItem
+          key={v.songId}
+          data-testid="song-tabs-version"
+          disabled={save.isPending}
+          onSelect={() => pickVersion(v.url)}
+        >
+          {v.url === current?.url ? <Check /> : null}
+          <span className="min-w-0 flex-1 truncate">{v.title}</span>
+          {v.guitar ? <Badge variant="secondary">Guitar</Badge> : null}
+          {v.bass ? <Badge variant="secondary">Bass</Badge> : null}
+          {v.url === current?.url ? (
+            <span className="sr-only"> (current)</span>
+          ) : null}
+        </DropdownMenuItem>
+      ))
+    );
 
   return (
     <div className="flex flex-col gap-2" data-testid="song-tabs">
@@ -95,7 +127,7 @@ export function SongTabsSection({
               <ListMusic /> Songsterr <ExternalLink />
             </a>
           </Button>
-          <DropdownMenu modal={false} onOpenChange={setMenuOpen}>
+          <DropdownMenu modal={false} onOpenChange={onMenu}>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
@@ -111,52 +143,42 @@ export function SongTabsSection({
                 )}
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem
-                data-testid="song-tabs-edit"
-                onSelect={openEditor}
-              >
-                <Pencil /> Edit link
-              </DropdownMenuItem>
-              {link.enabled ? (
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger data-testid="song-tabs-versions">
-                    <Layers /> Change version
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="w-64">
-                    {versions.length === 0 ? (
-                      <DropdownMenuItem disabled>
-                        {picker.isPending
-                          ? "Looking on Songsterr..."
-                          : "No versions found"}
-                      </DropdownMenuItem>
-                    ) : (
-                      versions.map((v) => (
-                        <DropdownMenuItem
-                          key={v.songId}
-                          data-testid="song-tabs-version"
-                          disabled={save.isPending}
-                          onSelect={() => pickVersion(v.url)}
-                        >
-                          {v.url === current.url ? <Check /> : null}
-                          <span className="min-w-0 flex-1 truncate">
-                            {v.title}
-                          </span>
-                          {v.guitar ? (
-                            <Badge variant="secondary">Guitar</Badge>
-                          ) : null}
-                          {v.bass ? (
-                            <Badge variant="secondary">Bass</Badge>
-                          ) : null}
-                          {v.url === current.url ? (
-                            <span className="sr-only"> (current)</span>
-                          ) : null}
-                        </DropdownMenuItem>
-                      ))
-                    )}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-              ) : null}
+            <DropdownMenuContent
+              align="end"
+              className={listing ? "w-[min(18rem,calc(100vw-2rem))]" : "w-48"}
+            >
+              {listing ? (
+                versionItems
+              ) : (
+                <>
+                  <DropdownMenuItem
+                    data-testid="song-tabs-edit"
+                    onSelect={openEditor}
+                  >
+                    <Pencil /> Edit link
+                  </DropdownMenuItem>
+                  {!link.enabled ? null : narrow ? (
+                    <DropdownMenuItem
+                      data-testid="song-tabs-versions"
+                      onSelect={(e) => {
+                        e.preventDefault();
+                        setListing(true);
+                      }}
+                    >
+                      <Layers /> Change version
+                    </DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger data-testid="song-tabs-versions">
+                        <Layers /> Change version
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent className="w-64">
+                        {versionItems}
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                  )}
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

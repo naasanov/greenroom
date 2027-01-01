@@ -38,6 +38,10 @@ async function openVersions(page: Page) {
   await sheet(page).getByTestId("song-tabs-menu").click();
   await page.getByTestId("song-tabs-versions").click();
   await expect(versions(page)).toHaveCount(4);
+  // The whole list is on screen, on a phone too.
+  for (const item of await versions(page).all()) {
+    await expect(item).toBeInViewport({ ratio: 0.99 });
+  }
 }
 
 async function paste(page: Page, url: string) {
