@@ -11,12 +11,14 @@ import {
 } from "@/components/feedback/feedback-ticket";
 import { isApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { ApprovalList } from "./staging-approval";
 import { BUILD_SHA } from "./staging-flag";
 import {
   ChecklistList,
   NoteList,
   usePanelNotes,
   useTicketNotes,
+  type Approval,
   type ChecklistItem,
   type PanelNote,
 } from "./staging-notes";
@@ -65,6 +67,7 @@ function Group({
   canSendFeedback,
   notes,
   checklist,
+  approvals,
   onSendFeedback,
 }: {
   group: ChangelogGroup;
@@ -73,6 +76,8 @@ function Group({
   canSendFeedback: boolean;
   notes: PanelNote[];
   checklist: ChecklistItem[];
+  /** Undefined until the status read answers, so an approved head shows no button. */
+  approvals?: Approval[];
   onSendFeedback: () => void;
 }) {
   const commitsId = useId();
@@ -204,6 +209,9 @@ function Group({
       {checklist.length > 0 ? (
         <ChecklistList items={checklist} showIssue={g.issues.length > 1} />
       ) : null}
+      {canSendFeedback && approvals ? (
+        <ApprovalList group={g} approvals={approvals} checklist={checklist} />
+      ) : null}
       <div
         id={commitsId}
         data-testid="staging-group-commits"
@@ -223,6 +231,7 @@ function Body({
   collapsed,
   notes,
   checklist,
+  approvals,
   onToggle,
   onSendFeedback,
 }: {
@@ -232,6 +241,7 @@ function Body({
   collapsed: ReadonlySet<number>;
   notes: ReadonlyMap<number, PanelNote[]>;
   checklist: readonly ChecklistItem[];
+  approvals?: Approval[];
   onToggle: (pr: number) => void;
   onSendFeedback: () => void;
 }) {
@@ -281,6 +291,7 @@ function Body({
             checklist={checklist.filter((c) =>
               g.issues.some((i) => i.number === c.issue),
             )}
+            approvals={approvals}
             onSendFeedback={onSendFeedback}
           />
         ))
@@ -345,6 +356,7 @@ export default function StagingChangelogPanel({
         collapsed={collapsed}
         notes={notes}
         checklist={listed.data?.checklist ?? []}
+        approvals={listed.data?.approvals}
         onToggle={toggle}
         onSendFeedback={() => onOpenChange(false)}
       />

@@ -1,4 +1,5 @@
 import {
+  STAGING_APPROVAL_MARKER,
   STAGING_CHECKLIST_MARKER,
   STAGING_FEEDBACK_MARKER,
   type FeedbackStatus,
@@ -64,6 +65,16 @@ const quotedText = (lines: string[]) =>
 export function parseChecklistComment(body: string): string | null {
   const lines = body.replace(/\r\n?/g, "\n").split("\n");
   return lines[0] === STAGING_CHECKLIST_MARKER ? quotedText(lines) : null;
+}
+
+const APPROVAL_BUILD_RE = /^- Build: `([0-9a-f]{7,40})`$/;
+
+/** The approved head sha of a prod approval comment, or null for any other comment. */
+export function parseApprovalComment(body: string): string | null {
+  const lines = body.replace(/\r\n?/g, "\n").split("\n");
+  if (lines[0] !== STAGING_APPROVAL_MARKER) return null;
+  const sha = lines.map((l) => APPROVAL_BUILD_RE.exec(l)?.[1]).find(Boolean);
+  return sha ?? null;
 }
 
 /** The note and submission id of a ticket feedback comment, or null for any other comment. */

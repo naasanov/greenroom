@@ -30,9 +30,20 @@ export class StagingService {
     this.cache.clear();
   }
 
-  async changelog(): Promise<StagingChangelogData> {
+  changelog(): Promise<StagingChangelogData> {
+    return this.read(() => this.cache.get());
+  }
+
+  /** A read past the cache, for decisions on a PR head; it also refreshes the cache. */
+  freshChangelog(): Promise<StagingChangelogData> {
+    return this.read(() => this.cache.reload());
+  }
+
+  private async read(
+    from: () => Promise<StagingChangelogData>,
+  ): Promise<StagingChangelogData> {
     try {
-      return await this.cache.get();
+      return await from();
     } catch (e) {
       if (e instanceof GithubNotConfiguredError) {
         throw new ServiceUnavailableException({
