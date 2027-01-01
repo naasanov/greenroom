@@ -20,6 +20,7 @@ export function RightSheet({
   onOpenChange,
   title,
   subtitle,
+  titleHidden = false,
   onPrevious,
   onNext,
   canPrevious = true,
@@ -43,6 +44,8 @@ export function RightSheet({
   onOpenChange: (open: boolean) => void;
   title: string;
   subtitle?: string;
+  /** Fades the visible title out, for a body that shows it large; it stays readable. */
+  titleHidden?: boolean;
   /** Provide either to show the up/down navigation arrows. */
   onPrevious?: () => void;
   onNext?: () => void;
@@ -113,7 +116,14 @@ export function RightSheet({
         >
           <X />
         </Button>
-        <div className="min-w-0 flex-1 px-1">
+        <div
+          data-testid="sheet-title"
+          data-hidden={titleHidden || undefined}
+          className={cn(
+            "min-w-0 flex-1 px-1 transition-opacity duration-200 motion-reduce:transition-none",
+            titleHidden && "pointer-events-none opacity-0 select-none",
+          )}
+        >
           <h2 className="truncate text-base leading-tight font-semibold">
             {title}
           </h2>

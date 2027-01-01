@@ -211,6 +211,20 @@
       "when": 1798453806993,
       "tag": "0029_user_music_provider",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798756724843,
+      "tag": "0030_songsterr",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798760472098,
+      "tag": "0031_song_tab_choices",
+      "breakpoints": true
     }
   ]
 }

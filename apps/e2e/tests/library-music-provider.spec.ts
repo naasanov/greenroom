@@ -98,7 +98,7 @@ test("the first tap asks for a music app, saves it, and opens the link", async (
   await expect(pick).toHaveAttribute("target", "_blank");
   await pick.click();
 
-  await expect(button(page)).toHaveText("Open in YouTube Music");
+  await expect(button(page)).toHaveAccessibleName("Open in YouTube Music");
   await expect(button(page)).toHaveAttribute("href", YT_MUSIC);
   await expect(button(page)).toHaveAttribute("target", "_blank");
   await expect
@@ -113,7 +113,7 @@ test("the first tap asks for a music app, saves it, and opens the link", async (
 
   // The saved choice applies to the next song and survives a reload.
   await page.reload();
-  await expect(button(page)).toHaveText("Open in YouTube Music");
+  await expect(button(page)).toHaveAccessibleName("Open in YouTube Music");
 });
 
 test("the first-use picker opens every app from stored links, with no references", async ({
@@ -161,7 +161,7 @@ test("a song with no links anywhere opens a provider search from its title", asy
   await setProvider(db, "apple-music");
   await openSong(page, "Plain Song");
   await expect(sheet(page).getByTestId("reference-link")).toHaveCount(1);
-  await expect(button(page)).toHaveText("Open in Apple Music");
+  await expect(button(page)).toHaveAccessibleName("Open in Apple Music");
   await expect(button(page)).toHaveAttribute(
     "href",
     "https://music.apple.com/search?term=Plain%20Song",
@@ -170,7 +170,11 @@ test("a song with no links anywhere opens a provider search from its title", asy
     .getByRole("button", { name: "Open in another music app" })
     .click();
   const items = page.getByRole("menu").getByRole("menuitem");
-  await expect(items).toHaveText(["Open in Spotify", "Open in YouTube Music"]);
+  await expect(items).toHaveText([
+    "Open in Spotify",
+    "Open in YouTube Music",
+    "Change default app",
+  ]);
   await expect(items.nth(0)).toHaveAttribute(
     "href",
     "https://open.spotify.com/search/Plain%20Song",
@@ -182,9 +186,9 @@ test("a song with no links anywhere opens a provider search from its title", asy
 });
 
 for (const [provider, label, href] of [
-  ["spotify", "Open in Spotify", SPOTIFY],
-  ["youtube-music", "Open in YouTube Music", YT_MUSIC],
-  ["apple-music", "Open in Apple Music", APPLE],
+  ["spotify", "Spotify", SPOTIFY],
+  ["youtube-music", "YouTube Music", YT_MUSIC],
+  ["apple-music", "Apple Music", APPLE],
 ] as const) {
   test(`the button is labelled and linked for ${provider}`, async ({
     page,
@@ -195,6 +199,7 @@ for (const [provider, label, href] of [
     await setProvider(db, provider);
     await openSong(page, "Label Song");
     await expect(button(page)).toHaveText(label);
+    await expect(button(page)).toHaveAccessibleName(`Open in ${label}`);
     await expect(button(page)).toHaveAttribute("href", href);
     await expect(button(page)).toHaveAttribute("target", "_blank");
   });
@@ -215,7 +220,9 @@ test("the menu opens the same song in another provider", async ({
   await expect(items).toHaveText([
     "Open in YouTube Music",
     "Open in Apple Music",
+    "Change default app",
   ]);
+  await expect(items.last()).toHaveAttribute("href", "/settings");
   const apple = items.filter({ hasText: "Apple Music" });
   await expect(apple).toHaveAttribute("href", APPLE);
   await expect(apple).toHaveAttribute("target", "_blank");
@@ -223,7 +230,7 @@ test("the menu opens the same song in another provider", async ({
   await expect(page.getByRole("menu")).toHaveCount(0);
 
   // Opening another app once does not change the saved preference.
-  await expect(button(page)).toHaveText("Open in Spotify");
+  await expect(button(page)).toHaveAccessibleName("Open in Spotify");
   const [row] = await db
     .select({ p: users.musicProvider })
     .from(users)
@@ -243,7 +250,7 @@ test("the chosen provider opens the backend's stored link, not a reference row",
   await testApi.seedMusicLink(SPOTIFY, { apple_music: APPLE });
   await setProvider(db, "apple-music");
   await openSong(page, "Partial Song");
-  await expect(button(page)).toHaveText("Open in Apple Music");
+  await expect(button(page)).toHaveAccessibleName("Open in Apple Music");
   await expect(button(page)).toHaveAttribute("href", APPLE);
   await expect(button(page)).toHaveAttribute("target", "_blank");
   await expect(sheet(page).getByTestId("reference-link")).toHaveCount(0);
@@ -285,7 +292,7 @@ test("a song with only a stored Spotify track id still gets the button", async (
 }) => {
   await setProvider(db, "spotify");
   await openSong(page, "Skyline Drive");
-  await expect(button(page)).toHaveText("Open in Spotify");
+  await expect(button(page)).toHaveAccessibleName("Open in Spotify");
   await expect(button(page)).toHaveAttribute(
     "href",
     "https://open.spotify.com/track/spotify-track-skyline",

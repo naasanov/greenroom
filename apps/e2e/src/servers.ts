@@ -78,6 +78,10 @@ export async function startWorkerServers(): Promise<() => Promise<void>> {
     DATABASE_URL: TEST_DATABASE_URL,
     INTEGRATIONS_MODE: "fake",
     CHORDS_BANDS: "*",
+    // Read by the Songsterr fake only; no request leaves the API.
+    SONGSTERR_REFRESH_TOKEN: "fake-songsterr-refresh-0",
+    SONGSTERR_CLIENT_ID: "fake-songsterr-client",
+    SONGSTERR_TOKEN_ENDPOINT: "https://www.songsterr.com/fake/token",
     NODE_ENV: "test",
     // Staging flag on so the agent-access specs run; the agent token below is e2e only.
     STAGING: "1",

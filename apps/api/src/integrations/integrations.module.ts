@@ -16,6 +16,8 @@ import { GOOGLE_PLACES } from "./google-places/google-places.adapter.js";
 import { RealGooglePlacesAdapter } from "./google-places/google-places.real.js";
 import { MUSICLINK } from "./musiclink/musiclink.adapter.js";
 import { RealMusicLinkAdapter } from "./musiclink/musiclink.real.js";
+import { SONGSTERR } from "./songsterr/songsterr.adapter.js";
+import { RealSongsterrAdapter } from "./songsterr/songsterr.real.js";
 import { SuggestionLookupState } from "./suggestion-lookup-state.js";
 import { SPOTIFY } from "./spotify/spotify.adapter.js";
 import { RealSpotifyAdapter } from "./spotify/spotify.real.js";
@@ -59,6 +61,7 @@ const providers: Provider[] = [
   bind(YOUTUBE, (r) => r.youtube, RealYoutubeAdapter),
   bind(MUSICLINK, (r) => r.musiclink, RealMusicLinkAdapter),
   bind(ULTIMATE_GUITAR, (r) => r.ultimateGuitar, RealUltimateGuitarAdapter),
+  bind(SONGSTERR, (r) => r.songsterr, RealSongsterrAdapter),
   bind(GITHUB, (r) => r.github, RealGithubAdapter),
   bind(GITHUB_REPO_READER, (r) => r.githubRepo, RealGithubRepoReader),
   bind(EMAIL, (r) => r.email, RealEmailAdapter),
@@ -78,6 +81,7 @@ const providers: Provider[] = [
     YOUTUBE,
     MUSICLINK,
     ULTIMATE_GUITAR,
+    SONGSTERR,
     GITHUB,
     GITHUB_REPO_READER,
     EMAIL,

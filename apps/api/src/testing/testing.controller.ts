@@ -47,8 +47,21 @@ import {
   type RawRepoData,
   FAKE_YOUTUBE_ITEM_FAILURES,
   type FakeYoutubeItemFailure,
+  type FakeSongsterrMode,
+  SONGSTERR,
+  type SongsterrAdapter,
 } from "../integrations/index.js";
+import { SongsterrTokenService } from "../songsterr/songsterr-token.service.js";
+import { songsterrConfig } from "../songsterr/songsterr.config.js";
+import { SongsterrService } from "../songsterr/songsterr.service.js";
 import { StagingService } from "../staging/staging.service.js";
+
+const SONGSTERR_ENV = [
+  "SONGSTERR_REFRESH_TOKEN",
+  "SONGSTERR_CLIENT_ID",
+  "SONGSTERR_TOKEN_ENDPOINT",
+] as const;
+const songsterrEnv = SONGSTERR_ENV.map((k) => [k, process.env[k]] as const);
 
 // To add a control: inject nothing new, read/mutate the fake on `this.registry`,
 // and return plain JSON. Mirror it in apps/e2e/src/test-api.ts.
@@ -70,6 +83,8 @@ export class TestingController {
     private readonly staging: StagingService,
     private readonly adapterHost: HttpAdapterHost,
     private readonly clock: Clock,
+    private readonly songsterr: SongsterrService,
+    @Inject(SONGSTERR) private readonly songsterrAdapter: SongsterrAdapter,
   ) {
     // The postgres.js debug hook sees every statement this process sends.
     this.db.$client.options.debug = (_conn: number, query: string) => {
@@ -95,6 +110,11 @@ export class TestingController {
     clearFeedbackNotesCache();
     this.driveCache.clear();
     this.lookupState.reset();
+    this.songsterr.reset();
+    for (const [k, v] of songsterrEnv) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
     this.inviteQueue.reset();
     this.clock.reset();
     return { ok: true };
@@ -464,6 +484,48 @@ export class TestingController {
       row: row
         ? { links: row.links, fetchedAt: row.fetchedAt.toISOString() }
         : null,
+    };
+  }
+
+  /** Changes how the Songsterr fake behaves, and the refresh token setting ("" unsets it). */
+  @Post("songsterr")
+  @HttpCode(200)
+  setSongsterr(
+    @Body()
+    body: {
+      mode?: FakeSongsterrMode;
+      searchDelayMs?: number;
+      refreshDelayMs?: number;
+      rejectSearches?: number;
+      refreshToken?: string;
+    },
+  ): { ok: true } {
+    this.registry.songsterr.configure(body);
+    if (body.refreshToken !== undefined) {
+      process.env.SONGSTERR_REFRESH_TOKEN = body.refreshToken;
+    }
+    return { ok: true };
+  }
+
+  /** Searches and token refreshes the Songsterr fake received since reset. */
+  @Get("songsterr/calls")
+  songsterrCalls(): { searches: string[]; refreshes: number } {
+    return this.registry.songsterr.calls();
+  }
+
+  /** Asks two separate token services at once, as two API processes would. */
+  @Post("songsterr/concurrent-tokens")
+  @HttpCode(200)
+  async concurrentSongsterrTokens(): Promise<{ tokens: (string | null)[] }> {
+    const config = songsterrConfig();
+    if (!config) throw new BadRequestException("Songsterr is not configured");
+    const service = () =>
+      new SongsterrTokenService(this.db, this.songsterrAdapter);
+    return {
+      tokens: await Promise.all([
+        service().accessToken(config),
+        service().accessToken(config),
+      ]),
     };
   }
 }

@@ -22,6 +22,7 @@ import { LinksModule } from "./links/links.module.js";
 import { PublicCalendarModule } from "./public-calendar/public-calendar.module.js";
 import { LinkPreviewModule } from "./link-preview/link-preview.module.js";
 import { SetlistsModule } from "./setlists/setlists.module.js";
+import { SongsterrModule } from "./songsterr/songsterr.module.js";
 import { SongsModule } from "./songs/songs.module.js";
 import { SpotifyConnectModule } from "./spotify-connect/spotify-connect.module.js";
 import { StagingModule } from "./staging/staging.module.js";
@@ -45,6 +46,7 @@ import { ClockModule } from "./clock/clock.module.js";
     JobsModule,
     SongsModule,
     ChordsModule,
+    SongsterrModule,
     AudioMarkersModule,
     SpotifyConnectModule,
     YoutubeConnectModule,

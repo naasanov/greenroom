@@ -22,3 +22,4 @@ export * from "./audio.js";
 export * from "./audio-loop.js";
 export * from "./staging.js";
 export * from "./staging-link.js";
+export * from "./songsterr.js";
