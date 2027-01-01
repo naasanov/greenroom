@@ -1,0 +1,1 @@
+ALTER TABLE "bands" ADD COLUMN "third_party_lookups" boolean DEFAULT true NOT NULL;

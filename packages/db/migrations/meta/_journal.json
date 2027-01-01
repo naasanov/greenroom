@@ -232,6 +232,13 @@
       "when": 1798777811768,
       "tag": "0032_apple_music",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798844977552,
+      "tag": "0033_third_party_lookups",
+      "breakpoints": true
     }
   ]
 }

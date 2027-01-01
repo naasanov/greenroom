@@ -21,6 +21,7 @@ import {
   type SongsterrLink,
   type SongsterrVersions,
 } from "@greenroom/shared";
+import { ThirdPartyLookupsService } from "../bands/index.js";
 import { clock } from "../clock/clock.js";
 import { DRIZZLE } from "../db/db.constants.js";
 import {
@@ -56,6 +57,7 @@ export class SongsterrService {
     @Inject(DRIZZLE) private readonly db: Database,
     @Inject(SONGSTERR) private readonly songsterr: SongsterrAdapter,
     private readonly tokens: SongsterrTokenService,
+    private readonly lookups: ThirdPartyLookupsService,
   ) {}
 
   /**
@@ -64,7 +66,7 @@ export class SongsterrService {
    */
   async link(bandId: string, songId: string): Promise<SongsterrLink> {
     const song = await this.requireSong(bandId, songId);
-    const config = this.configFor(bandId);
+    const config = await this.configFor(bandId);
     const enabled = !!config;
     const [choice] = await this.db
       .select()
@@ -86,7 +88,8 @@ export class SongsterrService {
 
   async versions(bandId: string, songId: string): Promise<SongsterrVersions> {
     const song = await this.requireSong(bandId, songId);
-    return { versions: await this.matches(song, this.configFor(bandId)) };
+    const config = await this.configFor(bandId);
+    return { versions: await this.matches(song, config) };
   }
 
   /** Saves a picked or pasted tab link. The link is validated and never fetched. */
@@ -121,7 +124,7 @@ export class SongsterrService {
       .values({ songId, ...values })
       .onConflictDoUpdate({ target: songTabChoices.songId, set: values });
     return {
-      enabled: !!this.configFor(bandId),
+      enabled: !!(await this.configFor(bandId)),
       current: { url, title: values.title },
       custom: values.custom,
     };
@@ -133,8 +136,8 @@ export class SongsterrService {
   }
 
   /** The one place that decides whether a band gets lookups; null means it does not. */
-  private configFor(bandId: string): SongsterrConfig | null {
-    void bandId;
+  private async configFor(bandId: string): Promise<SongsterrConfig | null> {
+    if (!(await this.lookups.allowed(bandId))) return null;
     return songsterrConfig();
   }
 

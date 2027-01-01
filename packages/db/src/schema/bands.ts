@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   index,
   integer,
@@ -24,6 +25,8 @@ export const bands = pgTable("bands", {
     .notNull()
     .default({}),
   bookingContact: text("booking_contact"),
+  // Server only, changed in the database: never sent to clients or shown in settings.
+  thirdPartyLookups: boolean("third_party_lookups").notNull().default(true),
   // Opaque token in the public calendar URL; reset by writing a new value.
   publicCalendarToken: text("public_calendar_token")
     .notNull()
