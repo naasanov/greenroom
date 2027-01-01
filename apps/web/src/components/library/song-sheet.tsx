@@ -421,6 +421,7 @@ function SongView({
       {detail ? (
         <ActionCard>
           <SongChordsSection
+            key={`chords-${song.id}`}
             bandId={bandId}
             song={song}
             references={detail.references}

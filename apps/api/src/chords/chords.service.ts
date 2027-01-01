@@ -214,13 +214,19 @@ export class ChordsService {
 
   // ---- writes ----
 
+  /** With createOnly, an existing sheet is returned unchanged. */
   async importSheet(
     bandId: string,
     songId: string,
     url: string,
+    createOnly = false,
   ): Promise<SongChordSheet> {
     await this.requireEnabled(bandId);
     await this.requireSong(bandId, songId);
+    if (createOnly) {
+      const existing = await this.findSheet(songId);
+      if (existing) return this.toDto(existing);
+    }
     const failed = (message: string) =>
       new BadGatewayException({ code: CHORD_ERROR_CODES.failed, message });
 
@@ -259,12 +265,19 @@ export class ChordsService {
       editedAt: null,
       updatedAt: now,
     };
-    const [row] = await this.db
+    const insert = this.db
       .insert(songChordSheets)
-      .values({ songId, ...values })
-      .onConflictDoUpdate({ target: songChordSheets.songId, set: values })
-      .returning();
-    return this.toDto(row!);
+      .values({ songId, ...values });
+    const [row] = await (
+      createOnly
+        ? insert.onConflictDoNothing()
+        : insert.onConflictDoUpdate({
+            target: songChordSheets.songId,
+            set: values,
+          })
+    ).returning();
+    // No row means a createOnly insert lost to a sheet saved during the fetch.
+    return this.toDto(row ?? (await this.requireSheet(songId)));
   }
 
   async save(
@@ -347,12 +360,17 @@ export class ChordsService {
     });
   }
 
-  private async requireSheet(songId: string): Promise<SheetRow> {
+  private async findSheet(songId: string): Promise<SheetRow | undefined> {
     const [row] = await this.db
       .select()
       .from(songChordSheets)
       .where(eq(songChordSheets.songId, songId))
       .limit(1);
+    return row;
+  }
+
+  private async requireSheet(songId: string): Promise<SheetRow> {
+    const row = await this.findSheet(songId);
     if (!row) throw this.noSheet();
     return row;
   }
