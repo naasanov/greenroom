@@ -1,15 +1,24 @@
 import { Logger } from "@nestjs/common";
+import { appleMusicPlaylistUrl } from "@greenroom/shared";
 import { clock } from "../../clock/clock.js";
 import { httpRequest, type HttpOptions } from "../http.js";
 import {
   AppleMusicTokenRejectedError,
-  appleMusicPlaylistUrl,
   type AppleMusicAdapter,
   type AppleMusicAddTracksResult,
+  type AppleMusicCatalogPlaylistResult,
   type AppleMusicCreatePlaylistResult,
+  type AppleMusicLibraryPlaylistResult,
+  type AppleMusicLibraryPlaylistsResult,
   type AppleMusicSong,
   type AppleMusicStorefrontResult,
 } from "./apple-music.adapter.js";
+import {
+  parseCatalogTracks,
+  parseLibraryPlaylists,
+  parseLibraryTracks,
+  resourceName,
+} from "./apple-music.parse.js";
 import {
   DEVELOPER_TOKEN_TTL_SECONDS,
   readAppleMusicConfig,
@@ -33,6 +42,8 @@ const WRITE_HTTP: HttpOptions = {
 // The most ids Apple takes in one catalog lookup, and results in one search.
 const IDS_PER_LOOKUP = 300;
 const SEARCH_LIMIT = 10;
+// The largest page Apple documents for a library playlist's tracks.
+const PAGE_SIZE = 100;
 // Apple answers a valid developer token with 401 at random, and a 401 means the
 // request was refused, so any method can repeat it without doing anything twice.
 const AUTH_ATTEMPTS = 5;
@@ -126,6 +137,56 @@ export class RealAppleMusicAdapter implements AppleMusicAdapter {
     return parseSongs(body.results?.songs?.data);
   }
 
+  async libraryPlaylists(
+    userToken: string,
+  ): Promise<AppleMusicLibraryPlaylistsResult> {
+    const res = await this.pages("/me/library/playlists", {}, userToken);
+    if (res.status === "unauthorized") return res;
+    const data = res.status === "ok" ? res.data : [];
+    return { status: "ok", playlists: parseLibraryPlaylists(data) };
+  }
+
+  async libraryPlaylist(
+    userToken: string,
+    storefront: string,
+    playlistId: string,
+  ): Promise<AppleMusicLibraryPlaylistResult> {
+    const path = `/me/library/playlists/${encodeURIComponent(playlistId)}`;
+    const head = await this.playlistName(path, userToken);
+    if (head.status !== "ok") return head;
+    const tracks = await this.pages(
+      `${path}/tracks`,
+      { include: "catalog" },
+      userToken,
+    );
+    if (tracks.status === "unauthorized") return tracks;
+    // A playlist without songs has no tracks relationship to read.
+    const data = tracks.status === "ok" ? tracks.data : [];
+    return {
+      status: "ok",
+      name: head.name,
+      tracks: parseLibraryTracks(data, storefront),
+    };
+  }
+
+  async catalogPlaylist(
+    storefront: string,
+    playlistId: string,
+  ): Promise<AppleMusicCatalogPlaylistResult> {
+    const path = `/catalog/${storefront}/playlists/${encodeURIComponent(playlistId)}`;
+    const head = await this.playlistName(path, undefined);
+    if (head.status === "not-found") return head;
+    // Without a user token there is nothing Apple can call unauthorized.
+    if (head.status !== "ok") throw this.failure("playlist", 403);
+    const tracks = await this.pages(`${path}/tracks`, {}, undefined);
+    const data = tracks.status === "ok" ? tracks.data : [];
+    return {
+      status: "ok",
+      name: head.name,
+      tracks: parseCatalogTracks(data, storefront),
+    };
+  }
+
   async createPlaylist(
     userToken: string,
     input: { name: string; description: string },
@@ -183,6 +244,72 @@ export class RealAppleMusicAdapter implements AppleMusicAdapter {
     if (!res.ok) throw this.failure("song lookup", res.status);
     const body = (await res.json()) as { data?: unknown };
     return parseSongs(body.data);
+  }
+
+  private async playlistName(
+    path: string,
+    userToken: string | undefined,
+  ): Promise<
+    | { status: "ok"; name: string }
+    | { status: "not-found" }
+    | { status: "unauthorized" }
+  > {
+    const res = await this.request(path, userToken, {}, HTTP);
+    if (res.status === 404 || res.status === 400) {
+      await res.body?.cancel();
+      return { status: "not-found" };
+    }
+    if (res.status === 403 && userToken) return { status: "unauthorized" };
+    if (!res.ok) throw this.failure("playlist", res.status);
+    const body = (await res.json()) as { data?: unknown };
+    const name = resourceName(body.data);
+    return name === null ? { status: "not-found" } : { status: "ok", name };
+  }
+
+  /**
+   * Every resource of a paged list; `not-found` when the first page is a 404.
+   * Only the offset is taken from `next`, so the host and query stay ours.
+   */
+  private async pages(
+    path: string,
+    params: Record<string, string>,
+    userToken: string | undefined,
+  ): Promise<
+    | { status: "ok"; data: unknown[] }
+    | { status: "not-found" }
+    | { status: "unauthorized" }
+  > {
+    const data: unknown[] = [];
+    let offset = 0;
+    for (;;) {
+      const query = new URLSearchParams({
+        ...params,
+        limit: String(PAGE_SIZE),
+        ...(offset ? { offset: String(offset) } : {}),
+      });
+      const res = await this.request(
+        `${path}?${query}`,
+        userToken,
+        {},
+        HTTP,
+      );
+      if (res.status === 404 && offset === 0) {
+        await res.body?.cancel();
+        return { status: "not-found" };
+      }
+      if (res.status === 403 && userToken) return { status: "unauthorized" };
+      if (!res.ok) throw this.failure("playlist page", res.status);
+      const body = (await res.json()) as { data?: unknown; next?: unknown };
+      if (Array.isArray(body.data)) data.push(...(body.data as unknown[]));
+      if (typeof body.next !== "string") return { status: "ok", data };
+      const next = Number(
+        new URLSearchParams(body.next.split("?")[1]).get("offset"),
+      );
+      // A page that cannot be followed fails rather than importing half a list.
+      if (!Number.isInteger(next) || next <= offset)
+        throw new Error("Apple Music returned an unreadable next page");
+      offset = next;
+    }
   }
 
   /**

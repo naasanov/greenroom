@@ -1,11 +1,15 @@
+import { appleMusicPlaylistUrl } from "@greenroom/shared";
 import {
   AppleMusicTokenRejectedError,
-  appleMusicPlaylistUrl,
   type AppleMusicAdapter,
   type AppleMusicAddTracksResult,
+  type AppleMusicCatalogPlaylistResult,
   type AppleMusicCreatePlaylistResult,
+  type AppleMusicLibraryPlaylistResult,
+  type AppleMusicLibraryPlaylistsResult,
   type AppleMusicSong,
   type AppleMusicStorefrontResult,
+  type AppleMusicTrack,
 } from "./apple-music.adapter.js";
 
 /** Every user token the fake accepts starts with this; the web app's fake connect makes them. */
@@ -23,7 +27,14 @@ export interface FakeAppleMusicPlaylist {
   songIds: string[];
 }
 
-/** What goes wrong with library writes until reset. */
+/** A playlist the fake can be asked to import. */
+export interface FakeAppleMusicSource {
+  id: string;
+  name: string;
+  tracks: AppleMusicTrack[];
+}
+
+/** What goes wrong until reset. `expired` and `no-subscription` refuse library reads too. */
 export const FAKE_APPLE_MUSIC_WRITE_FAILURES = [
   "expired",
   "no-subscription",
@@ -38,6 +49,8 @@ export class FakeAppleMusicAdapter implements AppleMusicAdapter {
   private catalog: FakeAppleMusicSong[] = [];
   private playlists: FakeAppleMusicPlaylist[] = [];
   private writeFailure: FakeAppleMusicWriteFailure | null = null;
+  private library: FakeAppleMusicSource[] = [];
+  private shared: (FakeAppleMusicSource & { storefront: string })[] = [];
 
   configured(): boolean {
     return this.available;
@@ -80,6 +93,43 @@ export class FakeAppleMusicAdapter implements AppleMusicAdapter {
     return this.catalog.filter((s) => wanted.includes(s.name.toLowerCase()));
   }
 
+  async libraryPlaylists(
+    userToken: string,
+  ): Promise<AppleMusicLibraryPlaylistsResult> {
+    this.refuseIfAsked();
+    if (!(await this.canWrite(userToken))) return { status: "unauthorized" };
+    return {
+      status: "ok",
+      playlists: this.library.map(({ id, name }) => ({ id, name })),
+    };
+  }
+
+  async libraryPlaylist(
+    userToken: string,
+    _storefront: string,
+    playlistId: string,
+  ): Promise<AppleMusicLibraryPlaylistResult> {
+    this.refuseIfAsked();
+    if (!(await this.canWrite(userToken))) return { status: "unauthorized" };
+    const found = this.library.find((p) => p.id === playlistId);
+    return found
+      ? { status: "ok", name: found.name, tracks: found.tracks }
+      : { status: "not-found" };
+  }
+
+  async catalogPlaylist(
+    storefront: string,
+    playlistId: string,
+  ): Promise<AppleMusicCatalogPlaylistResult> {
+    this.refuseIfAsked();
+    const found = this.shared.find(
+      (p) => p.id === playlistId && p.storefront === storefront,
+    );
+    return found
+      ? { status: "ok", name: found.name, tracks: found.tracks }
+      : { status: "not-found" };
+  }
+
   async createPlaylist(
     userToken: string,
     input: { name: string; description: string },
@@ -117,6 +167,18 @@ export class FakeAppleMusicAdapter implements AppleMusicAdapter {
     this.catalog.push(...songs);
   }
 
+  /** Test control: adds a playlist to the fake user's library. */
+  addLibraryPlaylist(playlist: FakeAppleMusicSource): void {
+    this.library.push(playlist);
+  }
+
+  /** Test control: adds a public playlist to one store. */
+  addCatalogPlaylist(
+    playlist: FakeAppleMusicSource & { storefront: string },
+  ): void {
+    this.shared.push(playlist);
+  }
+
   /** Test control: `null` clears the failure. */
   setWriteFailure(failure: FakeAppleMusicWriteFailure | null): void {
     this.writeFailure = failure;
@@ -138,6 +200,8 @@ export class FakeAppleMusicAdapter implements AppleMusicAdapter {
     this.catalog = [];
     this.playlists = [];
     this.writeFailure = null;
+    this.library = [];
+    this.shared = [];
   }
 
   private async canWrite(userToken: string): Promise<boolean> {

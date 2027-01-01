@@ -27,3 +27,7 @@ Each song is matched by its own Apple Music id or "Apple Music" reference, then 
 | 502 | Apple failed. With `playlistId`, `playlistUrl` and `exported` when a playlist was already created |
 
 With fake integrations, connecting never loads MusicKit and any token starting `fake-music-user-` is accepted.
+
+## Import
+
+Reading library playlists uses the same sign-in, through the song import routes (`songs/README.md`). Public catalog playlists need only the server's developer token. A 403 on a library read is judged like a refused write: a sign-in that still reads the storefront lacks a subscription, otherwise it is removed.

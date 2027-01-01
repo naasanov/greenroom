@@ -248,6 +248,23 @@ export class TestApi {
     await this.call("post", "apple-music/songs", { data: { songs } });
   }
 
+  /** Adds a playlist to the Apple Music fake: public with a `storefront`, else the user's own. */
+  async addAppleMusicPlaylist(playlist: {
+    id: string;
+    name: string;
+    storefront?: string;
+    tracks: {
+      catalogId: string | null;
+      name: string;
+      artistName: string | null;
+      durationMs: number | null;
+      artworkUrl: string | null;
+      url: string | null;
+    }[];
+  }): Promise<void> {
+    await this.call("post", "apple-music/playlists", { data: playlist });
+  }
+
   /** Playlists created in the Apple Music fake by export, in creation order. */
   async appleMusicCreatedPlaylists(): Promise<
     { id: string; name: string; description: string; songIds: string[] }[]

@@ -1,9 +1,15 @@
 "use client";
 
 import { Check, ListMusic } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { ImportProgress, PlaylistCheck } from "@greenroom/shared";
-import { SONG_ERROR_CODES } from "@greenroom/shared";
+import {
+  APPLE_MUSIC_ERROR_CODES,
+  SONG_ERROR_CODES,
+  appleMusicPlaylistRef,
+  appleMusicPlaylistUrl,
+} from "@greenroom/shared";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,16 +20,21 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { isApiError } from "@/lib/api";
+import { appleMusicKey, useAppleMusicStatus } from "@/lib/queries/apple-music";
 import { connectSpotify, useSpotifyStatus } from "@/lib/queries/spotify";
 import {
   useImportProgress,
   usePlaylistCheck,
   useStartImport,
 } from "@/lib/queries/songs";
+import { AppleMusicPicker, type PickedPlaylist } from "./apple-music-picker";
 
 const CHECK_DEBOUNCE_MS = 350;
 const OWNER_ONLY =
   "Only playlists you own or collaborate on can be imported. Spotify doesn't share the songs of other playlists.";
+const SPOTIFY_PLAYLIST_RE =
+  /spotify:playlist:|open\.spotify\.com\/(?:intl-[a-z]+\/)?playlist\//;
+const APPLE_HOST_RE = /music\.apple\.com/;
 
 function summary(p: ImportProgress): string {
   const parts = [`${p.added} added`];
@@ -62,7 +73,16 @@ function Progress({ progress }: { progress: ImportProgress | undefined }) {
   );
 }
 
-function checkMessage(check: PlaylistCheck): string {
+/** What the dialog says about a link no provider accepts. */
+function invalidMessage(link: string, apple: boolean): string {
+  if (!apple) return "Invalid link. Paste a link to a Spotify playlist.";
+  if (APPLE_HOST_RE.test(link)) {
+    return "Invalid link. Paste a link to an Apple Music playlist.";
+  }
+  return "Invalid link. Paste a link to a Spotify or Apple Music playlist.";
+}
+
+function checkMessage(check: PlaylistCheck, invalid: string): string {
   if (check.status === "importable") {
     const count =
       check.trackCount === null
@@ -73,8 +93,30 @@ function checkMessage(check: PlaylistCheck): string {
   if (check.status === "metadata-only") {
     return `${check.name ? `"${check.name}" can't be imported. ` : ""}${OWNER_ONLY}`;
   }
-  return "Invalid link. Paste a link to a Spotify playlist.";
+  return invalid;
 }
+
+function checkFailure(error: unknown): { message: string; retry: boolean } {
+  if (isApiError(error, 409)) {
+    if (error.code === APPLE_MUSIC_ERROR_CODES.loginRequired) {
+      return {
+        message: "Connect Apple Music to import this playlist.",
+        retry: false,
+      };
+    }
+    if (error.code === APPLE_MUSIC_ERROR_CODES.subscriptionRequired) {
+      return {
+        message:
+          "Reading your playlists needs an active Apple Music subscription.",
+        retry: true,
+      };
+    }
+  }
+  return { message: "Couldn't check this link.", retry: true };
+}
+
+const appleLoginRequired = (e: unknown): boolean =>
+  isApiError(e, 409) && e.code === APPLE_MUSIC_ERROR_CODES.loginRequired;
 
 function CheckStatus({
   state,
@@ -180,9 +222,15 @@ function ImportBody({
   const status = useSpotifyStatus();
   const [needsLogin, setNeedsLogin] = useState(connectError);
   const startedRef = useRef(false);
+  const qc = useQueryClient();
+  const apple = useAppleMusicStatus();
+  const appleAvailable = apple.data?.available === true;
+  const appleConnected = apple.data?.connected === true;
+  const [picked, setPicked] = useState<PickedPlaylist | null>(null);
 
   // The check runs for the link as it stood after a short pause in typing.
-  const link = url.trim();
+  const link = picked ? appleMusicPlaylistUrl(picked.id) : url.trim();
+  const appleLink = appleMusicPlaylistRef(link) !== null;
   const [checkedLink, setCheckedLink] = useState(link);
   useEffect(() => {
     if (link === checkedLink) return;
@@ -202,6 +250,19 @@ function ImportBody({
   const checked = checkCurrent ? check.data : undefined;
   const canImport = checked?.status === "importable";
 
+  const refreshApple = () =>
+    void qc.invalidateQueries({ queryKey: appleMusicKey, exact: true });
+  const checkLostApple = appleLoginRequired(check.error);
+  useEffect(() => {
+    if (checkLostApple) refreshApple();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkLostApple]);
+  // A library link checked before connecting is checked again afterwards.
+  useEffect(() => {
+    if (appleConnected && appleLoginRequired(check.error)) void check.refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appleConnected]);
+
   const begin = (value: string) =>
     start.mutate(value, {
       onSuccess: (p) => setImportId(p.importId),
@@ -214,6 +275,7 @@ function ImportBody({
         ) {
           setNeedsLogin(true);
         }
+        if (appleLoginRequired(e)) refreshApple();
       },
     });
   useEffect(() => {
@@ -246,7 +308,13 @@ function ImportBody({
 
   if (importId) return <Progress progress={data} />;
 
-  if (needsLogin || checkNeedsLogin || status.data?.connected === false) {
+  // With Apple Music on offer, only a Spotify link asks for a Spotify login.
+  const spotifyMissing =
+    status.data?.connected === false &&
+    !apple.isPending &&
+    (!appleAvailable || SPOTIFY_PLAYLIST_RE.test(link));
+
+  if (needsLogin || checkNeedsLogin || spotifyMissing) {
     return (
       <ConnectPrompt
         url={url}
@@ -260,41 +328,73 @@ function ImportBody({
 
   return (
     <form
-      className="flex flex-col gap-3"
+      className="flex min-w-0 flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!url.trim() || !canImport) return;
-        if (status.data && !status.data.connected) {
+        if (!link || !canImport) return;
+        if (!appleLink && status.data && !status.data.connected) {
           setNeedsLogin(true);
           return;
         }
-        begin(url.trim());
+        begin(link);
       }}
     >
       <Input
         autoFocus
         aria-label="Playlist link"
-        placeholder="https://open.spotify.com/playlist/..."
+        placeholder={
+          appleAvailable
+            ? "Paste a playlist link"
+            : "https://open.spotify.com/playlist/..."
+        }
         autoComplete="off"
         autoCapitalize="none"
         value={url}
         onChange={(e) => {
           setUrl(e.target.value);
+          setPicked(null);
+          setSkipCheck(false);
+          start.reset();
+        }}
+      />
+      <AppleMusicPicker
+        bandId={bandId}
+        selectedId={picked?.id ?? null}
+        onPick={(p) => {
+          setPicked(p);
+          setUrl("");
+          // A picked playlist needs no typing pause before its check.
+          setCheckedLink(appleMusicPlaylistUrl(p.id));
           setSkipCheck(false);
           start.reset();
         }}
       />
       {link && !start.isError ? (
         checked ? (
-          <CheckStatus state={checked.status} message={checkMessage(checked)} />
+          <CheckStatus
+            state={checked.status}
+            message={checkMessage(
+              checked,
+              picked
+                ? "Can't find this playlist."
+                : invalidMessage(link, appleAvailable),
+            )}
+          />
         ) : checkCurrent && check.isError ? (
           <CheckStatus
             state="error"
-            message="Couldn't check this link."
-            onRetry={() => void check.refetch()}
+            message={checkFailure(check.error).message}
+            onRetry={
+              checkFailure(check.error).retry
+                ? () => void check.refetch()
+                : undefined
+            }
           />
         ) : (
-          <CheckStatus state="checking" message="Checking link..." />
+          <CheckStatus
+            state="checking"
+            message={picked ? "Checking playlist..." : "Checking link..."}
+          />
         )
       ) : null}
       {start.isError ? (
@@ -303,12 +403,14 @@ function ImportBody({
           data-testid="import-error"
           className="text-sm text-destructive"
         >
-          {forbidden
+          {appleLoginRequired(error)
+            ? "Connect Apple Music to import this playlist."
+            : forbidden
             ? "Spotify won't share this playlist with your account. Only playlists you own or collaborate on can be imported."
             : missing
               ? "Can't find this playlist. Check the link."
               : isApiError(error, 400)
-                ? "That doesn't look like a Spotify playlist link."
+                ? "That doesn't look like a playlist link."
                 : "Could not start the import. Please try again."}
         </p>
       ) : null}
@@ -337,6 +439,7 @@ export function ImportDialog({
   /** Opens on the connect prompt with a failed-connection notice. */
   connectError?: boolean;
 }) {
+  const apple = useAppleMusicStatus().data?.available === true;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -345,8 +448,10 @@ export function ImportDialog({
             Import playlist
           </DialogTitle>
           <DialogDescription>
-            Paste a Spotify playlist link to add its songs. Songs already in
-            your library are skipped.
+            {apple
+              ? "Paste a Spotify or Apple Music playlist link, or pick one from your Apple Music library. "
+              : "Paste a Spotify playlist link to add its songs. "}
+            Songs already in your library are skipped.
           </DialogDescription>
         </DialogHeader>
         {open ? (

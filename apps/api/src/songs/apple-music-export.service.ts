@@ -206,7 +206,7 @@ export class AppleMusicExportService {
     userId: string,
     connection: AppleMusicConnection,
   ): Promise<HttpException> {
-    return this.connections.refusedWrite(userId, connection.userToken);
+    return this.connections.refused(userId, connection.userToken);
   }
 
   private toHttpError(err: unknown): HttpException {

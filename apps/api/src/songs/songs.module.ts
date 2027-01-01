@@ -3,6 +3,7 @@ import { AppleMusicModule } from "../apple-music/index.js";
 import { BandsModule } from "../bands/bands.module.js";
 import { SpotifyConnectModule } from "../spotify-connect/spotify-connect.module.js";
 import { AppleMusicExportService } from "./apple-music-export.service.js";
+import { AppleMusicPlaylistsService } from "./apple-music-playlists.service.js";
 import { ExportService } from "./export.service.js";
 import { ImportsService } from "./imports.service.js";
 import { ReferenceSuggestionsService } from "./reference-suggestions.service.js";
@@ -28,6 +29,7 @@ import { SongsService } from "./songs.service.js";
     ExportService,
     YoutubeExportService,
     AppleMusicExportService,
+    AppleMusicPlaylistsService,
     ReferenceSuggestionsService,
   ],
   exports: [

@@ -58,7 +58,7 @@ function setup(rows: Parameters<typeof stubDb>[0] = {}) {
   const refused: string[] = [];
   const connections = {
     require: async () => ({ userToken: TOKEN, storefront: "us" }),
-    refusedWrite: async (userId: string) => {
+    refused: async (userId: string) => {
       refused.push(userId);
       return new HttpException({ code: "REFUSED" }, 409);
     },

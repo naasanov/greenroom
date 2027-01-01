@@ -1,5 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
+  appleMusicPlaylistRef,
   isSpotifyShortLink,
   spotifyTrackUrl,
   type ResolveResult,
@@ -36,7 +37,7 @@ export class SmartAddService {
 
   async resolve(bandId: string, rawInput: string): Promise<ResolveResult> {
     const input = await this.expandShortLink(rawInput.trim());
-    if (SPOTIFY_PLAYLIST_RE.test(input)) {
+    if (SPOTIFY_PLAYLIST_RE.test(input) || appleMusicPlaylistRef(input)) {
       return { kind: "playlist", candidates: [] };
     }
     const index = await this.songs.index(bandId);

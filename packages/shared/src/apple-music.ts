@@ -28,6 +28,11 @@ export const connectAppleMusicSchema = z.object({
 });
 export type ConnectAppleMusic = z.infer<typeof connectAppleMusicSchema>;
 
+/** The signed-in person's library playlists, as the import dialog lists them. */
+export interface AppleMusicLibraryPlaylists {
+  playlists: { id: string; name: string }[];
+}
+
 export interface AppleMusicExportResult {
   playlistId: string;
   playlistUrl: string;

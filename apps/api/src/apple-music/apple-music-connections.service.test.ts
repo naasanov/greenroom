@@ -96,7 +96,7 @@ async function refusal(
   const apple = new FakeAppleMusicAdapter();
   apple.setWriteFailure(failure);
   const { writes, db } = oneRowDb(stored);
-  const error = await new AppleMusicConnectionsService(db, apple).refusedWrite(
+  const error = await new AppleMusicConnectionsService(db, apple).refused(
     "u1",
     used,
   );

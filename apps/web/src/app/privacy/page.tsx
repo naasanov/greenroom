@@ -24,7 +24,7 @@ export default function PrivacyPage() {
         Privacy Policy
       </h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        Last updated October 26, 2026
+        Last updated January 1, 2027
       </p>
 
       <div className="mt-8 space-y-8 leading-relaxed text-foreground/90 [&_h2]:mb-2 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-foreground [&_p+p]:mt-3">
@@ -86,8 +86,13 @@ export default function PrivacyPage() {
           <h2>Apple Music</h2>
           <p>
             If you connect Apple Music, Greenroom stores that sign-in,
-            encrypted, to save playlists to your library. Disconnecting in
-            settings deletes it.
+            encrypted, to save playlists to your library and to read your
+            playlists when you import one. Disconnecting in settings deletes it.
+          </p>
+          <p>
+            The import dialog lists your playlist names. From a playlist you
+            import, Greenroom keeps each song&apos;s title, artist, length,
+            cover and Apple Music link, which your band can see.
           </p>
         </section>
 

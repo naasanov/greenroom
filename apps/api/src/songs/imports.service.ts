@@ -12,6 +12,8 @@ import {
 import { songLinks, songs, type Database } from "@greenroom/db";
 import {
   SONG_ERROR_CODES,
+  appleMusicPlaylistRef,
+  type AppleMusicPlaylistRef,
   type ImportProgress,
   type ImportStatus,
   type PlaylistCheck,
@@ -23,19 +25,36 @@ import {
   type SpotifyAdapter,
   type SpotifyPlaylistResult,
   type SpotifyTrack,
+  type AppleMusicTrack,
 } from "../integrations/index.js";
 import { JobsService } from "../jobs/index.js";
 import { SpotifyConnectionsService } from "../spotify-connect/index.js";
+import { AppleMusicPlaylistsService } from "./apple-music-playlists.service.js";
 import { SongIndex } from "./song-match.js";
 import { SongsService } from "./songs.service.js";
 import { clock } from "../clock/clock.js";
 
 export const PLAYLIST_IMPORT_QUEUE = "songs-playlist-import";
 
-interface ImportJobData {
-  userId: string;
-  bandId: string;
-  playlistId: string;
+type ImportJobData = { userId: string; bandId: string } & (
+  | { source?: "spotify"; playlistId: string }
+  | { source: "apple-music"; playlist: AppleMusicPlaylistRef }
+);
+
+/** One playlist entry as the library stores it. */
+interface ImportTrack {
+  title: string;
+  artist: string | null;
+  durationSeconds: number | null;
+  imageUrl: string | null;
+  spotifyTrackId: string | null;
+  appleMusicId: string | null;
+  link: { label: string; value: string } | null;
+}
+
+interface SourcePlaylist {
+  name: string;
+  tracks: ImportTrack[];
 }
 
 type Counters = Pick<
@@ -52,6 +71,29 @@ const PLAYLIST_URL_RE =
 const NOT_READABLE_MESSAGE =
   "Only playlists you own or collaborate on can be imported";
 const MEMORY_TTL_MS = 60 * 60 * 1000;
+// The longest title and artist the song form accepts.
+const TEXT_MAX = 300;
+
+const fromSpotify = (t: SpotifyTrack): ImportTrack => ({
+  title: t.title,
+  artist: t.artists.join(", ") || null,
+  durationSeconds: Math.round(t.durationMs / 1000),
+  imageUrl: t.albumArtUrl,
+  spotifyTrackId: t.id,
+  appleMusicId: null,
+  link: { label: "Spotify", value: t.url },
+});
+
+const fromAppleMusic = (t: AppleMusicTrack): ImportTrack => ({
+  title: t.name.slice(0, TEXT_MAX),
+  artist: t.artistName?.slice(0, TEXT_MAX) ?? null,
+  durationSeconds:
+    t.durationMs === null ? null : Math.round(t.durationMs / 1000),
+  imageUrl: t.artworkUrl,
+  spotifyTrackId: null,
+  appleMusicId: t.catalogId,
+  link: t.url ? { label: "Apple Music", value: t.url } : null,
+});
 
 /**
  * Runs playlist imports as pg-boss jobs. Live counters sit in process memory;
@@ -71,6 +113,7 @@ export class ImportsService implements OnModuleInit {
     private readonly jobs: JobsService,
     private readonly songs: SongsService,
     private readonly connections: SpotifyConnectionsService,
+    private readonly appleMusic: AppleMusicPlaylistsService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -83,12 +126,23 @@ export class ImportsService implements OnModuleInit {
 
   /** Looks the playlist up without queueing anything; a missing login is a 409. */
   async check(userId: string, url: string): Promise<PlaylistCheck> {
-    const playlistId = PLAYLIST_URL_RE.test(url) ? parseSpotifyId(url) : null;
     const invalid: PlaylistCheck = {
       status: "invalid",
       name: null,
       trackCount: null,
     };
+    const apple = this.appleRef(url);
+    if (apple) {
+      const playlist = await this.appleMusic.read(userId, apple);
+      return playlist
+        ? {
+            status: "importable",
+            name: playlist.name,
+            trackCount: playlist.tracks.length,
+          }
+        : invalid;
+    }
+    const playlistId = PLAYLIST_URL_RE.test(url) ? parseSpotifyId(url) : null;
     if (!playlistId) return invalid;
     const token = await this.requireToken(userId);
     const res = await this.spotify.checkPlaylist(token, playlistId);
@@ -114,33 +168,27 @@ export class ImportsService implements OnModuleInit {
     bandId: string,
     url: string,
   ): Promise<ImportProgress> {
-    const playlistId = PLAYLIST_URL_RE.test(url) ? parseSpotifyId(url) : null;
-    if (!playlistId) {
-      throw new BadRequestException("Not a Spotify playlist link");
+    const apple = this.appleRef(url);
+    let data: ImportJobData;
+    if (apple) {
+      data = { userId, bandId, source: "apple-music", playlist: apple };
+    } else {
+      const playlistId = PLAYLIST_URL_RE.test(url) ? parseSpotifyId(url) : null;
+      if (!playlistId) {
+        throw new BadRequestException("Not a playlist link");
+      }
+      data = { userId, bandId, playlistId };
     }
-    const res = await this.fetchPlaylist(userId, playlistId);
-    if (res.status === "forbidden" || res.status === "metadata-only") {
-      throw new ForbiddenException({
-        code: SONG_ERROR_CODES.playlistForbidden,
-        message: NOT_READABLE_MESSAGE,
-      });
-    }
-    if (res.status !== "ok") {
-      throw new NotFoundException({
-        code: SONG_ERROR_CODES.playlistNotFound,
-        message: "Can't find this playlist. Check the link.",
-      });
-    }
+    const playlist = await this.load(data);
     const importId = randomUUID();
-    const progress = this.blank(importId, "queued", res.playlist.name);
-    progress.total = res.playlist.tracks.length;
+    const progress = this.blank(importId, "queued", playlist.name);
+    progress.total = playlist.tracks.length;
     this.remember(importId, bandId, progress);
     try {
-      await this.jobs.send<ImportJobData>(
-        PLAYLIST_IMPORT_QUEUE,
-        { userId, bandId, playlistId },
-        { id: importId, retryLimit: 0 },
-      );
+      await this.jobs.send<ImportJobData>(PLAYLIST_IMPORT_QUEUE, data, {
+        id: importId,
+        retryLimit: 0,
+      });
     } catch (err) {
       this.live.delete(importId);
       throw err;
@@ -189,12 +237,7 @@ export class ImportsService implements OnModuleInit {
     progress.status = "running";
     this.remember(importId, data.bandId, progress);
     try {
-      const res = await this.fetchPlaylist(data.userId, data.playlistId);
-      if (res.status === "forbidden" || res.status === "metadata-only") {
-        throw new Error(NOT_READABLE_MESSAGE);
-      }
-      if (res.status !== "ok") throw new Error("Playlist not found");
-      const { playlist } = res;
+      const playlist = await this.load(data);
       progress.playlistName = playlist.name;
       progress.total = playlist.tracks.length;
 
@@ -219,6 +262,41 @@ export class ImportsService implements OnModuleInit {
     } finally {
       this.live.get(importId)!.expires = clock.now() + MEMORY_TTL_MS;
     }
+  }
+
+  private appleRef(url: string): AppleMusicPlaylistRef | null {
+    return this.appleMusic.configured() ? appleMusicPlaylistRef(url) : null;
+  }
+
+  /** The playlist's songs; a missing or unreadable one is an error for the client. */
+  private async load(data: ImportJobData): Promise<SourcePlaylist> {
+    if (data.source === "apple-music") {
+      const playlist = await this.appleMusic.read(data.userId, data.playlist);
+      if (!playlist) throw this.playlistNotFound();
+      return {
+        name: playlist.name,
+        tracks: playlist.tracks.map(fromAppleMusic),
+      };
+    }
+    const res = await this.fetchPlaylist(data.userId, data.playlistId);
+    if (res.status === "forbidden" || res.status === "metadata-only") {
+      throw new ForbiddenException({
+        code: SONG_ERROR_CODES.playlistForbidden,
+        message: NOT_READABLE_MESSAGE,
+      });
+    }
+    if (res.status !== "ok") throw this.playlistNotFound();
+    return {
+      name: res.playlist.name,
+      tracks: res.playlist.tracks.map(fromSpotify),
+    };
+  }
+
+  private playlistNotFound(): NotFoundException {
+    return new NotFoundException({
+      code: SONG_ERROR_CODES.playlistNotFound,
+      message: "Can't find this playlist. Check the link.",
+    });
   }
 
   /** Reads via the user's Spotify login; no usable login is a 409 for the client to act on. */
@@ -247,12 +325,16 @@ export class ImportsService implements OnModuleInit {
 
   private async importTrack(
     bandId: string,
-    t: SpotifyTrack,
+    t: ImportTrack,
     index: SongIndex,
     progress: ImportProgress,
   ): Promise<void> {
-    const artist = t.artists.join(", ") || null;
-    const probe = { title: t.title, artist, spotifyTrackId: t.id };
+    const probe = {
+      title: t.title,
+      artist: t.artist,
+      spotifyTrackId: t.spotifyTrackId,
+      appleMusicId: t.appleMusicId,
+    };
     if (index.find(probe)) {
       progress.skipped++;
       return;
@@ -264,24 +346,24 @@ export class ImportsService implements OnModuleInit {
           .values({
             bandId,
             title: t.title,
-            artist,
-            durationSeconds: Math.round(t.durationMs / 1000),
-            imageUrl: t.albumArtUrl,
+            artist: t.artist,
+            durationSeconds: t.durationSeconds,
+            imageUrl: t.imageUrl,
+            appleMusicId: t.appleMusicId,
           })
           .returning({ id: songs.id });
-        await tx.insert(songLinks).values({
-          songId: row!.id,
-          label: "Spotify",
-          value: t.url,
-          position: 0,
-        });
+        if (t.link) {
+          await tx
+            .insert(songLinks)
+            .values({ songId: row!.id, ...t.link, position: 0 });
+        }
         return row!.id;
       });
       index.add({ id, ...probe });
       progress.added++;
     } catch (err) {
       this.log.warn(
-        `playlist track import failed bandId=${bandId} trackId=${t.id}: ${err instanceof Error ? err.message : String(err)}`,
+        `playlist track import failed bandId=${bandId} trackId=${t.spotifyTrackId ?? t.appleMusicId}: ${err instanceof Error ? err.message : String(err)}`,
       );
       progress.failed++;
     }

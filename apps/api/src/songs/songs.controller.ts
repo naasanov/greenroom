@@ -14,6 +14,7 @@ import {
   createSongSchema,
   exportLibrarySchema,
   type AppleMusicExportResult,
+  type AppleMusicLibraryPlaylists,
   importPlaylistSchema,
   listSongsQuerySchema,
   resolveSongSchema,
@@ -48,6 +49,7 @@ import {
 import { CurrentUser } from "../auth/decorators.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { AppleMusicExportService } from "./apple-music-export.service.js";
+import { AppleMusicPlaylistsService } from "./apple-music-playlists.service.js";
 import { ExportService } from "./export.service.js";
 import { YoutubeExportService } from "./youtube-export.service.js";
 import { ImportsService } from "./imports.service.js";
@@ -67,6 +69,7 @@ export class SongsController {
     private readonly youtubeExporter: YoutubeExportService,
     private readonly appleMusicExporter: AppleMusicExportService,
     private readonly suggestions: ReferenceSuggestionsService,
+    private readonly appleMusicPlaylists: AppleMusicPlaylistsService,
   ) {}
 
   @Get()
@@ -126,6 +129,14 @@ export class SongsController {
     @Body(new ZodPipe(checkPlaylistSchema)) body: CheckPlaylist,
   ): Promise<PlaylistCheck> {
     return this.imports.check(user.id, body.url);
+  }
+
+  // The signed-in person's Apple Music playlists, to pick one to import.
+  @Get("import/apple-music/playlists")
+  listAppleMusicPlaylists(
+    @CurrentUser() user: User,
+  ): Promise<AppleMusicLibraryPlaylists> {
+    return this.appleMusicPlaylists.list(user.id);
   }
 
   // Declared before `:songId` routes; exports in the requested library sort.
