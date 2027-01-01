@@ -14,7 +14,7 @@ A song's sheet is permanent: it can be edited or re-imported, never removed.
 | `POST /suggest`                  | `{ title, artist? }` returns `{ match, versions }`. Always 200; failures give `{ match: null, versions: [] }`.                                                                        |
 | `POST /sheets`                   | `{ songIds }` (max 200) returns `{ sheets }` for this band's non-deleted songs; other ids are ignored.                                                                                |
 | `GET /songs/:songId`             | The `SongChordSheet`. 404 `NO_CHORD_SHEET` when none; plain 404 when the song is not in the band or is deleted.                                                                       |
-| `POST /songs/:songId/import`     | `{ url }` imports from Ultimate Guitar. 400 `UG_INVALID_LINK`, 422 `UG_OFFICIAL_NOT_SUPPORTED`, 502 `UG_IMPORT_FAILED` (unavailable, unparseable, or no chords found).               |
+| `POST /songs/:songId/import`     | `{ url, createOnly? }` imports from Ultimate Guitar, replacing any sheet. With `createOnly: true` an existing sheet is returned unchanged. 400 `UG_INVALID_LINK`, 422 `UG_OFFICIAL_NOT_SUPPORTED`, 502 `UG_IMPORT_FAILED` (unavailable, unparseable, or no chords found).               |
 | `PUT /songs/:songId`             | `{ text }` in the plain-text editor format. Creates a `manual` sheet, or replaces the sheet and sets `editedAt` when the source is Ultimate Guitar. Empty sheet gives 400.            |
 | `PUT /songs/:songId/band-transpose` | `{ semitones }` (-11..11) sets the shared band key offset. 404 `NO_CHORD_SHEET` when none.                                                                                        |
 
@@ -25,3 +25,5 @@ The Ultimate Guitar search (`${title} ${artist}`) is cached in `ug_search_cache`
 ## Import
 
 The page markup is parsed with `parseUgMarkup`, then transposed up by the page capo so the stored sheet is at concert pitch. `key`, `capo` and `tuning` are kept as metadata (`key` is the page's concert key), `importedAt` is set and `editedAt` cleared. Re-importing keeps `bandTranspose`.
+
+The web client's automatic import (and Retry after it) sends `createOnly`, because its chords index can be stale. An existing sheet is returned without fetching from Ultimate Guitar, and one saved during the fetch wins over the import. Refresh, Change version and a pasted link replace.

@@ -6,6 +6,7 @@ import type { TestApi } from "../src/test-api.js";
 import {
   apiAs,
   cards,
+  chooseSort,
   fabAction,
   openLibrary,
   sheet,
@@ -284,6 +285,75 @@ test("an Official tab explains it cannot be imported", async ({
   await expect(sheet(page).getByTestId("song-chords-error")).toContainText(
     "Official/Pro tab",
   );
+});
+
+// Title order keeps the two test songs adjacent, so phones can move between
+// them with the sheet arrows. Wider screens switch by card.
+async function openByTitle(page: Page, title: string) {
+  await openLibrary(page);
+  await chooseSort(page, "Title A-Z");
+  await cards(page).filter({ hasText: title }).click();
+  await expect(sheet(page).getByTestId("song-chords-add")).toBeVisible();
+}
+
+async function switchTo(
+  page: Page,
+  isMobile: boolean,
+  title: string,
+  arrow: "Previous" | "Next",
+) {
+  if (isMobile) await sheet(page).getByRole("button", { name: arrow }).click();
+  else await cards(page).filter({ hasText: title }).click();
+  await expect(sheet(page).getByTestId("song-title")).toHaveText(title);
+}
+
+test("a failed import and its paste box stay with their song", async ({
+  page,
+  testApi,
+  isMobile,
+}) => {
+  const { song } = await arrange(testApi);
+  await song("Zulu Broken", [{ label: "Tab", value: `${FAKE}/broken-1` }]);
+  await song("Zulu Plain");
+  await openByTitle(page, "Zulu Plain");
+
+  await switchTo(page, isMobile, "Zulu Broken", "Previous");
+  await expect(sheet(page).getByTestId("song-chords-error")).toBeVisible();
+  await sheet(page).getByTestId("song-chords-add").click();
+  await sheet(page).getByTestId("song-chords-paste").fill("half a link");
+
+  await switchTo(page, isMobile, "Zulu Plain", "Next");
+  await expect(sheet(page).getByTestId("song-chords-add")).toBeVisible();
+  await expect(sheet(page).getByTestId("song-chords-error")).toHaveCount(0);
+  await expect(sheet(page).getByTestId("song-chords-paste")).toHaveCount(0);
+});
+
+test("an automatic import from a stale index keeps a bandmate's sheet", async ({
+  page,
+  testApi,
+  isMobile,
+}) => {
+  const { api, bandId, song } = await arrange(testApi);
+  const id = await song("Zulu Tab", [
+    { label: "Tab", value: `${FAKE}/wonderwall-chords-3` },
+  ]);
+  await song("Zulu Zed");
+  // The index loads here, before the sheet exists.
+  await openByTitle(page, "Zulu Zed");
+  const url = `/bands/${bandId}/chords/songs/${id}`;
+  const put = await api.put(url, { data: { text: "Am\nmy own words" } });
+  expect(put.ok()).toBe(true);
+
+  const imported = page.waitForResponse(
+    (r) => r.url().endsWith(`${url}/import`) && r.request().method() === "POST",
+  );
+  await switchTo(page, isMobile, "Zulu Tab", "Previous");
+  expect(await (await imported).json()).toMatchObject({ source: "manual" });
+  await expect(sheet(page).getByTestId("song-chords-button")).toBeVisible();
+  expect(await (await api.get(url)).json()).toMatchObject({
+    source: "manual",
+  });
+  expect((await testApi.ugCalls()).fetches).toEqual([]);
 });
 
 test("setlist rows show a chords icon only for songs with a sheet", async ({

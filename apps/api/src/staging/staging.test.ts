@@ -281,6 +281,16 @@ describe("TtlCache", () => {
     assert.equal(await s.cache.get(), 2);
   });
 
+  it("reloads past a fresh value and rejects instead of serving it", async () => {
+    const s = setup();
+    await s.cache.get();
+    assert.equal(await s.cache.reload(), 2);
+    assert.equal(await s.cache.get(), 2);
+    s.setFail(true);
+    await assert.rejects(() => s.cache.reload(), /boom/);
+    assert.equal(await s.cache.get(), 2);
+  });
+
   it("shares one in-flight fetch between concurrent callers", async () => {
     const s = setup();
     const [a, b] = await Promise.all([s.cache.get(), s.cache.get()]);

@@ -144,6 +144,41 @@ test("the edit view stacks the editor above the preview on a narrow screen", asy
   expect(p.y).toBeGreaterThanOrEqual(t.y + t.height);
 });
 
+test("the editor tints headers and chords, aligned with its text", async ({
+  page,
+  testApi,
+}) => {
+  const { song } = await arrange(testApi);
+  const id = await song("Wonderwall");
+  await page.goto(`/songs/${id}/chords/edit`);
+  const text = page.getByTestId("chords-editor-text");
+  const layer = page.getByTestId("chords-editor-highlight");
+  const lyric = "a very long lyric line that cannot fit ".repeat(8);
+  const value = `[Verse]\nAm    F  N.C.\n${lyric}\nAm I a lyric\n${"\n".repeat(30)}Chorus:\n`;
+  await text.fill(value);
+
+  await expect(layer.locator('[data-highlight="section"]')).toHaveText([
+    "[Verse]",
+    "Chorus:",
+  ]);
+  await expect(layer.locator('[data-highlight="chord"]')).toHaveText([
+    "Am",
+    "F",
+  ]);
+  await expect.poll(() => layer.textContent()).toBe(`${value} `);
+  const box = await text.boundingBox();
+  await expect.poll(() => layer.boundingBox()).toEqual(box);
+  // The textarea never scrolls itself, so the two layers cannot drift apart.
+  await expect
+    .poll(() =>
+      text.evaluate((el) => [
+        el.scrollWidth - el.clientWidth,
+        el.scrollHeight - el.clientHeight,
+      ]),
+    )
+    .toEqual([0, 0]);
+});
+
 test("the version picker lives in the chords menu, not on the reference chip", async ({
   page,
   testApi,

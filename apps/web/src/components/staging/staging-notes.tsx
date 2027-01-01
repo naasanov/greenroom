@@ -38,14 +38,14 @@ export function useTicketNotes(enabled: boolean) {
   });
 }
 
-const ICONS = {
+export const ICONS = {
   none: Circle,
   eyes: Eye,
   rocket: Rocket,
   tested: Check,
 } as const;
 const noNotes: TicketNotes["notes"] = [];
-const NOTES_KEY = ["staging", "ticket-notes"] as const;
+export const NOTES_KEY = ["staging", "ticket-notes"] as const;
 
 export interface PanelNote {
   key: string;
@@ -126,6 +126,7 @@ export function NoteList({
 }
 
 export type ChecklistItem = TicketNotes["checklist"][number];
+export type Approval = TicketNotes["approvals"][number];
 
 /** Sets one checklist item's status in the cached notes. */
 function setItemStatus(
