@@ -287,12 +287,7 @@ export class RealAppleMusicAdapter implements AppleMusicAdapter {
         limit: String(PAGE_SIZE),
         ...(offset ? { offset: String(offset) } : {}),
       });
-      const res = await this.request(
-        `${path}?${query}`,
-        userToken,
-        {},
-        HTTP,
-      );
+      const res = await this.request(`${path}?${query}`, userToken, {}, HTTP);
       if (res.status === 404 && offset === 0) {
         await res.body?.cancel();
         return { status: "not-found" };

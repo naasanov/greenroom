@@ -153,3 +153,133 @@ test("catalog calls send no user token and drop unusable entries", async () => {
   assert.match(seen[0]!.url, /\/catalog\/gb\/search\?types=songs&limit=10/);
   assert.equal(seen[0]!.headers.get("music-user-token"), null);
 });
+
+const art = {
+  url: "https://is1-ssl.mzstatic.com/image/thumb/a.jpg/{w}x{h}bb.jpg",
+};
+const librarySong = (attributes: object, catalog?: object) => ({
+  id: "i.1",
+  type: "library-songs",
+  attributes: { name: "Song", artistName: "Band", ...attributes },
+  ...(catalog ? { relationships: { catalog: { data: [catalog] } } } : {}),
+});
+const named = (name: string) => () =>
+  Response.json({ data: [{ attributes: { name } }] });
+
+test("a library playlist reads every page with its catalog songs", async () => {
+  const seen = stubFetch(
+    named("Mine"),
+    () =>
+      Response.json({
+        data: [
+          librarySong(
+            { durationInMillis: 200_000 },
+            {
+              id: "11",
+              type: "songs",
+              attributes: {
+                url: "https://music.apple.com/gb/album/x/9?i=11",
+                artwork: art,
+              },
+            },
+          ),
+          librarySong({ playParams: { catalogId: "22" }, artwork: art }),
+        ],
+        next: "/v1/me/library/playlists/p.a/tracks?offset=100",
+      }),
+    () =>
+      Response.json({
+        data: [
+          librarySong({ name: "Upload", artwork: art }),
+          { id: "v.1", type: "library-music-videos", attributes: {} },
+        ],
+      }),
+  );
+  const result = await adapter().libraryPlaylist("user-token", "gb", "p.a");
+  assert.deepEqual(result, {
+    status: "ok",
+    name: "Mine",
+    tracks: [
+      {
+        catalogId: "11",
+        name: "Song",
+        artistName: "Band",
+        durationMs: 200_000,
+        artworkUrl:
+          "https://is1-ssl.mzstatic.com/image/thumb/a.jpg/600x600bb.jpg",
+        url: "https://music.apple.com/gb/album/x/9?i=11",
+      },
+      {
+        catalogId: "22",
+        name: "Song",
+        artistName: "Band",
+        durationMs: null,
+        artworkUrl:
+          "https://is1-ssl.mzstatic.com/image/thumb/a.jpg/600x600bb.jpg",
+        url: "https://music.apple.com/gb/song/22",
+      },
+      {
+        catalogId: null,
+        name: "Upload",
+        artistName: "Band",
+        durationMs: null,
+        artworkUrl: null,
+        url: null,
+      },
+    ],
+  });
+  assert.match(seen[1]!.url, /\/tracks\?include=catalog&limit=100$/);
+  assert.match(seen[2]!.url, /include=catalog&limit=100&offset=100$/);
+  assert.equal(seen[2]!.headers.get("music-user-token"), "user-token");
+});
+
+test("a library playlist without songs is empty, and a missing one is not found", async () => {
+  const gone = () => new Response("", { status: 404 });
+  stubFetch(named("Empty"), gone);
+  assert.deepEqual(await adapter().libraryPlaylist("user-token", "gb", "p.a"), {
+    status: "ok",
+    name: "Empty",
+    tracks: [],
+  });
+  stubFetch(gone);
+  assert.deepEqual(await adapter().libraryPlaylist("user-token", "gb", "p.a"), {
+    status: "not-found",
+  });
+});
+
+test("a failed later page fails the read instead of cutting the list short", async () => {
+  stubFetch(
+    named("Long"),
+    () => Response.json({ data: [], next: "/x?offset=100" }),
+    () => new Response("", { status: 404 }),
+  );
+  await assert.rejects(
+    adapter().libraryPlaylist("user-token", "gb", "p.a"),
+    /status 404/,
+  );
+});
+
+test("a catalog playlist is read without a user token", async () => {
+  const seen = stubFetch(named("Hits"), () =>
+    Response.json({
+      data: [
+        {
+          id: "33",
+          type: "songs",
+          attributes: { name: "A", artistName: "B", artwork: art },
+        },
+      ],
+    }),
+  );
+  const result = await adapter().catalogPlaylist("us", "pl.u-1");
+  assert.partialDeepStrictEqual(result, {
+    status: "ok",
+    name: "Hits",
+    tracks: [{ catalogId: "33", url: "https://music.apple.com/us/song/33" }],
+  });
+  assert.match(seen[0]!.url, /\/v1\/catalog\/us\/playlists\/pl\.u-1$/);
+  assert.deepEqual(
+    seen.map((s) => s.headers.get("music-user-token")),
+    [null, null],
+  );
+});

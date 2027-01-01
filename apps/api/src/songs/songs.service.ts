@@ -296,7 +296,8 @@ export class SongsService {
     );
     // A changed or removed Apple Music link drops the id stored beside it.
     const appleLink = (rows: ReferenceInput[]) =>
-      rows.find((r) => findMagicReference(r.label)?.key === "appleMusic")?.value;
+      rows.find((r) => findMagicReference(r.label)?.key === "appleMusic")
+        ?.value;
     if (
       references &&
       appleLink(stored) !== undefined &&

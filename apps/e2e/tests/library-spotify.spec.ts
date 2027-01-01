@@ -9,8 +9,10 @@ import {
 
 const PLAYLIST = "https://open.spotify.com/playlist/fakePlaylistPublic";
 
+// Apple Music off, so the whole import dialog is Spotify's and asks for its login up front.
 test.beforeEach(async ({ testApi, loginAs }) => {
   await testApi.seed("band");
+  await testApi.setAppleMusicAvailable(false);
   await loginAs(USERS.ava.email);
 });
 

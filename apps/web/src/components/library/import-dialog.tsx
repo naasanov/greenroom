@@ -406,12 +406,12 @@ function ImportBody({
           {appleLoginRequired(error)
             ? "Connect Apple Music to import this playlist."
             : forbidden
-            ? "Spotify won't share this playlist with your account. Only playlists you own or collaborate on can be imported."
-            : missing
-              ? "Can't find this playlist. Check the link."
-              : isApiError(error, 400)
-                ? "That doesn't look like a playlist link."
-                : "Could not start the import. Please try again."}
+              ? "Spotify won't share this playlist with your account. Only playlists you own or collaborate on can be imported."
+              : missing
+                ? "Can't find this playlist. Check the link."
+                : isApiError(error, 400)
+                  ? "That doesn't look like a playlist link."
+                  : "Could not start the import. Please try again."}
         </p>
       ) : null}
       <Button type="submit" size="lg" disabled={!canImport || start.isPending}>

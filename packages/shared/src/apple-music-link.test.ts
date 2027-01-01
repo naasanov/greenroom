@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appleMusicSongRef } from "./apple-music-link.js";
+import {
+  appleMusicPlaylistRef,
+  appleMusicSongRef,
+} from "./apple-music-link.js";
 
 test("reads the store and song id from song links", () => {
   assert.deepEqual(
@@ -22,5 +25,43 @@ test("ignores albums, playlists and other hosts", () => {
     "",
   ]) {
     assert.equal(appleMusicSongRef(url), null, url);
+  }
+});
+
+test("reads library and catalog playlist links", () => {
+  assert.deepEqual(
+    appleMusicPlaylistRef("https://music.apple.com/library/playlist/p.Ab1"),
+    { kind: "library", playlistId: "p.Ab1" },
+  );
+  assert.deepEqual(
+    appleMusicPlaylistRef(
+      "https://music.apple.com/gb/library/playlist/p.Ab1?l=en",
+    ),
+    { kind: "library", playlistId: "p.Ab1" },
+  );
+  for (const [url, id] of [
+    ["https://music.apple.com/us/playlist/my-set/pl.u-AbC9", "pl.u-AbC9"],
+    ["https://music.apple.com/us/playlist/pl.f4d1/", "pl.f4d1"],
+  ]) {
+    assert.deepEqual(appleMusicPlaylistRef(url), {
+      kind: "catalog",
+      storefront: "us",
+      playlistId: id,
+    });
+  }
+});
+
+test("ignores songs, albums and other hosts as playlists", () => {
+  for (const url of [
+    "https://music.apple.com/us/album/x/9?i=12",
+    "https://music.apple.com/us/playlist/x/p.Ab1",
+    "https://music.apple.com/library/playlist/pl.abc",
+    "https://music.apple.com/playlist/x/pl.abc",
+    "http://music.apple.com/us/playlist/x/pl.abc",
+    "https://example.com/us/playlist/x/pl.abc",
+    "https://music.apple.com/us/playlist/x/pl.a%2F..",
+    "",
+  ]) {
+    assert.equal(appleMusicPlaylistRef(url), null, url);
   }
 });
