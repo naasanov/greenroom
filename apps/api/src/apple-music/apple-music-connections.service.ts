@@ -91,21 +91,22 @@ export class AppleMusicConnectionsService {
   }
 
   /**
-   * The error for a write Apple refused. A sign-in that also fails a read has
-   * expired and is removed; one that still reads lacks a subscription.
+   * The error for a library call Apple refused. A sign-in that also fails the
+   * storefront read has expired and is removed; otherwise it lacks a subscription.
    */
-  async refusedWrite(
+  async refused(
     userId: string,
     userToken: string,
+    needsSubscription = "Apple Music needs an active subscription to save playlists",
   ): Promise<HttpException> {
     const result = await this.appleMusic.storefront(userToken);
     if (result.status === "ok") {
       return new ConflictException({
         code: APPLE_MUSIC_ERROR_CODES.subscriptionRequired,
-        message: "Apple Music needs an active subscription to save playlists",
+        message: needsSubscription,
       });
     }
-    // A sign-in made since this export started is left in place.
+    // A sign-in made since this call started is left in place.
     const row = await this.find(userId);
     if (row && decryptToken(row.userTokenEncrypted) === userToken) {
       await this.disconnect(userId);
@@ -123,7 +124,7 @@ export class AppleMusicConnectionsService {
   private loginRequired(): ConflictException {
     return new ConflictException({
       code: APPLE_MUSIC_ERROR_CODES.loginRequired,
-      message: "Connect Apple Music to export",
+      message: "Connect Apple Music first",
     });
   }
 

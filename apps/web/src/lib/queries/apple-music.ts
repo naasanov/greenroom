@@ -7,6 +7,7 @@ import {
   APPLE_MUSIC_ERROR_CODES,
   type AppleMusicDeveloperToken,
   type AppleMusicExportResult,
+  type AppleMusicLibraryPlaylists,
   type AppleMusicStatus,
 } from "@greenroom/shared";
 import { api, isApiError } from "@/lib/api";
@@ -22,6 +23,31 @@ export function useAppleMusicStatus() {
       api("/integrations/apple-music", {
         schema: z.custom<AppleMusicStatus>(),
       }),
+  });
+}
+
+/** The connected person's library playlists; read afresh each time. */
+export function useAppleMusicPlaylists(bandId: string, enabled: boolean) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: [...appleMusicKey, "playlists", bandId] as const,
+    queryFn: () =>
+      api(`/bands/${bandId}/songs/import/apple-music/playlists`, {
+        schema: z.custom<AppleMusicLibraryPlaylists>(),
+      }).catch((e: unknown) => {
+        // An expired sign-in flips the dialog back to the connect button.
+        if (
+          isApiError(e, 409) &&
+          e.code === APPLE_MUSIC_ERROR_CODES.loginRequired
+        ) {
+          void qc.invalidateQueries({ queryKey: appleMusicKey, exact: true });
+        }
+        throw e;
+      }),
+    enabled,
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
   });
 }
 

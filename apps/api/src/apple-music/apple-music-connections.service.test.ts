@@ -96,7 +96,7 @@ async function refusal(
   const apple = new FakeAppleMusicAdapter();
   apple.setWriteFailure(failure);
   const { writes, db } = oneRowDb(stored);
-  const error = await new AppleMusicConnectionsService(db, apple).refusedWrite(
+  const error = await new AppleMusicConnectionsService(db, apple).refused(
     "u1",
     used,
   );
@@ -121,5 +121,35 @@ test("a sign-in that still reads needs a subscription and is kept", async () => 
   assert.partialDeepStrictEqual(body, {
     code: "APPLE_MUSIC_SUBSCRIPTION_REQUIRED",
   });
+  assert.deepEqual(writes, []);
+});
+
+/** Runs the real adapter against an Apple that answers by whether a user token came. */
+async function refusedByStatus(developerToken: 200 | 401) {
+  globalThis.fetch = (async (_url: string, init?: RequestInit) =>
+    new Headers(init?.headers).has("music-user-token") || developerToken === 401
+      ? new Response("", { status: 401 })
+      : Response.json({ data: [{ id: "us" }] })) as typeof fetch;
+  const { writes, db } = oneRowDb(TOKEN);
+  const service = new AppleMusicConnectionsService(
+    db,
+    new RealAppleMusicAdapter(ENV, async () => {}),
+  );
+  return { writes, result: service.refused("u1", TOKEN) };
+}
+
+test("a sign-in Apple answers with 401 is removed", async (t) => {
+  t.mock.method(Logger.prototype, "warn", () => {});
+  const { writes, result } = await refusedByStatus(200);
+  assert.partialDeepStrictEqual((await result).getResponse(), {
+    code: "APPLE_MUSIC_LOGIN_REQUIRED",
+  });
+  assert.deepEqual(writes, ["delete"]);
+});
+
+test("a 401 for the developer token removes no sign-in", async (t) => {
+  t.mock.method(Logger.prototype, "warn", () => {});
+  const { writes, result } = await refusedByStatus(401);
+  await assert.rejects(result, { name: "AppleMusicTokenRejectedError" });
   assert.deepEqual(writes, []);
 });

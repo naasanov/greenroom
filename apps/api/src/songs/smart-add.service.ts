@@ -1,15 +1,18 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
+  appleMusicPlaylistRef,
   isSpotifyShortLink,
   spotifyTrackUrl,
   type ResolveResult,
   type SongCandidate,
 } from "@greenroom/shared";
 import {
+  APPLE_MUSIC,
   SPOTIFY,
   YOUTUBE,
   parseSpotifyId,
   parseYoutubeId,
+  type AppleMusicAdapter,
   type SpotifyAdapter,
   type SpotifyTrack,
   type YoutubeAdapter,
@@ -32,11 +35,14 @@ export class SmartAddService {
     private readonly songs: SongsService,
     @Inject(SPOTIFY) private readonly spotify: SpotifyAdapter,
     @Inject(YOUTUBE) private readonly youtube: YoutubeAdapter,
+    @Inject(APPLE_MUSIC) private readonly appleMusic: AppleMusicAdapter,
   ) {}
 
   async resolve(bandId: string, rawInput: string): Promise<ResolveResult> {
     const input = await this.expandShortLink(rawInput.trim());
-    if (SPOTIFY_PLAYLIST_RE.test(input)) {
+    const applePlaylist =
+      this.appleMusic.configured() && appleMusicPlaylistRef(input) !== null;
+    if (SPOTIFY_PLAYLIST_RE.test(input) || applePlaylist) {
       return { kind: "playlist", candidates: [] };
     }
     const index = await this.songs.index(bandId);

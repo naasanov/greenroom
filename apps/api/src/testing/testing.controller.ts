@@ -49,6 +49,7 @@ import {
   FAKE_YOUTUBE_ITEM_FAILURES,
   type FakeAppleMusicPlaylist,
   type FakeAppleMusicSong,
+  type FakeAppleMusicSource,
   type FakeAppleMusicWriteFailure,
   type FakeYoutubeItemFailure,
   type FakeSongsterrMode,
@@ -525,6 +526,21 @@ export class TestingController {
     ok: true;
   } {
     this.registry.appleMusic.addSongs(body.songs);
+    return { ok: true };
+  }
+
+  /** Adds a playlist to the Apple Music fake: public with a `storefront`, else the user's own. */
+  @Post("apple-music/playlists")
+  @HttpCode(200)
+  addAppleMusicPlaylist(
+    @Body() body: FakeAppleMusicSource & { storefront?: string },
+  ): { ok: true } {
+    const { storefront, ...playlist } = body;
+    if (storefront) {
+      this.registry.appleMusic.addCatalogPlaylist({ ...playlist, storefront });
+    } else {
+      this.registry.appleMusic.addLibraryPlaylist(playlist);
+    }
     return { ok: true };
   }
 

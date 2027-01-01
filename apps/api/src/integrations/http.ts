@@ -8,6 +8,8 @@ export const DEFAULT_RETRY_STATUSES: readonly number[] = [
 export interface HttpOptions {
   /** Per-attempt timeout; each attempt gets a fresh AbortSignal. */
   timeoutMs: number;
+  /** Ends every attempt once it aborts, so one signal can bound several calls. */
+  signal?: AbortSignal;
   /** Retries after the first attempt, shared across all retryable statuses. Default 0. */
   maxRetries?: number;
   retryStatuses?: readonly number[];
@@ -66,7 +68,9 @@ export async function httpRequest(
     const base = typeof init === "function" ? await init() : init;
     const res = await doFetch(url, {
       ...base,
-      signal: AbortSignal.timeout(opts.timeoutMs),
+      signal: opts.signal
+        ? AbortSignal.any([opts.signal, AbortSignal.timeout(opts.timeoutMs)])
+        : AbortSignal.timeout(opts.timeoutMs),
     });
     if (res.status === 401 && opts.onUnauthorized && !reauthed) {
       reauthed = true;

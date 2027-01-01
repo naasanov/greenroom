@@ -30,6 +30,7 @@ import {
 } from "@greenroom/db";
 import {
   SONG_ERROR_CODES,
+  appleMusicSongRef,
   deriveSpotifyTrackId,
   findMagicReference,
   isSpotifyShortLink,
@@ -290,9 +291,20 @@ export class SongsService {
         fields.youtubeUrl = null;
       }
     }
-    const patch = Object.fromEntries(
+    const patch: Partial<typeof songs.$inferInsert> = Object.fromEntries(
       Object.entries(fields).filter(([, v]) => v !== undefined),
     );
+    // A changed or removed Apple Music link drops the id stored beside it.
+    const appleLink = (rows: ReferenceInput[]) =>
+      rows.find((r) => findMagicReference(r.label)?.key === "appleMusic")
+        ?.value;
+    if (
+      references &&
+      appleLink(stored) !== undefined &&
+      appleLink(references) !== appleLink(stored)
+    ) {
+      patch.appleMusicId = null;
+    }
     await this.db.transaction(async (tx) => {
       await tx
         .update(songs)
@@ -368,27 +380,33 @@ export class SongsService {
         title: songs.title,
         artist: songs.artist,
         spotifyTrackId: songs.spotifyTrackId,
+        appleMusicId: songs.appleMusicId,
       })
       .from(songs)
       .where(and(eq(songs.bandId, bandId), isNull(songs.deletedAt)));
-    // Only Spotify rows matter for dedupe; the first row per song wins.
-    const spotifyRows = await this.db
-      .select({ songId: songLinks.songId, value: songLinks.value })
+    const providerRows = await this.db
+      .select({
+        songId: songLinks.songId,
+        label: sql<string>`lower(btrim(${songLinks.label}))`,
+        value: songLinks.value,
+      })
       .from(songLinks)
       .innerJoin(songs, eq(songs.id, songLinks.songId))
       .where(
         and(
           eq(songs.bandId, bandId),
           isNull(songs.deletedAt),
-          sql`lower(btrim(${songLinks.label})) = 'spotify'`,
+          sql`lower(btrim(${songLinks.label})) in ('spotify', 'apple music')`,
         ),
       )
       .orderBy(asc(songLinks.position), asc(songLinks.id));
+    // The first Spotify row per song wins; every Apple Music link counts.
     const firstSpotify = new Map<string, string>();
-    for (const r of spotifyRows) {
-      if (!firstSpotify.has(r.songId)) firstSpotify.set(r.songId, r.value);
+    for (const r of providerRows) {
+      if (r.label === "spotify" && !firstSpotify.has(r.songId))
+        firstSpotify.set(r.songId, r.value);
     }
-    return new SongIndex(
+    const index = new SongIndex(
       rows.map((r) => {
         const ref = firstSpotify.get(r.id);
         return {
@@ -398,9 +416,16 @@ export class SongsService {
           spotifyTrackId: ref
             ? deriveSpotifyTrackId([{ label: "Spotify", value: ref }], null)
             : r.spotifyTrackId,
+          appleMusicId: r.appleMusicId,
         };
       }),
     );
+    for (const r of providerRows) {
+      const linked =
+        r.label === "apple music" ? appleMusicSongRef(r.value) : null;
+      if (linked) index.addAppleMusicId(r.songId, linked.songId);
+    }
+    return index;
   }
 
   async findDuplicate(
