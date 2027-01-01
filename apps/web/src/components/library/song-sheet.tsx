@@ -411,7 +411,14 @@ function SongView({
           references={detail.references}
         />
       ) : null}
-      {detail ? <SongTabsSection bandId={bandId} song={song} /> : null}
+      {detail ? (
+        <SongTabsSection
+          key={song.id}
+          bandId={bandId}
+          song={song}
+          references={detail.references}
+        />
+      ) : null}
       <Section label="Duration">
         <p className="text-sm">{duration ?? "Not set"}</p>
       </Section>

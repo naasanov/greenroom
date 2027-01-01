@@ -1,13 +1,26 @@
-import { Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
-import { and, eq, isNull, sql } from "drizzle-orm";
 import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from "@nestjs/common";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import {
+  songLinks,
   songs,
+  songTabChoices,
   songsterrSearchCache,
   songsterrSearchDays,
   songsterrToken,
   type Database,
 } from "@greenroom/db";
-import type { SongsterrVersions } from "@greenroom/shared";
+import {
+  SONGSTERR_INVALID_LINK,
+  songsterrTabUrl,
+  type SongsterrLink,
+  type SongsterrVersions,
+} from "@greenroom/shared";
 import { clock } from "../clock/clock.js";
 import { DRIZZLE } from "../db/db.constants.js";
 import {
@@ -33,7 +46,7 @@ const UUID_RE =
 
 const log = new Logger("Songsterr");
 
-/** Songsterr links for one song. Any lookup failure yields no links. */
+/** The Songsterr link of a song and the versions to pick from. A failed lookup yields none. */
 @Injectable()
 export class SongsterrService {
   private readonly inFlight = new Map<string, Promise<SongsterrResult[]>>();
@@ -45,18 +58,73 @@ export class SongsterrService {
     private readonly tokens: SongsterrTokenService,
   ) {}
 
-  async versions(bandId: string, songId: string): Promise<SongsterrVersions> {
+  /**
+   * The chosen link, else a Songsterr reference on the song, else the best match.
+   * Only the last one searches, and nothing but an explicit pick is saved.
+   */
+  async link(bandId: string, songId: string): Promise<SongsterrLink> {
     const song = await this.requireSong(bandId, songId);
     const config = this.configFor(bandId);
-    if (!config || !normalizeText(song.title)) return { versions: [] };
-    try {
-      const results = await this.results(song.title, song.artist, config);
-      return { versions: matchVersions(results, song.title, song.artist) };
-    } catch (err) {
-      // Only the name: a database error message carries its query parameters.
-      log.warn(`lookup failed: ${err instanceof Error ? err.name : "unknown"}`);
-      return { versions: [] };
+    const enabled = !!config;
+    const [choice] = await this.db
+      .select()
+      .from(songTabChoices)
+      .where(eq(songTabChoices.songId, songId));
+    if (choice) {
+      const { url, title, custom } = choice;
+      return { enabled, current: { url, title }, custom };
     }
+    const reference = await this.referenceLink(songId);
+    if (reference) {
+      const current = { url: reference, title: null };
+      return { enabled, current, custom: false };
+    }
+    const [best] = await this.matches(song, config);
+    const current = best ? { url: best.url, title: best.title } : null;
+    return { enabled, current, custom: false };
+  }
+
+  async versions(bandId: string, songId: string): Promise<SongsterrVersions> {
+    const song = await this.requireSong(bandId, songId);
+    return { versions: await this.matches(song, this.configFor(bandId)) };
+  }
+
+  /** Saves a picked or pasted tab link. The link is validated and never fetched. */
+  async choose(
+    bandId: string,
+    songId: string,
+    raw: string,
+  ): Promise<SongsterrLink> {
+    const song = await this.requireSong(bandId, songId);
+    const url = songsterrTabUrl(raw);
+    if (!url) {
+      throw new BadRequestException({
+        code: SONGSTERR_INVALID_LINK,
+        message: "That is not a Songsterr tab link",
+      });
+    }
+    // Title and badges come from our own cached search, never from the client.
+    const known = matchVersions(
+      await this.cached(titleArtistKey(song.title, song.artist)),
+      song.title,
+      song.artist,
+    ).find((v) => songsterrTabUrl(v.url) === url);
+    const values = {
+      url,
+      title: known?.title ?? null,
+      guitar: known?.guitar ?? false,
+      bass: known?.bass ?? false,
+      custom: !known,
+    };
+    await this.db
+      .insert(songTabChoices)
+      .values({ songId, ...values })
+      .onConflictDoUpdate({ target: songTabChoices.songId, set: values });
+    return {
+      enabled: !!this.configFor(bandId),
+      current: { url, title: values.title },
+      custom: values.custom,
+    };
   }
 
   /** Test control: forgets recent failures. */
@@ -68,6 +136,42 @@ export class SongsterrService {
   private configFor(bandId: string): SongsterrConfig | null {
     void bandId;
     return songsterrConfig();
+  }
+
+  private async matches(
+    song: { title: string; artist: string | null },
+    config: SongsterrConfig | null,
+  ) {
+    if (!config || !normalizeText(song.title)) return [];
+    try {
+      const results = await this.results(song.title, song.artist, config);
+      return matchVersions(results, song.title, song.artist);
+    } catch (err) {
+      // Only the name: a database error message carries its query parameters.
+      log.warn(`lookup failed: ${err instanceof Error ? err.name : "unknown"}`);
+      return [];
+    }
+  }
+
+  private async referenceLink(songId: string): Promise<string | null> {
+    const rows = await this.db
+      .select({ value: songLinks.value })
+      .from(songLinks)
+      .where(eq(songLinks.songId, songId))
+      .orderBy(asc(songLinks.position));
+    for (const row of rows) {
+      const url = songsterrTabUrl(row.value);
+      if (url) return url;
+    }
+    return null;
+  }
+
+  private async cached(key: string): Promise<SongsterrResult[]> {
+    const [row] = await this.db
+      .select()
+      .from(songsterrSearchCache)
+      .where(eq(songsterrSearchCache.queryKey, key));
+    return row?.results ?? [];
   }
 
   private results(

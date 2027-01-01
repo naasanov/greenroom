@@ -318,7 +318,7 @@ A web app for a small local band that plays a handful of gigs. The goal is to re
 - **Duplicate check on single adds:** "already in your library" if the song exists.
 - **Large playlist imports:** progress indicator plus an end summary (e.g. "52 added, 8 already in library").
 - **Rejected for now:** tags (original/cover, needs work, etc.) and extra fields like key/tempo. Use notes instead; revisit only if needed.
-- **Songsterr tab links:** opening a song shows up to three matching Songsterr versions below the chords, each marked Guitar and/or Bass and opening on Songsterr in a new tab. A match has the same artist and the same title apart from suffixes such as "(Fingerstyle)"; songs without an artist match on title. Nothing is saved to the song, and nothing shows when there is no match or the lookup is unavailable.
+- **Songsterr tab links:** under the chords, a "Songsterr" button opens the song's tab on Songsterr in a new tab, with a three-dot menu beside it like the chords one. It opens the band's chosen version, else a Songsterr link among the song's references, else the best match (same artist and same title apart from suffixes such as "(Fingerstyle)"; songs without an artist match on title). "Change version" lists every match with Guitar and Bass badges; "Edit link" takes a pasted Songsterr tab link. Picks and pasted links are shared by the band and kept; replacing a pasted link asks first. With no match there is an "Add Songsterr tab" button, and nothing at all when lookups are unavailable and no link is saved. It does not appear in setlist rows or stage mode.
 
 # Roster tab
 - List of band members as cards (same card style as the Music Library): name, photo, instrument icons.

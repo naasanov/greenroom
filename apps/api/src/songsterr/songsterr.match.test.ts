@@ -23,13 +23,14 @@ test("same artist and base title; exact title, then bass, then guitar", () => {
     "Wonderwall",
     "Oasis",
   );
-  assert.deepEqual(ids(out), [4, 3, 1]);
+  assert.deepEqual(ids(out), [4, 3, 1, 5]);
   assert.deepEqual(
     out.map((v) => [v.guitar, v.bass]),
     [
       [false, false],
       [false, true],
       [true, false],
+      [false, false],
     ],
   );
 });
@@ -52,4 +53,9 @@ test("parentheses at the start of a title stay part of it", () => {
 test("bass drum is not a bass part", () => {
   const [v] = matchVersions([r(1, "A", "B", ["Bass Drum"])], "A", "B");
   assert.equal(v!.bass, false);
+});
+
+test("the picker is capped", () => {
+  const many = Array.from({ length: 20 }, (_, i) => r(i + 1, "A", "B"));
+  assert.equal(matchVersions(many, "A", "B").length, 11);
 });

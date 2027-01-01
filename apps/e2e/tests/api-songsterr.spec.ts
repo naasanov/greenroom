@@ -2,6 +2,7 @@ import {
   songsterrSearchCache,
   songsterrSearchDays,
   songsterrToken,
+  songTabChoices,
 } from "@greenroom/db";
 import { expect, test } from "../src/fixtures.js";
 import type { TestApi } from "../src/test-api.js";
@@ -24,13 +25,30 @@ async function setup(testApi: TestApi) {
     return (await res.json()).id as string;
   };
   const versions = async (songId: string) => {
-    const res = await api.get(`/bands/${band.id}/songs/${songId}/songsterr`);
+    const res = await api.get(
+      `/bands/${band.id}/songs/${songId}/songsterr/versions`,
+    );
     expect(res.status(), await res.text()).toBe(200);
     return (await res.json()).versions as { songId: number }[];
   };
   const ids = async (songId: string) =>
     (await versions(songId)).map((v) => v.songId);
-  return { api, bandId: band.id as string, song, versions, ids };
+  const path = (songId: string) =>
+    `/bands/${band.id}/songs/${songId}/songsterr`;
+  const link = async (songId: string, as = api) => {
+    const res = await as.get(path(songId));
+    expect(res.status(), await res.text()).toBe(200);
+    return res.json();
+  };
+  return {
+    api,
+    bandId: band.id as string,
+    song,
+    versions,
+    ids,
+    link,
+    path,
+  };
 }
 
 const later = (testApi: TestApi, ms: number) =>
@@ -49,6 +67,7 @@ test("matches, caches results and empty results for 30 days", async ({
     { songId: 13, guitar: true, bass: true },
     { songId: 14, guitar: false, bass: true },
     { songId: 11, guitar: true, bass: false },
+    { songId: 15, guitar: false, bass: false },
   ]);
   // e2e-snapshot-read: one direct API answer
   expect(await ids(nothing)).toEqual([]);
@@ -91,7 +110,7 @@ test("failures are not cached and are retried after a short pause", async ({
   expect(await ids(id)).toEqual([]);
   await later(testApi, 2 * 60 * 1000);
   // e2e-snapshot-read: one direct API answer
-  expect(await ids(id)).toEqual([13, 14, 11]);
+  expect(await ids(id)).toEqual([13, 14, 11, 15]);
   expect((await testApi.songsterrCalls()).searches).toHaveLength(2);
 });
 
@@ -156,7 +175,7 @@ test("a rejected access token is renewed once", async ({ testApi }) => {
   const { song, ids } = await setup(testApi);
   await testApi.setSongsterr({ rejectSearches: 1 });
   // e2e-snapshot-read: one direct API answer
-  expect(await ids(await song("Wonderwall"))).toEqual([13, 14, 11]);
+  expect(await ids(await song("Wonderwall"))).toEqual([13, 14, 11, 15]);
   expect((await testApi.songsterrCalls()).refreshes).toBe(2);
 });
 
@@ -176,7 +195,7 @@ test("a dead sign-in shows nothing until a new one; an old value never returns",
 
   await testApi.setSongsterr({ refreshToken: "fake-songsterr-refresh-new" });
   // e2e-snapshot-read: one direct API answer
-  expect(await ids(id)).toEqual([13, 14, 11]);
+  expect(await ids(id)).toEqual([13, 14, 11, 15]);
   expect((await testApi.songsterrCalls()).refreshes).toBe(2);
 
   // A process still holding the earlier value keeps using the newer row.
@@ -197,4 +216,99 @@ test("unset settings show nothing and make no calls", async ({ testApi }) => {
     searches: [],
     refreshes: 0,
   });
+});
+
+const TAB = (n: number) => `https://www.songsterr.com/a/wsa/fake-tab-s${n}`;
+const PASTED = "https://www.songsterr.com/a/wsa/our-own-bass-tab-s99t5";
+
+test("only an explicit pick is saved, and it survives the cache and lost settings", async ({
+  testApi,
+  db,
+}) => {
+  const { api, song, link, path } = await setup(testApi);
+  const id = await song("Wonderwall");
+  // e2e-snapshot-read: one direct API answer
+  expect(await link(id)).toEqual({
+    enabled: true,
+    current: { url: TAB(13), title: "Wonderwall" },
+    custom: false,
+  });
+  expect(await db.select().from(songTabChoices)).toEqual([]);
+
+  const saved = await api.put(path(id), { data: { url: `${TAB(11)}?x=1` } });
+  expect(saved.status(), await saved.text()).toBe(200);
+  const chosen = {
+    enabled: true,
+    current: { url: TAB(11), title: "Wonderwall (Fingerstyle)" },
+    custom: false,
+  };
+  expect(await saved.json()).toEqual(chosen);
+  expect(await db.select().from(songTabChoices)).toMatchObject([
+    { url: TAB(11), guitar: true, bass: false, custom: false },
+  ]);
+
+  await db.delete(songsterrSearchCache);
+  // e2e-snapshot-read: one direct API answer
+  expect(await link(id)).toEqual(chosen);
+  await testApi.setSongsterr({ refreshToken: "" });
+  // e2e-snapshot-read: one direct API answer
+  expect(await link(id)).toEqual({ ...chosen, enabled: false });
+  expect((await testApi.songsterrCalls()).searches).toHaveLength(1);
+});
+
+test("a pasted link is validated, kept as custom and never searched for", async ({
+  testApi,
+}) => {
+  const { api, song, link, path } = await setup(testApi);
+  const id = await song("Nothing Here");
+  for (const url of [
+    PASTED.replace("https:", "http:"),
+    PASTED.replace("www.songsterr.com", "evil.example"),
+    PASTED.replace("https://", "https://user:pw@"),
+    "https://www.songsterr.com/a/wsa/just-a-page",
+    "nonsense",
+  ]) {
+    const res = await api.put(path(id), { data: { url } });
+    expect(res.status(), url).toBe(400);
+    expect((await res.json()).code).toBe("SONGSTERR_INVALID_LINK");
+  }
+  const res = await api.put(path(id), { data: { url: `${PASTED}#top` } });
+  expect(res.status(), await res.text()).toBe(200);
+  // e2e-snapshot-read: one direct API answer
+  expect(await link(id)).toEqual({
+    enabled: true,
+    current: { url: PASTED, title: null },
+    custom: true,
+  });
+  expect((await testApi.songsterrCalls()).searches).toEqual([]);
+});
+
+test("a Songsterr reference on the song wins over the best match", async ({
+  testApi,
+}) => {
+  const { api, bandId, link } = await setup(testApi);
+  const res = await api.post(`/bands/${bandId}/songs`, {
+    data: {
+      title: "Wonderwall",
+      artist: "Fake Band",
+      references: [{ label: "Tabs", value: PASTED }],
+    },
+  });
+  const { id } = await res.json();
+  // e2e-snapshot-read: one direct API answer
+  expect(await link(id)).toEqual({
+    enabled: true,
+    current: { url: PASTED, title: null },
+    custom: false,
+  });
+  expect((await testApi.songsterrCalls()).searches).toEqual([]);
+});
+
+test("another band cannot read or save a song's link", async ({ testApi }) => {
+  const { song, path } = await setup(testApi);
+  const id = await song("Wonderwall");
+  const other = await apiAs(testApi, "b@example.com");
+  expect((await other.get(path(id))).status()).toBe(404);
+  const res = await other.put(path(id), { data: { url: TAB(1) } });
+  expect(res.status()).toBe(404);
 });
