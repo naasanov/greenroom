@@ -11,6 +11,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useIsMutating } from "@tanstack/react-query";
 import {
   CHORD_ERROR_CODES,
   isUltimateGuitarUrl,
@@ -37,6 +38,7 @@ import {
 } from "@/components/library/song-action-rows";
 import { isApiError } from "@/lib/api";
 import {
+  importChordsKey,
   useChordSheet,
   useChordsIndex,
   useChordsSuggestion,
@@ -108,30 +110,38 @@ export function SongChordsSection({
   const [adding, setAdding] = useState(false);
   const [paste, setPaste] = useState("");
   const [pasteError, setPasteError] = useState(false);
-  const [failed, setFailed] = useState<{ url: string; message: string } | null>(
-    null,
-  );
+  const [failed, setFailed] = useState<{
+    url: string;
+    message: string;
+    auto: boolean;
+  } | null>(null);
   const [confirmRefresh, setConfirmRefresh] = useState(false);
 
   const autoStarted = useRef<string | null>(null);
 
+  // Counts imports for this song started by an earlier mount of the section too.
+  const importing =
+    useIsMutating({ mutationKey: importChordsKey(bandId, song.id) }) > 0;
+
+  // An automatic import only creates a sheet. The promise settles even if the
+  // section unmounts first, so a rejected link is still remembered.
   const startImport = useCallback(
     (url: string, auto = false) => {
-      importer.mutate(url, {
-        onSuccess: () => setAdding(false),
-        onError: (e) => {
+      importer.mutateAsync({ url, createOnly: auto }).then(
+        () => setAdding(false),
+        (e: unknown) => {
           if (auto && isDefinitiveError(e)) setAutoGuard(song.id);
-          setFailed({ url, message: importMessage(e) });
+          setFailed({ url, message: importMessage(e), auto });
         },
-      });
+      );
     },
-    // `mutate` is stable across renders.
+    // `mutateAsync` is stable across renders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [importer.mutate, song.id],
+    [importer.mutateAsync, song.id],
   );
-  const runImport = (url: string) => {
+  const runImport = (url: string, auto = false) => {
     setFailed(null);
-    startImport(url);
+    startImport(url, auto);
   };
 
   const ugReference = references
@@ -149,11 +159,12 @@ export function SongChordsSection({
   const ugLink = ugReference ?? suggestion.data?.match?.url;
   // One automatic attempt per mounted song, so a failed import never loops.
   useEffect(() => {
-    if (!ready || !ugLink || autoStarted.current === song.id) return;
+    if (!ready || !ugLink || importing) return;
+    if (autoStarted.current === song.id) return;
     if (autoGuarded(song.id)) return;
     autoStarted.current = song.id;
     startImport(ugLink, true);
-  }, [ready, ugLink, song.id, startImport]);
+  }, [ready, ugLink, importing, song.id, startImport]);
 
   if (index.isPending) return <RowPlaceholder />;
   if (!enabled) return null;
@@ -172,8 +183,8 @@ export function SongChordsSection({
         size="sm"
         variant="outline"
         data-testid="song-chords-retry"
-        disabled={importer.isPending}
-        onClick={() => runImport(failed.url)}
+        disabled={importing}
+        onClick={() => runImport(failed.url, failed.auto)}
       >
         Retry
       </Button>
@@ -215,7 +226,7 @@ export function SongChordsSection({
                 aria-label="Chord options"
                 data-testid="song-chords-menu"
               >
-                {importer.isPending ? (
+                {importing ? (
                   <Loader2 className="animate-spin" />
                 ) : (
                   <MoreHorizontal />
@@ -225,7 +236,7 @@ export function SongChordsSection({
             <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuItem
                 data-testid="song-chords-edit"
-                disabled={!sheet}
+                disabled={!sheet || importing}
                 onSelect={() => router.push(editHref)}
               >
                 <Pencil /> Edit
@@ -233,13 +244,12 @@ export function SongChordsSection({
               {sheet?.source === "ultimate-guitar" && sheet.sourceUrl ? (
                 <DropdownMenuItem
                   data-testid="song-chords-refresh"
-                  disabled={importer.isPending}
+                  disabled={importing}
                   onSelect={() =>
                     sheet.editedAt ? setConfirmRefresh(true) : refresh()
                   }
                 >
-                  <RefreshCw />{" "}
-                  {importer.isPending ? "Refreshing..." : "Refresh"}
+                  <RefreshCw /> {importing ? "Refreshing..." : "Refresh"}
                 </DropdownMenuItem>
               ) : null}
               <DropdownMenuSub>
@@ -258,7 +268,7 @@ export function SongChordsSection({
                       <DropdownMenuItem
                         key={v.url}
                         data-testid="song-chords-version"
-                        disabled={importer.isPending || !sheet}
+                        disabled={importing || !sheet}
                         onSelect={() => pickVersion(v.url)}
                       >
                         {v.url === sheet?.sourceUrl ? <Check /> : null}
@@ -297,7 +307,7 @@ export function SongChordsSection({
     );
   }
 
-  if (importer.isPending) {
+  if (importing) {
     return (
       <div>
         <p

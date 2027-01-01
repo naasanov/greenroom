@@ -445,6 +445,31 @@ export function parsePlainText(text: string): ChordSheet {
   return assemble(splitLines(text).map(plainItem));
 }
 
+export interface HighlightPart {
+  kind: "section" | "chord" | "plain";
+  text: string;
+}
+
+/** Splits each line of editor text into parts by how parsePlainText reads it.
+ * The parts of a line concatenate back to that line. */
+export function highlightPlainText(text: string): HighlightPart[][] {
+  return splitLines(text).map((raw) => {
+    const { t } = plainItem(raw);
+    const split =
+      t === "section" ? /(\S.*\S|\S)/ : t === "chords" ? /(\S+)/ : null;
+    if (!split) return [{ kind: "plain", text: raw }];
+    return raw
+      .split(split)
+      .filter(Boolean)
+      .map((part) => {
+        const marked =
+          t === "section" ? part.trim() !== "" : parseChord(part) !== null;
+        const kind = !marked ? "plain" : t === "section" ? "section" : "chord";
+        return { kind, text: part };
+      });
+  });
+}
+
 export function sheetToPlainText(sheet: ChordSheet): string {
   const out: string[] = [];
   for (const l of sheet.lines) {

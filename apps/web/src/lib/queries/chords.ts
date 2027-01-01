@@ -95,13 +95,18 @@ function refresh(qc: QueryClient, bandId: string, songId: string) {
   void qc.invalidateQueries({ queryKey: chordKeys.index(bandId) });
 }
 
+export const importChordsKey = (bandId: string, songId: string) =>
+  [...chordsRoot(bandId), "import", songId] as const;
+
+/** `createOnly` keeps a sheet that already exists and returns it. */
 export function useImportChords(bandId: string, songId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (url: string) =>
+    mutationKey: importChordsKey(bandId, songId),
+    mutationFn: (body: { url: string; createOnly: boolean }) =>
       api(`/bands/${bandId}/chords/songs/${songId}/import`, {
         method: "POST",
-        body: { url },
+        body,
         schema: typed<SongChordSheet>(),
       }),
     onSuccess: (sheet) => {
