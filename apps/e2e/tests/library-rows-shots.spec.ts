@@ -26,7 +26,10 @@ test("temporary screenshots", async ({ page, testApi, loginAs, db }) => {
   const s = sheet(page);
   const shot = async (what: string) => {
     for (const colorScheme of ["dark", "light"] as const) {
-      await page.emulateMedia({ colorScheme });
+      await page.evaluate(
+        (dark) => document.documentElement.classList.toggle("dark", dark),
+        colorScheme === "dark",
+      );
       await page.waitForTimeout(500);
       await page.screenshot({
         path: `test-results/shot-${what}-${colorScheme}-${name}.png`,
