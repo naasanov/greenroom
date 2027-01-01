@@ -4,15 +4,14 @@ import {
   Check,
   ExternalLink,
   Layers,
-  ListMusic,
   Loader2,
   MoreHorizontal,
   Pencil,
-  Plus,
 } from "lucide-react";
 import { useState } from "react";
 import { songsterrTabUrl } from "@greenroom/shared";
 import { ConfirmDialog } from "@/components/app/confirm-dialogs";
+import { SongsterrIcon } from "@/components/app/songsterr-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -133,7 +132,7 @@ export function SongTabsSection({
             className={rowTarget}
             data-testid="song-tab-link"
           >
-            <ListMusic className="text-muted-foreground" /> Songsterr
+            <SongsterrIcon /> Songsterr
             <ExternalLink className="text-muted-foreground" />
           </a>
           <DropdownMenu modal={false} onOpenChange={onMenu}>
@@ -202,7 +201,7 @@ export function SongTabsSection({
             aria-expanded={editing}
             onClick={() => (editing ? setEditing(false) : openEditor())}
           >
-            <Plus /> Add Songsterr tab
+            <SongsterrIcon className="opacity-60 grayscale" /> Add Songsterr tab
           </button>
         </ActionRow>
       )}

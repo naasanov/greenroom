@@ -59,6 +59,15 @@ test("one button opens the best match; a picked version is shared with the band"
   await expect(button(page)).toHaveAttribute("href", TAB(13));
   await expect(button(page)).toHaveAttribute("target", "_blank");
   await expect(button(page)).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(button(page)).toHaveAccessibleName("Songsterr");
+  // The embedded icon decodes.
+  await expect
+    .poll(() =>
+      button(page)
+        .locator("img[data-songsterr-icon]")
+        .evaluate((img: HTMLImageElement) => img.naturalWidth),
+    )
+    .toBe(64);
 
   await openVersions(page);
   await expect(versions(page).first()).toContainText("Guitar");
