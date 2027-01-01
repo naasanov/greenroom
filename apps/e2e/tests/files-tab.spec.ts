@@ -693,6 +693,10 @@ test("a 409 that persists beside a ready status offers Retry, not the Drive prom
   test.skip(!!isMobile, "WebKit does not reliably apply page.route");
   let refuse = true;
   let calls = 0;
+  // The shell's idle prefetch asks for the same listing, so it is held off.
+  await page.addInitScript(() => {
+    window.requestIdleCallback = () => 0;
+  });
   await page.route("**/files/folder/root", (route) => {
     calls++;
     return refuse ? notLinked(route) : route.continue();
