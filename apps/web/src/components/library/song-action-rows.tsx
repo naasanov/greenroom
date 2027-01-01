@@ -39,16 +39,15 @@ export function ActionRow({
   );
 }
 
-/** Holds a row's height while it loads, so the rows below do not move. */
+// Holds a row's height while it loads, so the rows below do not move.
+// Wrapped like a real row, so the card's hairline adds to both alike.
 export function RowPlaceholder() {
   return (
-    <div
-      data-testid="song-row-pending"
-      aria-hidden="true"
-      className="flex min-h-13 items-center gap-2 px-3"
-    >
-      <div className="size-4 animate-pulse rounded bg-muted" />
-      <div className="h-3.5 w-24 animate-pulse rounded bg-muted" />
+    <div data-testid="song-row-pending" aria-hidden="true">
+      <div className="flex min-h-13 items-center gap-2 px-3">
+        <div className="size-4 animate-pulse rounded bg-muted" />
+        <div className="h-3.5 w-24 animate-pulse rounded bg-muted" />
+      </div>
     </div>
   );
 }

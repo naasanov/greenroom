@@ -299,12 +299,14 @@ export function SongChordsSection({
 
   if (importer.isPending) {
     return (
-      <p
-        data-testid="song-chords-importing"
-        className="flex min-h-13 items-center gap-2 px-3 text-sm text-muted-foreground"
-      >
-        <Loader2 className="size-4 animate-spin" /> Importing chords...
-      </p>
+      <div>
+        <p
+          data-testid="song-chords-importing"
+          className="flex min-h-13 items-center gap-2 px-3 text-sm text-muted-foreground"
+        >
+          <Loader2 className="size-4 animate-spin" /> Importing chords...
+        </p>
+      </div>
     );
   }
 
