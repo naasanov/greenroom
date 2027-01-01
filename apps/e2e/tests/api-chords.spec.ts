@@ -170,6 +170,51 @@ test("PUT text creates a manual sheet and empty text is rejected", async ({
   expect(empty.status()).toBe(400);
 });
 
+test("a createOnly import creates a sheet and never changes one", async ({
+  testApi,
+}) => {
+  const { api, chords, mk } = await setup(testApi);
+  const imp = (songId: string, n: number, createOnly?: boolean) =>
+    api.post(`${chords}/songs/${songId}/import`, {
+      data: { url: `${FAKE}/wonderwall-chords-${n}`, createOnly },
+    });
+  const get = async (songId: string) =>
+    (await api.get(`${chords}/songs/${songId}`)).json();
+
+  // a hand-written sheet comes back as it is, without a page fetch
+  const written = await mk("Written");
+  const put = await api.put(`${chords}/songs/${written}`, {
+    data: { text: "[Verse]\nAm F\nmy own words" },
+  });
+  const mine = await put.json();
+  const kept = await imp(written, 3, true);
+  expect(kept.status(), await kept.text()).toBe(200);
+  expect(await kept.json()).toEqual(mine);
+  await expect.poll(() => get(written)).toEqual(mine);
+  expect((await testApi.ugCalls()).fetches).toEqual([]);
+
+  // with no sheet it creates one, and a later one leaves it alone
+  const fresh = await mk("Fresh");
+  const first = await (await imp(fresh, 3, true)).json();
+  expect(first.sourceUrl).toBe(`${FAKE}/wonderwall-chords-3`);
+  expect(await (await imp(fresh, 2, true)).json()).toEqual(first);
+  await expect.poll(() => get(fresh)).toEqual(first);
+
+  // racing creates agree on a single sheet
+  const raced = await mk("Raced");
+  const [a, b] = await Promise.all([
+    imp(raced, 2, true).then((r) => r.json()),
+    imp(raced, 3, true).then((r) => r.json()),
+  ]);
+  expect(a).toEqual(b);
+  await expect.poll(() => get(raced)).toEqual(a);
+
+  // an import without createOnly still replaces
+  const replaced = await (await imp(written, 3)).json();
+  expect(replaced.sourceUrl).toBe(`${FAKE}/wonderwall-chords-3`);
+  await expect.poll(() => get(written)).toEqual(replaced);
+});
+
 test("non-members get 404", async ({ testApi }) => {
   const { chords, mk } = await setup(testApi);
   const songId = await mk("Wonderwall");

@@ -1,3 +1,4 @@
+import { FakeAppleMusicAdapter } from "./apple-music/apple-music.fake.js";
 import { FakeEmailAdapter } from "./email/email.fake.js";
 import { FakeGithubAdapter } from "./github/github.fake.js";
 import { FakeGithubRepoReader } from "./github/github-repo.fake.js";
@@ -12,6 +13,7 @@ import { FakeYoutubeAdapter } from "./youtube/youtube.fake.js";
 
 /** Holds one instance of every fake so tests can seed and reset them together. */
 export class FakeIntegrationsRegistry {
+  readonly appleMusic = new FakeAppleMusicAdapter();
   readonly googleOAuth = new FakeGoogleOAuthAdapter();
   readonly googleDrive = new FakeGoogleDriveAdapter();
   readonly googlePlaces = new FakeGooglePlacesAdapter();
@@ -25,6 +27,7 @@ export class FakeIntegrationsRegistry {
   readonly email = new FakeEmailAdapter();
 
   resetAll(): void {
+    this.appleMusic.reset();
     this.googleOAuth.reset();
     this.googleDrive.reset();
     this.googlePlaces.reset();

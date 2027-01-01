@@ -5,14 +5,17 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  APPLE_MUSIC_PLAYLIST_MAX,
   SONG_ERROR_CODES,
   YOUTUBE_ERROR_CODES,
   YOUTUBE_PLAYLIST_MAX,
+  type AppleMusicExportResult,
   type ExportResult,
   type YoutubeExportResult,
 } from "@greenroom/shared";
 import { FormField } from "@/components/app/form-field";
 import { Button } from "@/components/ui/button";
+import { AppleMusicExportAction } from "@/components/library/apple-music-export";
 import {
   Dialog,
   DialogContent,
@@ -22,6 +25,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { isApiError } from "@/lib/api";
 import { useSingleFlight } from "@/lib/use-single-flight";
+import { useExportToAppleMusic } from "@/lib/queries/apple-music";
 import { useSetlist } from "@/lib/queries/setlists";
 import { useSongPool } from "@/lib/queries/songs";
 import {
@@ -103,8 +107,8 @@ function Result({
   service,
   onDone,
 }: {
-  result: ExportResult | YoutubeExportResult;
-  service: "Spotify" | "YouTube";
+  result: ExportResult | YoutubeExportResult | AppleMusicExportResult;
+  service: "Spotify" | "YouTube" | "Apple Music";
   onDone: () => void;
 }) {
   const { exported, skipped } = result;
@@ -126,11 +130,13 @@ function Result({
         {skipped.length > 0 ? (
           <p
             data-testid="export-skipped"
-            className="text-sm text-muted-foreground"
+            className="text-sm text-muted-foreground [overflow-wrap:anywhere]"
           >
-            {`Skipped ${skipped.length} ${
-              skipped.length === 1 ? "song" : "songs"
-            } without a ${service} link.`}
+            {service === "Apple Music"
+              ? `Not found on Apple Music: ${skipped.map((s) => s.title).join(", ")}.`
+              : `Skipped ${skipped.length} ${
+                  skipped.length === 1 ? "song" : "songs"
+                } without a ${service} link.`}
           </p>
         ) : null}
         {leftOut > 0 ? (
@@ -138,7 +144,16 @@ function Result({
             data-testid="export-left-out"
             className="text-sm text-muted-foreground"
           >
-            {`Playlists hold ${YOUTUBE_PLAYLIST_MAX} songs. Left out ${leftOut}.`}
+            {`Playlists hold ${
+              service === "Apple Music"
+                ? APPLE_MUSIC_PLAYLIST_MAX
+                : YOUTUBE_PLAYLIST_MAX
+            } songs. Left out ${leftOut}.`}
+          </p>
+        ) : null}
+        {service === "Apple Music" ? (
+          <p className="text-sm text-muted-foreground">
+            The playlist may take a minute to appear in your library.
           </p>
         ) : null}
       </div>
@@ -152,7 +167,9 @@ function Result({
             target="_blank"
             rel="noopener noreferrer"
           >
-            Open in {service}
+            {service === "Apple Music"
+              ? "View on Apple Music"
+              : `Open in ${service}`}
           </a>
         </Button>
       </div>
@@ -464,6 +481,7 @@ function ExportBody({
   const hasYoutubeLinks = rows.some((s) => hasExportLink("youtube", s));
   const exportMutation = useExportToSpotify(bandId);
   const youtubeExport = useExportToYoutube(bandId);
+  const appleMusicExport = useExportToAppleMusic(bandId);
   const spotifyStatus = useSpotifyStatus();
   const youtubeStatus = useYoutubeStatus();
   const [youtubeConnectFailed, setYoutubeConnectFailed] = useState(
@@ -503,12 +521,23 @@ function ExportBody({
       // The mutation state shows the error under the button.
     }
   });
+  const appleMusicFlight = useSingleFlight(async (value: string) => {
+    exportMutation.reset();
+    youtubeExport.reset();
+    try {
+      await appleMusicExport.mutateAsync({ target, name: value });
+    } catch {
+      // The mutation state shows the error under the button.
+    }
+  });
   const run = spotifyFlight.run;
   const busy =
     exportMutation.isPending ||
     youtubeExport.isPending ||
+    appleMusicExport.isPending ||
     spotifyFlight.pending ||
-    youtubeFlight.pending;
+    youtubeFlight.pending ||
+    appleMusicFlight.pending;
   const connectReturnPath = () =>
     returnPath(returnTo, target.kind, name.trim());
 
@@ -527,6 +556,16 @@ function ExportBody({
   if (youtubeExport.data) {
     return (
       <Result result={youtubeExport.data} service="YouTube" onDone={onDone} />
+    );
+  }
+
+  if (appleMusicExport.data) {
+    return (
+      <Result
+        result={appleMusicExport.data}
+        service="Apple Music"
+        onDone={onDone}
+      />
     );
   }
 
@@ -599,6 +638,7 @@ function ExportBody({
               setName(e.target.value);
               exportMutation.reset();
               youtubeExport.reset();
+              appleMusicExport.reset();
             }}
           />
         </FormField>
@@ -658,12 +698,19 @@ function ExportBody({
             <YoutubeConnectedNote />
           ) : null}
         </ProviderAction>
+        <AppleMusicExportAction
+          disabled={!nameOk || busy || rowsLoading}
+          busy={busy}
+          pending={appleMusicExport.isPending}
+          error={appleMusicExport.error}
+          onExport={() => void appleMusicFlight.run(name.trim())}
+        />
         {anyExportable ? (
           <p
             data-testid="export-note"
             className="text-sm text-muted-foreground"
           >
-            Songs without a Spotify or YouTube link are skipped.
+            Spotify and YouTube skip songs without their own link.
           </p>
         ) : null}
       </form>
@@ -672,7 +719,7 @@ function ExportBody({
   );
 }
 
-/** Name a new private playlist, export it to Spotify or YouTube, and read the summary. */
+/** Name a new playlist, export it to a music service, and read the summary. */
 export function ExportDialog({
   bandId,
   open,

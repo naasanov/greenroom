@@ -13,6 +13,7 @@ import {
   checkPlaylistSchema,
   createSongSchema,
   exportLibrarySchema,
+  type AppleMusicExportResult,
   importPlaylistSchema,
   listSongsQuerySchema,
   resolveSongSchema,
@@ -46,6 +47,7 @@ import {
 } from "../bands/index.js";
 import { CurrentUser } from "../auth/decorators.js";
 import { ZodPipe } from "../common/zod.pipe.js";
+import { AppleMusicExportService } from "./apple-music-export.service.js";
 import { ExportService } from "./export.service.js";
 import { YoutubeExportService } from "./youtube-export.service.js";
 import { ImportsService } from "./imports.service.js";
@@ -63,6 +65,7 @@ export class SongsController {
     private readonly imports: ImportsService,
     private readonly exporter: ExportService,
     private readonly youtubeExporter: YoutubeExportService,
+    private readonly appleMusicExporter: AppleMusicExportService,
     private readonly suggestions: ReferenceSuggestionsService,
   ) {}
 
@@ -147,6 +150,18 @@ export class SongsController {
   ): Promise<YoutubeExportResult> {
     const list = await this.songs.list(m.bandId, { sort: body.sort });
     return this.youtubeExporter.exportSongs(user.id, body.name, list);
+  }
+
+  // Saves the library, in the requested sort, as a playlist in the user's Apple Music library.
+  @Post("export/apple-music")
+  @HttpCode(200)
+  async exportLibraryToAppleMusic(
+    @CurrentUser() user: User,
+    @CurrentMembership() m: BandMembership,
+    @Body(new ZodPipe(exportLibrarySchema)) body: ExportLibrary,
+  ): Promise<AppleMusicExportResult> {
+    const list = await this.songs.list(m.bandId, { sort: body.sort });
+    return this.appleMusicExporter.exportSongs(user.id, body.name, list);
   }
 
   @Get("imports/:importId")

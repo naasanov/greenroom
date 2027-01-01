@@ -235,6 +235,45 @@ export class TestApi {
     return this.call("get", "youtube/created-playlists");
   }
 
+  /** Adds songs to the Apple Music fake's catalog. */
+  async addAppleMusicSongs(
+    songs: {
+      id: string;
+      name: string;
+      artistName: string;
+      durationMs: number | null;
+      equivalentOf?: string;
+    }[],
+  ): Promise<void> {
+    await this.call("post", "apple-music/songs", { data: { songs } });
+  }
+
+  /** Playlists created in the Apple Music fake by export, in creation order. */
+  async appleMusicCreatedPlaylists(): Promise<
+    { id: string; name: string; description: string; songIds: string[] }[]
+  > {
+    return this.call("get", "apple-music/created-playlists");
+  }
+
+  /** Makes Apple Music library writes fail; `null` clears it. */
+  async setAppleMusicWriteFailure(
+    failure: "expired" | "no-subscription" | "tracks-error" | null,
+  ): Promise<void> {
+    await this.call("post", "apple-music/write-failure", {
+      data: { failure },
+    });
+  }
+
+  /** False makes Apple Music behave like a server without its settings. */
+  async setAppleMusicAvailable(available: boolean): Promise<void> {
+    await this.call("post", "apple-music/available", { data: { available } });
+  }
+
+  /** The next Apple Music call fails as if Apple kept refusing the developer token. */
+  async refuseAppleMusicDeveloperToken(): Promise<void> {
+    await this.call("post", "apple-music/refuse-developer-token");
+  }
+
   /** Makes YouTube playlist writes fail as if the daily quota ran out. */
   async setYoutubeQuotaExceeded(on: boolean): Promise<void> {
     await this.call("post", "youtube/quota-exceeded", { data: { on } });

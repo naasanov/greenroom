@@ -1,6 +1,8 @@
 import { Module } from "@nestjs/common";
+import { AppleMusicModule } from "../apple-music/index.js";
 import { BandsModule } from "../bands/bands.module.js";
 import { SpotifyConnectModule } from "../spotify-connect/spotify-connect.module.js";
+import { AppleMusicExportService } from "./apple-music-export.service.js";
 import { ExportService } from "./export.service.js";
 import { ImportsService } from "./imports.service.js";
 import { ReferenceSuggestionsService } from "./reference-suggestions.service.js";
@@ -12,7 +14,12 @@ import { SongsService } from "./songs.service.js";
 
 // JobsModule, DRIZZLE, and the integration adapters are global.
 @Module({
-  imports: [BandsModule, SpotifyConnectModule, YoutubeConnectModule],
+  imports: [
+    AppleMusicModule,
+    BandsModule,
+    SpotifyConnectModule,
+    YoutubeConnectModule,
+  ],
   controllers: [SongsController],
   providers: [
     SongsService,
@@ -20,8 +27,14 @@ import { SongsService } from "./songs.service.js";
     ImportsService,
     ExportService,
     YoutubeExportService,
+    AppleMusicExportService,
     ReferenceSuggestionsService,
   ],
-  exports: [SongsService, ExportService, YoutubeExportService],
+  exports: [
+    SongsService,
+    ExportService,
+    YoutubeExportService,
+    AppleMusicExportService,
+  ],
 })
 export class SongsModule {}

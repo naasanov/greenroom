@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import { ExceptionLoggingFilter } from "./common/exception-logging.filter.js";
+import { AppleMusicModule } from "./apple-music/index.js";
 import { AccountModule } from "./account/account.module.js";
 import { AgentModule } from "./agent/agent.module.js";
 import { AuthModule } from "./auth/auth.module.js";
@@ -41,6 +42,7 @@ import { ClockModule } from "./clock/clock.module.js";
     AuthModule,
     AgentModule,
     AccountModule,
+    AppleMusicModule,
     BandsModule,
     EventsModule,
     JobsModule,

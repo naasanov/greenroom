@@ -1,4 +1,6 @@
 import { Global, Module, type Provider } from "@nestjs/common";
+import { APPLE_MUSIC } from "./apple-music/apple-music.adapter.js";
+import { RealAppleMusicAdapter } from "./apple-music/apple-music.real.js";
 import { EMAIL } from "./email/email.adapter.js";
 import { RealEmailAdapter } from "./email/email.real.js";
 import { FakeIntegrationsRegistry } from "./fake-registry.js";
@@ -56,6 +58,7 @@ const providers: Provider[] = [
         cache,
       ),
   },
+  bind(APPLE_MUSIC, (r) => r.appleMusic, RealAppleMusicAdapter),
   bind(GOOGLE_PLACES, (r) => r.googlePlaces, RealGooglePlacesAdapter),
   bind(SPOTIFY, (r) => r.spotify, RealSpotifyAdapter),
   bind(YOUTUBE, (r) => r.youtube, RealYoutubeAdapter),
@@ -72,6 +75,7 @@ const providers: Provider[] = [
   providers,
   exports: [
     FakeIntegrationsRegistry,
+    APPLE_MUSIC,
     SuggestionLookupState,
     DriveAncestryCache,
     GOOGLE_OAUTH,

@@ -14,6 +14,7 @@ import {
   appendSetlistSongSchema,
   copySetlistSchema,
   exportSetlistSchema,
+  type AppleMusicExportResult,
   gigHistoryQuerySchema,
   removeSetlistSongQuerySchema,
   replaceSetlistItemsSchema,
@@ -139,6 +140,22 @@ export class SetlistsController {
     @Body(new ZodPipe(exportSetlistSchema)) body: ExportSetlist,
   ): Promise<YoutubeExportResult> {
     return this.setlists.exportToYoutube(
+      user.id,
+      m.bandId,
+      setlistId,
+      body.name,
+    );
+  }
+
+  @Post(":setlistId/export/apple-music")
+  @HttpCode(200)
+  exportToAppleMusic(
+    @CurrentUser() user: User,
+    @CurrentMembership() m: BandMembership,
+    @Param("setlistId") setlistId: string,
+    @Body(new ZodPipe(exportSetlistSchema)) body: ExportSetlist,
+  ): Promise<AppleMusicExportResult> {
+    return this.setlists.exportToAppleMusic(
       user.id,
       m.bandId,
       setlistId,
