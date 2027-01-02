@@ -82,6 +82,7 @@ test("public payload lists only shown upcoming gigs with public fields", async (
     date: seeded.gigs.upcomingClub.date,
     startTime: "20:00",
     venueName: "Club Meridian",
+    venueFromGoogle: false,
   });
   expect(body.gigs[1].startTime).toBeNull();
 

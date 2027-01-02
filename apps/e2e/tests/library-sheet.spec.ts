@@ -109,6 +109,8 @@ test("mobile arrows move through the list order", async ({
   test.skip(!isMobile, "Arrows are a mobile control");
   await openLibrary(page);
   await chooseSort(page, "Title A-Z");
+  // The previous order stays on screen until the sorted list arrives.
+  await expect(cards(page).first()).toContainText("Harbor Lights");
   await cards(page).first().click();
   const s = sheet(page);
   await expect(s).toContainText("Harbor Lights");
