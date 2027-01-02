@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { UUID_TAIL } from "./gig-path.js";
 
 export const FEEDBACK_ERROR_CODES = {
   notConfigured: "FEEDBACK_NOT_CONFIGURED",
@@ -52,6 +53,26 @@ export const feedbackIdMarker = (submissionId: string) =>
 /** Keeps a value on its own line, so it cannot forge another details line. */
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
+/** Query params whose values are ids, dates or tab keys, never names. */
+const PAGE_PARAM_RE = /^(date|file|song|tab)=[\w-]*$/;
+
+/**
+ * Removes user-chosen names from a page address: the Files folder segment, the
+ * gig title slug, every query param outside PAGE_PARAM_RE, and the hash.
+ */
+export function redactPageUrl(url: string): string {
+  const [, path = "", query = ""] = /^([^?#]*)\??([^#]*)/.exec(url)!;
+  const clean = path
+    .replace(/\/files\/.+/i, "/files/[redacted]")
+    .replace(
+      /\/gigs\/([^/]+)/i,
+      (_, segment: string) =>
+        `/gigs/${UUID_TAIL.exec(segment)?.[0] ?? "[redacted]"}`,
+    );
+  const kept = query.split("&").filter((p) => PAGE_PARAM_RE.test(p));
+  return kept.length ? `${clean}?${kept.join("&")}` : clean;
+}
+
 /**
  * GitHub issue body: the message followed by the details block. The repo is
  * public, so the block holds no name, email or band.
@@ -64,7 +85,7 @@ export function buildFeedbackBody(p: FeedbackBodyParts): string {
     `Reporter ID: ${p.reporterId}`,
     ...(p.category ? [`Category: ${p.category}`] : []),
     ...(p.area ? [`Area: ${oneLine(p.area)}`] : []),
-    `Page: ${oneLine(p.pageUrl ?? "unknown")}`,
+    `Page: ${redactPageUrl(oneLine(p.pageUrl ?? "unknown"))}`,
     `User agent: ${oneLine(p.userAgent ?? "unknown")}`,
     ...(p.submissionId ? [feedbackIdMarker(p.submissionId)] : []),
   ].join("\n");
@@ -142,12 +163,12 @@ function commentPage(pageUrl: string | undefined): string {
   let page = pageUrl ?? "";
   try {
     const u = new URL(page);
-    page = u.pathname + u.search + u.hash;
+    page = u.pathname + u.search;
   } catch {
     // Not an absolute URL: keep the raw string.
   }
-  page = page.replace(/[`\r\n<>]/g, "").slice(0, COMMENT_FIELD_MAX);
-  return page || "unknown";
+  page = redactPageUrl(page.replace(/[`\r\n<>]/g, ""));
+  return page.slice(0, COMMENT_FIELD_MAX) || "unknown";
 }
 
 export interface StagingFeedbackCommentParts {

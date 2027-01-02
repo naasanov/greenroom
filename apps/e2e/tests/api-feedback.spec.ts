@@ -65,7 +65,8 @@ test("records a labelled issue with only a reporter id, no secrets", async ({
   const res = await api.post("/feedback", {
     data: {
       message: "The button is hidden\non small screens",
-      pageUrl: "http://localhost:3000/events",
+      pageUrl:
+        "http://localhost:3000/files/the-foxes-1AbCdEfGhIjKlMnOpQrStU?q=foxes",
       userAgent: "TestAgent/1.0",
       bandId: band.id,
     },
@@ -83,7 +84,10 @@ test("records a labelled issue with only a reporter id, no secrets", async ({
   expect(issue!.body).not.toContain(user.displayName);
   expect(issue!.body).not.toContain("The Foxes");
   expect(issue!.body).not.toMatch(/^(Reporter|Band):/m);
-  expect(issue!.body).toContain("Page: http://localhost:3000/events");
+  expect(issue!.body).toContain(
+    "\nPage: http://localhost:3000/files/[redacted]\n",
+  );
+  expect(issue!.body).not.toContain("foxes");
   expect(issue!.body).toContain("User agent: TestAgent/1.0");
   expect(issue!.body).not.toMatch(/gr_session|token/i);
 });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  buildFeedbackBody,
   buildStagingFeedbackComment,
   feedbackIdMarker,
   GITHUB_ISSUE_BODY_MAX,
@@ -9,6 +10,52 @@ import {
 } from "./feedback.js";
 
 const group = (_name: string, fn: () => void) => fn();
+
+group("page address redaction", () => {
+  const origin = "https://greenroom.fyi";
+  const uuid = "6f1c2c9e-3b0a-4f53-9d0f-1a2b3c4d5e6f";
+  const folder = "the-foxes-1AbC-def_GhIjKlMnOpQrStU";
+  const cases: [string, string][] = [
+    [`/files/${folder}`, "/files/[redacted]"],
+    [`/files/${folder}/quentin-vale/`, "/files/[redacted]"],
+    [`/files/${folder}?file=a-1_B#quentin`, "/files/[redacted]?file=a-1_B"],
+    [`/gigs/vale-wedding-${uuid}`, `/gigs/${uuid}`],
+    [`/gigs/vale-wedding-${uuid}/stage`, `/gigs/${uuid}/stage`],
+    [`/gigs/${uuid}/media?file=a1`, `/gigs/${uuid}/media?file=a1`],
+    ["/gigs/vale-wedding", "/gigs/[redacted]"],
+    [
+      "/library?export=library&exportName=The%20Foxes&spotify=connected",
+      "/library",
+    ],
+    [
+      `/events?band=foxes&date=2027-01-02&q=Vale&song=${uuid}`,
+      `/events?date=2027-01-02&song=${uuid}`,
+    ],
+    ["/sign-in?redirectTo=%2Ffiles%2Fthe-foxes-abc", "/sign-in"],
+    ["/songs/1?tab=The+Foxes", "/songs/1"],
+    ["/files", "/files"],
+  ];
+
+  test("redacts the issue body's page", () => {
+    for (const [path, expected] of cases) {
+      const body = buildFeedbackBody({
+        message: "hi",
+        reporterId: uuid,
+        pageUrl: `${origin}${path}`,
+      });
+      assert.ok(body.includes(`\nPage: ${origin}${expected}\n`), body);
+    }
+  });
+
+  test("redacts the ticket comment's page", () => {
+    for (const [path, expected] of cases) {
+      for (const pageUrl of [`${origin}${path}`, path]) {
+        const out = buildStagingFeedbackComment({ note: "hi", pageUrl });
+        assert.ok(out.includes(`\n- Page: \`${expected}\`\n`), out);
+      }
+    }
+  });
+});
 
 group("buildStagingFeedbackComment", () => {
   const evil = [
@@ -34,7 +81,7 @@ group("buildStagingFeedbackComment", () => {
     assert.equal(out.split("-->").length - 1, 1);
     assert.equal(lines.filter((l) => l.startsWith("- Page:")).length, 1);
     assert.equal(lines.filter((l) => l.startsWith("- Build:")).length, 1);
-    assert.equal(lines[3], "- Page: `/songs/1?file=2#x`");
+    assert.equal(lines[3], "- Page: `/songs/1?file=2`");
     assert.equal(lines[4], "- Build: `abcdef1`");
     const noteLines = lines.slice(6);
     assert.equal(noteLines.length, 7);
