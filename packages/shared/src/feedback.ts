@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { UUID_TAIL } from "./gig-path.js";
 
 export const FEEDBACK_ERROR_CODES = {
   notConfigured: "FEEDBACK_NOT_CONFIGURED",
@@ -27,13 +28,8 @@ export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number]["value"];
 /** GitHub rejects issue bodies longer than this many characters. */
 export const GITHUB_ISSUE_BODY_MAX = 65536;
 
-// Longest values the details block can hold. Display name is capped at 100
-// on signup and edit but Google's profile.name is stored uncapped, so it
-// gets a conservative bound; the rest are validated maxima.
+// Longest values the request can put in the details block.
 export const FEEDBACK_DETAIL_MAX = {
-  displayName: 500,
-  email: 254,
-  bandName: 100,
   area: 60,
   pageUrl: 2000,
   userAgent: 500,
@@ -41,9 +37,8 @@ export const FEEDBACK_DETAIL_MAX = {
 
 export interface FeedbackBodyParts {
   message: string;
-  displayName: string;
-  email: string;
-  band: string | null;
+  /** users.id: only the app's database can match it to a person. */
+  reporterId: string;
   category?: string;
   area?: string;
   pageUrl?: string;
@@ -55,18 +50,43 @@ export interface FeedbackBodyParts {
 export const feedbackIdMarker = (submissionId: string) =>
   `<!-- greenroom-feedback-id:${submissionId} -->`;
 
-/** GitHub issue body: the message followed by the details block. */
+/** Keeps a value on its own line, so it cannot forge another details line. */
+const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/** Query params whose values are ids, dates or tab keys, never names. */
+const PAGE_PARAM_RE = /^(date|file|song|tab)=[\w-]*$/;
+
+/**
+ * Removes user-chosen names from a page address: the Files folder segment, the
+ * gig title slug, every query param outside PAGE_PARAM_RE, and the hash.
+ */
+export function redactPageUrl(url: string): string {
+  const [, path = "", query = ""] = /^([^?#]*)\??([^#]*)/.exec(url)!;
+  const clean = path
+    .replace(/\/files\/.+/i, "/files/[redacted]")
+    .replace(
+      /\/gigs\/([^/]+)/i,
+      (_, segment: string) =>
+        `/gigs/${UUID_TAIL.exec(segment)?.[0] ?? "[redacted]"}`,
+    );
+  const kept = query.split("&").filter((p) => PAGE_PARAM_RE.test(p));
+  return kept.length ? `${clean}?${kept.join("&")}` : clean;
+}
+
+/**
+ * GitHub issue body: the message followed by the details block. The repo is
+ * public, so the block holds no name, email or band.
+ */
 export function buildFeedbackBody(p: FeedbackBodyParts): string {
   return [
     p.message,
     "",
     "---",
-    `Reporter: ${p.displayName} (${p.email})`,
-    `Band: ${p.band ?? "none"}`,
+    `Reporter ID: ${p.reporterId}`,
     ...(p.category ? [`Category: ${p.category}`] : []),
-    ...(p.area ? [`Area: ${p.area}`] : []),
-    `Page: ${p.pageUrl ?? "unknown"}`,
-    `User agent: ${p.userAgent ?? "unknown"}`,
+    ...(p.area ? [`Area: ${oneLine(p.area)}`] : []),
+    `Page: ${redactPageUrl(oneLine(p.pageUrl ?? "unknown"))}`,
+    `User agent: ${oneLine(p.userAgent ?? "unknown")}`,
     ...(p.submissionId ? [feedbackIdMarker(p.submissionId)] : []),
   ].join("\n");
 }
@@ -78,9 +98,7 @@ const longestCategoryLabel = Math.max(
 /** Characters the details block takes with every field at its maximum. */
 export const FEEDBACK_BODY_OVERHEAD = buildFeedbackBody({
   message: "",
-  displayName: "x".repeat(FEEDBACK_DETAIL_MAX.displayName),
-  email: "x".repeat(FEEDBACK_DETAIL_MAX.email),
-  band: "x".repeat(FEEDBACK_DETAIL_MAX.bandName),
+  reporterId: "x".repeat(36),
   category: "x".repeat(longestCategoryLabel),
   area: "x".repeat(FEEDBACK_DETAIL_MAX.area),
   pageUrl: "x".repeat(FEEDBACK_DETAIL_MAX.pageUrl),
@@ -104,7 +122,6 @@ export const feedbackSchema = z.object({
   message: z.string().trim().min(1).max(FEEDBACK_MESSAGE_MAX),
   pageUrl: optionalText(FEEDBACK_DETAIL_MAX.pageUrl),
   userAgent: optionalText(FEEDBACK_DETAIL_MAX.userAgent),
-  bandId: z.string().uuid().optional(),
   // Unknown categories are dropped so older or odd callers still succeed.
   category: z
     .enum(FEEDBACK_CATEGORIES.map((c) => c.value) as [FeedbackCategory])
@@ -146,12 +163,12 @@ function commentPage(pageUrl: string | undefined): string {
   let page = pageUrl ?? "";
   try {
     const u = new URL(page);
-    page = u.pathname + u.search + u.hash;
+    page = u.pathname + u.search;
   } catch {
     // Not an absolute URL: keep the raw string.
   }
-  page = page.replace(/[`\r\n<>]/g, "").slice(0, COMMENT_FIELD_MAX);
-  return page || "unknown";
+  page = redactPageUrl(page.replace(/[`\r\n<>]/g, ""));
+  return page.slice(0, COMMENT_FIELD_MAX) || "unknown";
 }
 
 export interface StagingFeedbackCommentParts {

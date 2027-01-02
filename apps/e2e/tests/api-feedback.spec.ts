@@ -4,7 +4,7 @@ import { expect, test } from "../src/fixtures.js";
 import type { TestApi } from "../src/test-api.js";
 
 // Mirrors FEEDBACK_MESSAGE_MAX in packages/shared (the e2e package does not depend on it).
-const FEEDBACK_MESSAGE_MAX = 61000;
+const FEEDBACK_MESSAGE_MAX = 61800;
 
 test.skip(({ isMobile }) => isMobile, "API-level spec, desktop only");
 
@@ -30,7 +30,6 @@ test("validates the body", async ({ testApi }) => {
     { message: "   " },
     { message: "x".repeat(FEEDBACK_MESSAGE_MAX + 1) },
     { message: "ok", title: "t".repeat(121) },
-    { message: "ok", bandId: "nope" },
   ]) {
     const res = await api.post("/feedback", { data });
     expect(res.status(), JSON.stringify(data).slice(0, 40)).toBe(400);
@@ -56,17 +55,18 @@ test("accepts a message at the cap and rejects one past it", async ({
   expect(issue!.body.length).toBeLessThan(65536);
 });
 
-test("records a labelled issue with reporter and band, no secrets", async ({
+test("records a labelled issue with only a reporter id, no secrets", async ({
   testApi,
 }) => {
-  const { user, api } = await client(testApi, "a@example.com");
+  const { user, api } = await client(testApi, "quentin@example.com");
   const band = await (
     await api.post("/bands", { data: { name: "The Foxes" } })
   ).json();
   const res = await api.post("/feedback", {
     data: {
       message: "The button is hidden\non small screens",
-      pageUrl: "http://localhost:3000/events",
+      pageUrl:
+        "http://localhost:3000/files/the-foxes-1AbCdEfGhIjKlMnOpQrStU?q=foxes",
       userAgent: "TestAgent/1.0",
       bandId: band.id,
     },
@@ -79,9 +79,15 @@ test("records a labelled issue with reporter and band, no secrets", async ({
   expect(issue!.labels).toEqual(["feedback"]);
   expect(issue!.title).toBe("Feedback: The button is hidden on small screens");
   expect(issue!.body).toContain("The button is hidden\non small screens");
-  expect(issue!.body).toContain(`${user.displayName} (a@example.com)`);
-  expect(issue!.body).toContain("Band: The Foxes");
-  expect(issue!.body).toContain("Page: http://localhost:3000/events");
+  expect(issue!.body).toContain(`\nReporter ID: ${user.id}\n`);
+  expect(issue!.body).not.toContain("quentin@example.com");
+  expect(issue!.body).not.toContain(user.displayName);
+  expect(issue!.body).not.toContain("The Foxes");
+  expect(issue!.body).not.toMatch(/^(Reporter|Band):/m);
+  expect(issue!.body).toContain(
+    "\nPage: http://localhost:3000/files/[redacted]\n",
+  );
+  expect(issue!.body).not.toContain("foxes");
   expect(issue!.body).toContain("User agent: TestAgent/1.0");
   expect(issue!.body).not.toMatch(/gr_session|token/i);
 });
@@ -104,18 +110,23 @@ test("writes category and area as body lines, tolerating bad or missing values",
   expect(first!.labels).toEqual(["feedback"]);
 
   const forged = await api.post("/feedback", {
-    data: { message: "o", area: "Roster\nReporter: evil@example.com" },
+    data: {
+      message: "o",
+      area: "Roster\nReporter ID: evil",
+      userAgent: "Agent\nReporter ID: evil",
+    },
   });
   expect(forged.status()).toBe(201);
   const issues = await testApi.githubIssues();
   const body = issues[issues.length - 1]!.body;
-  expect(body).toContain("Area: Roster Reporter: evil@example.com");
-  expect(body.match(/^Reporter:/gm)).toHaveLength(1);
+  expect(body).toContain("Area: Roster Reporter ID: evil");
+  expect(body).toContain("User agent: Agent Reporter ID: evil");
+  expect(body.match(/^Reporter ID:/gm)).toHaveLength(1);
   expect(second!.body).not.toContain("Category:");
   expect(second!.body).not.toContain("Area:");
 });
 
-test("a given title is used and a foreign band id is not disclosed", async ({
+test("a given title is used and a sent band id names no band", async ({
   testApi,
 }) => {
   const owner = await client(testApi, "owner@example.com");
@@ -129,7 +140,6 @@ test("a given title is used and a foreign band id is not disclosed", async ({
   expect(res.status()).toBe(201);
   const [issue] = await testApi.githubIssues();
   expect(issue!.title).toBe("Custom title");
-  expect(issue!.body).toContain("Band: none");
   expect(issue!.body).not.toContain("Secret Band");
 });
 

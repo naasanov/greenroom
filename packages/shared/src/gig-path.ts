@@ -1,6 +1,6 @@
 import { asciiSlug } from "./slug.js";
 
-const UUID_TAIL =
+export const UUID_TAIL =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** `<title-slug>-<uuid>`; just the uuid when the title has no ascii letters or digits. */
