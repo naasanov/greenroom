@@ -29,6 +29,7 @@ import {
   type Database,
 } from "@greenroom/db";
 import {
+  FETCHED_SONG_FIELDS,
   SONG_ERROR_CODES,
   deriveSpotifyTrackId,
   findMagicReference,
@@ -58,6 +59,12 @@ import {
   type SpotifyAdapter,
   type YoutubeAdapter,
 } from "../integrations/index.js";
+import { providerSeconds } from "../song-details/plan.js";
+import {
+  linkedIds,
+  recordCreated,
+  recordEdit,
+} from "../song-details/record.js";
 import {
   linksFromReferences,
   referenceLinks,
@@ -71,6 +78,15 @@ type SongRow = typeof songs.$inferSelect;
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** `values` without the provider-kept details that only repeat what `row` held. */
+const withoutEchoes = <T extends object>(values: T, row: SongRow): Partial<T> =>
+  Object.fromEntries(
+    Object.entries(values).filter(
+      ([key, value]) =>
+        !FETCHED_SONG_FIELDS.some((f) => f === key && row[f] === value),
+    ),
+  ) as Partial<T>;
 
 const escapeLike = (s: string): string => s.replace(/[\\%_]/g, "\\$&");
 
@@ -234,6 +250,12 @@ export class SongsService {
         })
         .returning();
       await this.insertReferences(tx, created!.id, references);
+      await recordCreated(
+        tx,
+        created!,
+        input.fetched,
+        input.durationSeconds == null,
+      );
       return created!;
     });
     return this.detail(row);
@@ -258,6 +280,8 @@ export class SongsService {
     const references = rawRefs
       ? await this.resolveSpotifyShortLink(normalizeReferences(rawRefs, stored))
       : undefined;
+    const linkedBefore = await linkedIds(this.db, existing);
+    let filledLength = false;
     // An added or changed YouTube link fills an empty duration; a set duration is never overwritten.
     const newYoutube =
       (references && youtubeReferenceUrl(references)) || fields.youtubeUrl;
@@ -270,6 +294,7 @@ export class SongsService {
       newYoutube !== oldYoutube
     ) {
       fields.durationSeconds = await this.youtubeDuration(newYoutube);
+      filledLength = true;
     }
     // Removing a reference also clears the legacy column, which would otherwise bring the link back.
     if (references) {
@@ -294,14 +319,26 @@ export class SongsService {
       Object.entries(fields).filter(([, v]) => v !== undefined),
     );
     await this.db.transaction(async (tx) => {
+      // A refresh may have committed since `existing` was read.
+      const [current] = await tx
+        .select()
+        .from(songs)
+        .where(eq(songs.id, songId))
+        .for("update");
       await tx
         .update(songs)
-        .set({ ...patch, updatedAt: clock.date() })
+        .set({ ...withoutEchoes(patch, existing), updatedAt: clock.date() })
         .where(eq(songs.id, songId));
       if (references) {
         await tx.delete(songLinks).where(eq(songLinks.songId, songId));
         await this.insertReferences(tx, songId, references);
       }
+      await recordEdit(tx, {
+        before: current!,
+        linkedBefore,
+        edit: withoutEchoes(input, existing),
+        filledLength,
+      });
     });
     return this.get(bandId, songId);
   }
@@ -314,7 +351,7 @@ export class SongsService {
     try {
       const res = await this.youtube.getVideoMetadata(url);
       const sec = res.status === "ok" ? res.video.durationSeconds : null;
-      return sec === null ? null : Math.min(sec, 86_400);
+      return providerSeconds(sec);
     } catch {
       return null;
     }

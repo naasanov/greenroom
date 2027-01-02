@@ -51,6 +51,8 @@ export class FakeYoutubeAdapter implements YoutubeAdapter {
   private videos = new Map<string, YoutubeVideo>();
   private playlists: FakeYoutubePlaylist[] = [];
   private quotaExceeded = false;
+  private configured = true;
+  private lengthFailure = false;
   private unavailable = new Set<string>();
   private itemFailure: {
     after: number;
@@ -65,6 +67,24 @@ export class FakeYoutubeAdapter implements YoutubeAdapter {
     const id = parseYoutubeId(url);
     const v = id ? this.videos.get(id) : undefined;
     return v ? { status: "ok", video: { ...v } } : { status: "not-found" };
+  }
+
+  lengthsConfigured(): boolean {
+    return this.configured;
+  }
+
+  async getVideoLengths(
+    videoIds: string[],
+  ): Promise<Map<string, number | null>> {
+    if (this.lengthFailure) {
+      throw new Error("YouTube videos.list failed (500)");
+    }
+    return new Map(
+      videoIds.flatMap((id): [string, number | null][] => {
+        const v = this.videos.get(id);
+        return v ? [[id, v.durationSeconds]] : [];
+      }),
+    );
   }
 
   async createPlaylist(
@@ -145,7 +165,22 @@ export class FakeYoutubeAdapter implements YoutubeAdapter {
     this.videos.set(video.videoId, video);
   }
 
+  removeVideo(videoId: string): void {
+    this.videos.delete(videoId);
+  }
+
+  setLengthsConfigured(on: boolean): void {
+    this.configured = on;
+  }
+
+  /** Makes length reads fail as an upstream error. */
+  setLengthFailure(on: boolean): void {
+    this.lengthFailure = on;
+  }
+
   reset(): void {
+    this.configured = true;
+    this.lengthFailure = false;
     this.playlists = [];
     this.quotaExceeded = false;
     this.unavailable = new Set();

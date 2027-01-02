@@ -50,6 +50,14 @@ export interface YoutubeAdapter {
   /** oEmbed-style lookup from a youtube.com or youtu.be URL. */
   getVideoMetadata(url: string): Promise<YoutubeVideoResult>;
 
+  /** Whether video lengths can be read. */
+  lengthsConfigured(): boolean;
+  /**
+   * Lengths of up to 50 videos in one call. Unlisted ids (removed or private) are
+   * absent, a listed video without a length is null, and any failure throws.
+   */
+  getVideoLengths(videoIds: string[]): Promise<Map<string, number | null>>;
+
   /** User-level operations take the user's Google access token. */
   createPlaylist(
     userToken: string,

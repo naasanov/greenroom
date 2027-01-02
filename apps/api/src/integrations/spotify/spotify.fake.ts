@@ -14,6 +14,7 @@ import {
   type SpotifyTrackResult,
   type SpotifyWriteResult,
 } from "./spotify.adapter.js";
+import { ProviderRateLimitError } from "../provider-rate-limit.js";
 
 /** Token that owns the built-in private playlist. */
 export const FAKE_SPOTIFY_OWNER_TOKEN = "fake-spotify-owner-token";
@@ -154,6 +155,13 @@ export class FakeSpotifyAdapter implements SpotifyAdapter {
     this.reset();
   }
 
+  private configured = true;
+  private lookupFailure: { retryAfterSeconds?: number } | null = null;
+
+  tracksConfigured(): boolean {
+    return this.configured;
+  }
+
   async searchTracks(query: string, limit = 10): Promise<SpotifyTrack[]> {
     const q = query.trim().toLowerCase();
     if (!q) return [];
@@ -168,6 +176,12 @@ export class FakeSpotifyAdapter implements SpotifyAdapter {
   }
 
   async getTrack(idOrUrl: string): Promise<SpotifyTrackResult> {
+    if (this.lookupFailure) {
+      throw new ProviderRateLimitError(
+        "Spotify track lookup rate limited",
+        this.lookupFailure.retryAfterSeconds,
+      );
+    }
     const id = parseSpotifyId(idOrUrl);
     const t = id ? this.tracks.get(id) : undefined;
     return t ? { status: "ok", track: { ...t } } : { status: "not-found" };
@@ -344,6 +358,19 @@ export class FakeSpotifyAdapter implements SpotifyAdapter {
     this.tracks.set(t.id, t);
   }
 
+  removeTrack(id: string): void {
+    this.tracks.delete(id);
+  }
+
+  setTracksConfigured(on: boolean): void {
+    this.configured = on;
+  }
+
+  /** Makes single track lookups fail as rate limited; null clears it. */
+  setLookupFailure(value: { retryAfterSeconds?: number } | null): void {
+    this.lookupFailure = value;
+  }
+
   seedPlaylist(p: {
     id: string;
     name: string;
@@ -390,6 +417,8 @@ export class FakeSpotifyAdapter implements SpotifyAdapter {
   }
 
   reset(): void {
+    this.configured = true;
+    this.lookupFailure = null;
     this.counter = 0;
     this.created = [];
     this.requestedScopes = [];

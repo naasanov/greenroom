@@ -11,7 +11,13 @@ import {
   type SpotifyTrackResult,
   type SpotifyWriteResult,
 } from "./spotify.adapter.js";
-import { httpFailure, httpRequest, type HttpOptions } from "../http.js";
+import {
+  httpFailure,
+  httpRequest,
+  parseRetryAfterSeconds,
+  type HttpOptions,
+} from "../http.js";
+import { ProviderRateLimitError } from "../provider-rate-limit.js";
 import { clock } from "../../clock/clock.js";
 
 const AUTHORIZE_URL = "https://accounts.spotify.com/authorize";
@@ -146,6 +152,12 @@ export class RealSpotifyAdapter implements SpotifyAdapter {
   private token: { value: string; expiresAt: number } | null = null;
   private tokenPending: Promise<string> | null = null;
 
+  tracksConfigured(): boolean {
+    return !!(
+      process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET
+    );
+  }
+
   async searchTracks(query: string, limit = 10): Promise<SpotifyTrack[]> {
     const q = query.trim();
     if (!q) return [];
@@ -171,6 +183,12 @@ export class RealSpotifyAdapter implements SpotifyAdapter {
     const res = await this.api(`/tracks/${encodeURIComponent(id)}`);
     if (res.status === 404 || res.status === 400) {
       return { status: "not-found" };
+    }
+    if (res.status === 429) {
+      throw new ProviderRateLimitError(
+        "Spotify track lookup rate limited",
+        parseRetryAfterSeconds(res.headers.get("retry-after")),
+      );
     }
     if (!res.ok) throw await failure("track lookup", res);
     const track = mapTrack(await res.json());

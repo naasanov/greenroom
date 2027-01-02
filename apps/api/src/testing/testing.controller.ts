@@ -59,6 +59,7 @@ import { SongsterrTokenService } from "../songsterr/songsterr-token.service.js";
 import { songsterrConfig } from "../songsterr/songsterr.config.js";
 import { SongsterrService } from "../songsterr/songsterr.service.js";
 import { StagingService } from "../staging/staging.service.js";
+import { SongDetailsService } from "../song-details/song-details.service.js";
 
 const SONGSTERR_ENV = [
   "SONGSTERR_REFRESH_TOKEN",
@@ -89,6 +90,7 @@ export class TestingController {
     private readonly clock: Clock,
     private readonly songsterr: SongsterrService,
     @Inject(SONGSTERR) private readonly songsterrAdapter: SongsterrAdapter,
+    private readonly songDetails: SongDetailsService,
   ) {
     // The postgres.js debug hook sees every statement this process sends.
     this.db.$client.options.debug = (_conn: number, query: string) => {
@@ -391,6 +393,91 @@ export class TestingController {
       );
     }
     this.registry.youtube.setItemFailure(failure ? { after, failure } : null);
+    return { ok: true };
+  }
+
+  /** Runs one pass of the song details refresh job and waits for it. */
+  @Post("song-details/refresh")
+  @HttpCode(200)
+  async refreshSongDetails(): Promise<{ ok: true }> {
+    await this.songDetails.run();
+    return { ok: true };
+  }
+
+  /** Adds or replaces a Spotify fake track; `removed` takes it off Spotify. */
+  @Post("spotify/tracks")
+  @HttpCode(200)
+  setSpotifyTrack(
+    @Body()
+    body: {
+      id: string;
+      removed?: boolean;
+      title?: string;
+      artist?: string;
+      durationMs?: number;
+      albumArtUrl?: string | null;
+    },
+  ): { ok: true } {
+    const { id, removed, title = "", artist = "", durationMs = 0 } = body;
+    if (removed) {
+      this.registry.spotify.removeTrack(id);
+    } else {
+      this.registry.spotify.seedTrack({
+        id,
+        uri: `spotify:track:${id}`,
+        url: `https://open.spotify.com/track/${id}`,
+        title,
+        artists: [artist],
+        album: title,
+        albumArtUrl: body.albumArtUrl ?? null,
+        durationMs,
+      });
+    }
+    return { ok: true };
+  }
+
+  /** Makes Spotify track lookups fail as rate limited. */
+  @Post("spotify/lookup-failure")
+  @HttpCode(200)
+  setSpotifyLookupFailure(
+    @Body() body: { on?: boolean; retryAfterSeconds?: number },
+  ): { ok: true } {
+    const { on = true, retryAfterSeconds } = body;
+    this.registry.spotify.setLookupFailure(on ? { retryAfterSeconds } : null);
+    return { ok: true };
+  }
+
+  /** Sets a YouTube fake video's length; `removed` takes it off YouTube. */
+  @Post("youtube/videos")
+  @HttpCode(200)
+  setYoutubeVideo(
+    @Body()
+    body: {
+      videoId: string;
+      removed?: boolean;
+      durationSeconds?: number;
+    },
+  ): { ok: true } {
+    const { videoId, removed, durationSeconds = null } = body;
+    if (removed) {
+      this.registry.youtube.removeVideo(videoId);
+    } else {
+      this.registry.youtube.seedVideo({
+        videoId,
+        title: videoId,
+        channelName: "",
+        thumbnailUrl: "",
+        durationSeconds,
+      });
+    }
+    return { ok: true };
+  }
+
+  /** Makes YouTube length reads fail as an upstream error. */
+  @Post("youtube/length-failure")
+  @HttpCode(200)
+  setYoutubeLengthFailure(@Body() body: { on?: boolean }): { ok: true } {
+    this.registry.youtube.setLengthFailure(body.on !== false);
     return { ok: true };
   }
 

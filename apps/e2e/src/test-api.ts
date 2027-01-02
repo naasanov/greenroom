@@ -294,6 +294,45 @@ export class TestApi {
     await this.call("post", "youtube/item-failure", { data: value ?? {} });
   }
 
+  /** Runs one pass of the song details refresh job and waits for it. */
+  async refreshSongDetails(): Promise<void> {
+    await this.call("post", "song-details/refresh");
+  }
+
+  /** Adds or replaces a Spotify fake track; `removed` takes it off Spotify. */
+  async setSpotifyTrack(track: {
+    id: string;
+    removed?: boolean;
+    title?: string;
+    artist?: string;
+    durationMs?: number;
+    albumArtUrl?: string | null;
+  }): Promise<void> {
+    await this.call("post", "spotify/tracks", { data: track });
+  }
+
+  /** Makes Spotify track lookups fail as rate limited. */
+  async setSpotifyLookupFailure(value: {
+    on?: boolean;
+    retryAfterSeconds?: number;
+  }): Promise<void> {
+    await this.call("post", "spotify/lookup-failure", { data: value });
+  }
+
+  /** Sets a YouTube fake video's length; `removed` takes it off YouTube. */
+  async setYoutubeVideo(video: {
+    videoId: string;
+    removed?: boolean;
+    durationSeconds?: number;
+  }): Promise<void> {
+    await this.call("post", "youtube/videos", { data: video });
+  }
+
+  /** Makes YouTube length reads fail as an upstream error. */
+  async setYoutubeLengthFailure(on: boolean): Promise<void> {
+    await this.call("post", "youtube/length-failure", { data: { on } });
+  }
+
   /** Seeds the MusicLink fake with platform links for a source URL. */
   async seedMusicLink(
     sourceUrl: string,

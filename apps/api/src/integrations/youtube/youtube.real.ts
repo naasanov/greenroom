@@ -9,7 +9,12 @@ import {
   type YoutubeCreatePlaylistResult,
   type YoutubeVideoResult,
 } from "./youtube.adapter.js";
-import { httpRequest, type HttpOptions } from "../http.js";
+import {
+  httpRequest,
+  parseRetryAfterSeconds,
+  type HttpOptions,
+} from "../http.js";
+import { ProviderRateLimitError } from "../provider-rate-limit.js";
 
 const log = new Logger("YoutubeAdapter");
 const OEMBED_URL = "https://www.youtube.com/oembed";
@@ -30,6 +35,8 @@ const WRITE_TIMEOUT_MS = 10000;
 // or an item, so every status gets exactly one attempt.
 const WRITE_HTTP: HttpOptions = { timeoutMs: WRITE_TIMEOUT_MS, maxRetries: 0 };
 const ID_PATTERN = /^[\w-]{1,64}$/;
+// The daily quota resets at midnight Pacific, so a few tries a day are enough.
+const QUOTA_PAUSE_SECONDS = 6 * 60 * 60;
 const QUOTA_REASONS = new Set(["quotaExceeded", "dailyLimitExceeded"]);
 // The granted scope is missing, which a token refresh cannot fix.
 const SCOPE_REASONS = new Set([
@@ -131,6 +138,48 @@ export class RealYoutubeAdapter implements YoutubeAdapter {
       );
       return { status: "not-found" };
     }
+  }
+
+  lengthsConfigured(): boolean {
+    return !!process.env.YOUTUBE_API_KEY;
+  }
+
+  /** videos.list costs 1 quota unit per call, whatever the number of ids. */
+  async getVideoLengths(
+    videoIds: string[],
+  ): Promise<Map<string, number | null>> {
+    const key = process.env.YOUTUBE_API_KEY;
+    if (!key) throw new Error("YOUTUBE_API_KEY is not set");
+    const res = await httpRequest(
+      `${VIDEOS_URL}?part=contentDetails&id=${videoIds.map(encodeURIComponent).join(",")}&key=${encodeURIComponent(key)}`,
+      {},
+      HTTP,
+    );
+    if (!res.ok) {
+      const retryAfter = parseRetryAfterSeconds(res.headers.get("retry-after"));
+      const reason = await errorReason(res);
+      const message = `YouTube videos.list failed (${res.status})`;
+      if (reason && QUOTA_REASONS.has(reason)) {
+        throw new ProviderRateLimitError(message, QUOTA_PAUSE_SECONDS);
+      }
+      if (res.status === 429 || reason === "rateLimitExceeded") {
+        throw new ProviderRateLimitError(message, retryAfter);
+      }
+      throw new Error(message);
+    }
+    const data = (await res.json()) as {
+      items?: { id?: unknown; contentDetails?: { duration?: unknown } }[];
+    };
+    if (!Array.isArray(data.items)) {
+      throw new Error("YouTube videos.list returned no item list");
+    }
+    const out = new Map<string, number | null>();
+    for (const item of data.items) {
+      if (typeof item.id !== "string") continue;
+      const iso = item.contentDetails?.duration;
+      out.set(item.id, typeof iso === "string" ? parseIsoDuration(iso) : null);
+    }
+    return out;
   }
 
   /** playlists.insert (50 quota units); the playlist is private unless `isPublic`. */
