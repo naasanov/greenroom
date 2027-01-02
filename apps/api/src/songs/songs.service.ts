@@ -31,6 +31,7 @@ import {
 import {
   SONG_ERROR_CODES,
   deriveSpotifyTrackId,
+  deriveYoutubeUrl,
   findMagicReference,
   isSpotifyShortLink,
   spotifyTrackUrl,
@@ -57,7 +58,14 @@ import {
   YOUTUBE,
   type SpotifyAdapter,
   type YoutubeAdapter,
+  parseYoutubeId,
 } from "../integrations/index.js";
+import {
+  lengthFromOtherVideo,
+  recordCreated,
+  recordEdit,
+  songLinkState,
+} from "../song-details/record.js";
 import {
   linksFromReferences,
   referenceLinks,
@@ -214,11 +222,17 @@ export class SongsService {
         });
       }
     }
+    const youtubeUrl = youtubeReferenceUrl(references) ?? input.youtubeUrl;
+    // A length claimed from another video than the linked one is looked up again.
+    const videoId = parseYoutubeId(youtubeUrl ?? "");
+    const otherVideo =
+      input.fetched?.provider === "youtube" &&
+      input.fetched.fields.includes("durationSeconds") &&
+      videoId !== null &&
+      input.fetched.externalId !== videoId;
+    const givenSeconds = otherVideo ? null : (input.durationSeconds ?? null);
     const durationSeconds =
-      input.durationSeconds ??
-      (await this.youtubeDuration(
-        youtubeReferenceUrl(references) ?? input.youtubeUrl,
-      ));
+      givenSeconds ?? (await this.youtubeDuration(youtubeUrl));
     const row = await this.db.transaction(async (tx) => {
       const [created] = await tx
         .insert(songs)
@@ -234,6 +248,12 @@ export class SongsService {
         })
         .returning();
       await this.insertReferences(tx, created!.id, references);
+      await recordCreated(
+        tx,
+        created!,
+        input.fetched,
+        givenSeconds === null && videoId !== null,
+      );
       return created!;
     });
     return this.detail(row);
@@ -258,7 +278,33 @@ export class SongsService {
     const references = rawRefs
       ? await this.resolveSpotifyShortLink(normalizeReferences(rawRefs, stored))
       : undefined;
-    // An added or changed YouTube link fills an empty duration; a set duration is never overwritten.
+    const linked = await songLinkState(this.db, existing);
+    // A length fetched from the previous video follows the link to the new one.
+    const dropsYoutube =
+      !!references &&
+      !!youtubeReferenceUrl(linked.refs) &&
+      !youtubeReferenceUrl(references) &&
+      fields.youtubeUrl === undefined;
+    const nextUrl = dropsYoutube
+      ? null
+      : deriveYoutubeUrl(
+          references ?? linked.refs,
+          fields.youtubeUrl === undefined
+            ? existing.youtubeUrl
+            : fields.youtubeUrl,
+        );
+    const nextVideo = parseYoutubeId(nextUrl ?? "");
+    let filledLength = false;
+    if (
+      nextVideo &&
+      (fields.durationSeconds === undefined ||
+        fields.durationSeconds === existing.durationSeconds) &&
+      (await lengthFromOtherVideo(this.db, existing, nextVideo))
+    ) {
+      fields.durationSeconds = await this.youtubeDuration(nextUrl);
+      filledLength = true;
+    }
+    // An added or changed YouTube link fills an empty duration; a hand-set duration is never overwritten.
     const newYoutube =
       (references && youtubeReferenceUrl(references)) || fields.youtubeUrl;
     const oldYoutube =
@@ -270,6 +316,7 @@ export class SongsService {
       newYoutube !== oldYoutube
     ) {
       fields.durationSeconds = await this.youtubeDuration(newYoutube);
+      filledLength = true;
     }
     // Removing a reference also clears the legacy column, which would otherwise bring the link back.
     if (references) {
@@ -302,6 +349,12 @@ export class SongsService {
         await tx.delete(songLinks).where(eq(songLinks.songId, songId));
         await this.insertReferences(tx, songId, references);
       }
+      await recordEdit(tx, {
+        before: existing,
+        linkedBefore: linked.ids,
+        edit: input,
+        filledLength,
+      });
     });
     return this.get(bandId, songId);
   }

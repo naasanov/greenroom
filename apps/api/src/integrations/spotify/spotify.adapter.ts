@@ -85,6 +85,9 @@ export type SpotifyCreatePlaylistResult =
   | { status: "unauthorized" };
 
 export interface SpotifyAdapter {
+  /** Whether app-level track reads have credentials. */
+  tracksConfigured(): boolean;
+
   /** App-level (client credentials) operations. */
   searchTracks(query: string, limit?: number): Promise<SpotifyTrack[]>;
   /** Accepts a bare id, a spotify: URI, or an open.spotify.com URL. */

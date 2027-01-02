@@ -44,3 +44,4 @@ export * from "./email/email.adapter.js";
 export * from "./email/email.fake.js";
 export * from "./email/email.real.js";
 export * from "./suggestion-lookup-state.js";
+export * from "./provider-rate-limit.js";

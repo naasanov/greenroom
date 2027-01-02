@@ -1,13 +1,16 @@
 import {
+  FETCHED_SONG_FIELDS,
   MAGIC_REFERENCES,
   SUGGESTIBLE_REFERENCES,
   findMagicReference,
   validateMagicReferenceValue,
   songSortSchema,
   youtubeVideoId,
+  type FetchedSong,
   type MagicReference,
   type ReferenceSuggestion,
   type ReferenceTag,
+  type SongCandidate,
   type SongSort,
 } from "@greenroom/shared";
 
@@ -87,6 +90,39 @@ export function toSongBody(values: SongFormValues) {
         label: r.label.trim() || hostOf(r.value) || "Link",
         value: r.value.trim(),
       })),
+  };
+}
+
+/**
+ * Names the details being saved exactly as the search or link result gave them,
+ * so the server keeps those current and leaves hand-edited ones alone.
+ */
+export function fetchedClaim(
+  candidate: SongCandidate,
+  body: {
+    title: string;
+    artist: string | null;
+    durationSeconds: number | null;
+    imageUrl: string | null;
+  },
+): FetchedSong | undefined {
+  const externalId =
+    candidate.source === "spotify"
+      ? candidate.spotifyTrackId
+      : youtubeVideoId(candidate.youtubeUrl);
+  if (!externalId) return undefined;
+  const given = {
+    title: candidate.title.trim(),
+    artist: candidate.artist?.trim() || null,
+    durationSeconds: candidate.durationSeconds,
+    imageUrl: candidate.imageUrl,
+  };
+  return {
+    provider: candidate.source,
+    externalId,
+    fields: FETCHED_SONG_FIELDS.filter(
+      (f) => given[f] !== null && body[f] === given[f],
+    ),
   };
 }
 

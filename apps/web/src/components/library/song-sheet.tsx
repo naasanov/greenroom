@@ -55,6 +55,7 @@ import {
 import { SongForm } from "./song-form";
 import { SuggestedReferenceChips } from "./suggested-reference-chips";
 import {
+  fetchedClaim,
   formatDuration,
   hasInvalidMagicRow,
   songArt,
@@ -73,6 +74,8 @@ interface Draft {
     spotifyTrackId: string | null;
     youtubeUrl: string | null;
   };
+  /** The search or link result that prefilled the form, if any. */
+  candidate?: SongCandidate;
 }
 
 const EMPTY_META: Draft["meta"] = {
@@ -106,6 +109,7 @@ function draftFromCandidate(c: SongCandidate): Draft {
       spotifyTrackId: c.spotifyTrackId,
       youtubeUrl: c.youtubeUrl,
     },
+    candidate: c,
   };
 }
 
@@ -620,10 +624,13 @@ export function SongSheet({
     if (!draft) return;
     setPending(values);
     setDuplicateId(null);
+    const body = { ...toSongBody(values), imageUrl: draft.meta.imageUrl };
     create.mutate(
       {
-        ...toSongBody(values),
-        imageUrl: draft.meta.imageUrl,
+        ...body,
+        ...(draft.candidate
+          ? { fetched: fetchedClaim(draft.candidate, body) }
+          : {}),
         ...(force ? { force } : {}),
       },
       {

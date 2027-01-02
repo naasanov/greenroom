@@ -41,6 +41,23 @@ const songFields = {
   youtubeUrl: optionalText(2048),
 };
 
+/** The details a provider refresh may keep current. */
+export const FETCHED_SONG_FIELDS = [
+  "title",
+  "artist",
+  "durationSeconds",
+  "imageUrl",
+] as const;
+export type FetchedSongField = (typeof FETCHED_SONG_FIELDS)[number];
+
+/** Names the fields sent exactly as a Spotify or YouTube result gave them. */
+export const fetchedSongSchema = z.object({
+  provider: z.enum(["spotify", "youtube"]),
+  externalId: z.string().regex(/^[\w-]{1,64}$/),
+  fields: z.array(z.enum(FETCHED_SONG_FIELDS)).max(FETCHED_SONG_FIELDS.length),
+});
+export type FetchedSong = z.infer<typeof fetchedSongSchema>;
+
 export const createSongSchema = z.object({
   title: songFields.title,
   artist: songFields.artist.optional(),
@@ -50,6 +67,8 @@ export const createSongSchema = z.object({
   spotifyTrackId: songFields.spotifyTrackId.optional(),
   youtubeUrl: songFields.youtubeUrl.optional(),
   references: z.array(referenceInputSchema).max(50).optional(),
+  /** Omitted fields count as hand-edited. */
+  fetched: fetchedSongSchema.optional(),
   /** Skips the duplicate check. */
   force: z.boolean().optional(),
 });

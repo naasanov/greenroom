@@ -189,7 +189,7 @@ API secrets (set with `fly secrets set --stage -a greenroom-fyi-api NAME=value`,
 | `GOOGLE_PLACES_API_KEY` | yes | Venue search and photos. |
 | `GOOGLE_PICKER_API_KEY`, `GOOGLE_PROJECT_NUMBER` | yes for Drive folder picking | Without them the picker config returns nulls and the Drive picker cannot open. |
 | `APPLE_MUSIC_KEY_B64`, `APPLE_MUSIC_KEY_ID`, `APPLE_MUSIC_TEAM_ID` | optional | MusicKit key (`base64 -w0` of the `.p8` file; `base64 -i file \| tr -d '\n'` on a Mac), key id and team id, from a Media ID with MusicKit enabled. Without all three Apple Music is hidden. Set them on staging too. |
-| `YOUTUBE_API_KEY` | optional | Without it YouTube songs get no auto duration. |
+| `YOUTUBE_API_KEY` | optional | Without it YouTube songs get no auto duration, and durations the app fetched earlier are deleted after 29 days. |
 | `MUSICLINK_API_KEY` | optional | MusicLink key (300 requests/month plan); without it the song form shows no suggested reference chips. |
 | `CHORDS_BANDS` | optional | Chords feature flag: `*` for every band, or comma-separated band ids or slugs. Unset means off; disabled bands get 404 on chords routes. |
 | `SONGSTERR_REFRESH_TOKEN`, `SONGSTERR_CLIENT_ID`, `SONGSTERR_TOKEN_ENDPOINT` | optional | Songsterr tab links; all three or the feature is off. The refresh token rotates and lives in the database after first use, so each environment needs its own sign-in (`apps/api/src/songsterr/README.md`). |

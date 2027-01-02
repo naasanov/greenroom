@@ -25,6 +25,7 @@ import {
   type SpotifyTrack,
 } from "../integrations/index.js";
 import { JobsService } from "../jobs/index.js";
+import { recordImported } from "../song-details/record.js";
 import { SpotifyConnectionsService } from "../spotify-connect/index.js";
 import { SongIndex } from "./song-match.js";
 import { SongsService } from "./songs.service.js";
@@ -277,6 +278,10 @@ export class ImportsService implements OnModuleInit {
         });
         return row!.id;
       });
+      // Without a record the refresh job still adopts matching values later.
+      await recordImported(this.db, id, probe.spotifyTrackId).catch((err) =>
+        this.log.warn(`import provenance not recorded songId=${id}: ${err}`),
+      );
       index.add({ id, ...probe });
       progress.added++;
     } catch (err) {
