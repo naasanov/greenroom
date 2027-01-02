@@ -12,6 +12,8 @@ export const publicCalendarGigSchema = z.object({
   date: z.string(),
   startTime: z.string().nullable(),
   venueName: z.string().nullable(),
+  /** The venue name was picked from Google Places, which the page credits. */
+  venueFromGoogle: z.boolean().default(false),
 });
 export type PublicCalendarGig = z.infer<typeof publicCalendarGigSchema>;
 

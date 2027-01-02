@@ -46,6 +46,7 @@ import { SongFiles } from "./song-files";
 import { ActionCard, RowPlaceholder } from "./song-action-rows";
 import { SongViewer, songMediaSections } from "./song-viewer";
 import { CandidatePreview } from "./candidate-preview";
+import { SONG_ART_RADIUS, SongCredit } from "./song-credit";
 import { SmartInput } from "./smart-input";
 import { SongLinkEditor } from "./song-link-editor";
 import {
@@ -397,7 +398,7 @@ function SongView({
         <Thumbnail
           src={songArt(song)}
           seed={song.title}
-          className="size-16"
+          className={`size-16 ${SONG_ART_RADIUS}`}
           icon={<Music2 className="size-7 opacity-70" />}
         />
         <div className="flex min-w-0 flex-1 flex-col">
@@ -418,6 +419,7 @@ function SongView({
           ) : null}
         </div>
       </div>
+      <SongCredit song={song} variant="logo" />
       {detail ? (
         <ActionCard>
           <SongChordsSection
@@ -739,6 +741,7 @@ export function SongSheet({
         bandId={bandId}
         defaults={draft.values}
         art={draft.meta.imageUrl}
+        credit={<SongCredit song={draft.meta} variant="logo" />}
         onSubmit={(v) => submitCreate(v, false)}
         onDirtyChange={handleDirty}
         notice={
@@ -799,6 +802,7 @@ export function SongSheet({
         songId={song.id}
         defaults={valuesFromSong(song)}
         art={songArt(song)}
+        credit={<SongCredit song={song} variant="logo" />}
         onSubmit={submitEdit}
         onDirtyChange={handleDirty}
         notice={

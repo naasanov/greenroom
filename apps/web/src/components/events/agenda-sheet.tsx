@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import type { BandMember, CalendarEvent } from "@greenroom/shared";
+import { GoogleMapsCredit } from "@/components/app/provider-credit";
 import { EmptyState } from "@/components/app/empty-state";
 import { EVENT_TYPES } from "@/components/app/event-types";
 import { RightSheet } from "@/components/app/right-sheet";
@@ -492,6 +493,14 @@ export function AgendaSheet({
       }
       bodyRef={scrollRef}
       bodyClassName="p-0 [overflow-anchor:none]"
+      footer={
+        // One credit below the list covers every venue picked from Places.
+        [...past, ...upcoming].some(
+          (e) => e.type === "gig" && e.venueFromGoogle,
+        ) ? (
+          <GoogleMapsCredit className="-my-2 justify-end" />
+        ) : undefined
+      }
     >
       <div
         ref={filterRef}

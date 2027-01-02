@@ -7,6 +7,7 @@ import { Thumbnail } from "@/components/app/list-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useResolveSong } from "@/lib/queries/songs";
+import { SONG_ART_RADIUS, SongCredit } from "./song-credit";
 import { useDebounced } from "./use-debounced";
 import { formatDuration } from "./song-utils";
 
@@ -84,29 +85,36 @@ export function SmartInput({
         <ul className="flex flex-col gap-2" aria-label="Matches">
           {result.candidates.map((c) => (
             <li key={`${c.source}-${c.spotifyTrackId ?? c.youtubeUrl}`}>
-              <button
-                type="button"
-                data-testid="candidate"
-                onClick={() => onPick(c)}
-                className="flex w-full items-center gap-3 rounded-2xl border bg-card p-2 text-left shadow-soft transition-colors outline-none hover:bg-accent/50 focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                <Thumbnail src={c.imageUrl} seed={c.title} />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-[0.95rem] font-semibold">
-                    {c.title}
-                  </span>
-                  <span className="truncate text-sm text-muted-foreground">
-                    {[c.artist, formatDuration(c.durationSeconds)]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                  {c.existingSongId ? (
-                    <span className="text-xs font-medium text-primary">
-                      Already in your library
+              <div className="flex items-center gap-1 rounded-2xl border bg-card pr-1 shadow-soft transition-colors has-[button:hover]:bg-accent/50">
+                <button
+                  type="button"
+                  data-testid="candidate"
+                  onClick={() => onPick(c)}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  <Thumbnail
+                    src={c.imageUrl}
+                    seed={c.title}
+                    className={SONG_ART_RADIUS}
+                  />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-[0.95rem] font-semibold">
+                      {c.title}
                     </span>
-                  ) : null}
-                </span>
-              </button>
+                    <span className="truncate text-sm text-muted-foreground">
+                      {[c.artist, formatDuration(c.durationSeconds)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                    {c.existingSongId ? (
+                      <span className="text-xs font-medium text-primary">
+                        Already in your library
+                      </span>
+                    ) : null}
+                  </span>
+                </button>
+                <SongCredit song={c} />
+              </div>
               {c.existingSongId ? (
                 <Button
                   type="button"

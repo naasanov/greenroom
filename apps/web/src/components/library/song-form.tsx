@@ -9,6 +9,7 @@ import { FormField } from "@/components/app/form-field";
 import { Thumbnail } from "@/components/app/list-card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { SONG_ART_RADIUS } from "./song-credit";
 import { SongLinkEditor } from "./song-link-editor";
 import { SuggestedReferenceChips } from "./suggested-reference-chips";
 import {
@@ -40,6 +41,7 @@ export function SongForm({
   songId,
   defaults,
   art,
+  credit,
   notice,
   onSubmit,
   onDirtyChange,
@@ -51,6 +53,8 @@ export function SongForm({
   songId?: string;
   defaults: SongFormValues;
   art?: string | null;
+  /** Names where the art and prefilled details come from. */
+  credit?: ReactNode;
   notice?: ReactNode;
   onSubmit: (values: SongFormValues) => void;
   onDirtyChange: (dirty: boolean) => void;
@@ -81,7 +85,7 @@ export function SongForm({
         <Thumbnail
           src={art}
           seed={defaults.title || "song"}
-          className="size-16"
+          className={`size-16 ${SONG_ART_RADIUS}`}
           icon={<Music2 className="size-7 opacity-70" />}
         />
         <FormField label="Title" htmlFor={`${formId}-title`} className="flex-1">
@@ -98,6 +102,7 @@ export function SongForm({
           ) : null}
         </FormField>
       </div>
+      {credit}
       <FormField label="Artist" htmlFor={`${formId}-artist`}>
         <Input
           id={`${formId}-artist`}

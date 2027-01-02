@@ -9,6 +9,7 @@ import { useForm } from "react-hook-form";
 import { magicLinkRequestSchema } from "@greenroom/shared";
 import { z } from "zod";
 import { FormField } from "@/components/app/form-field";
+import { LegalLinks } from "@/components/app/legal-links";
 import {
   AuthLayout,
   Brand,
@@ -186,6 +187,7 @@ export function SignInView() {
           </Button>
         </form>
       </div>
+      <LegalLinks />
     </AuthLayout>
   );
 }

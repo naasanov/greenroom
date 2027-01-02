@@ -107,6 +107,7 @@ export class EventsService {
           endsAt: g.endsAt?.toISOString() ?? null,
           timeZone: g.timeZone,
           venueName: g.venueName,
+          venueFromGoogle: Boolean(g.venueName && g.googlePlaceId),
           lineupUserIds: lineups.get(g.id) ?? [],
         };
         items.push({

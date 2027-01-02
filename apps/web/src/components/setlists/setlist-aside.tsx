@@ -20,6 +20,7 @@ import {
   type Ref,
 } from "react";
 import type { GigHistoryEntry, SongSummary } from "@greenroom/shared";
+import { SongCredit } from "@/components/library/song-credit";
 import { BottomDrawer, SideDrawer } from "@/components/app/bottom-drawer";
 import { DiscardChangesDialog } from "@/components/app/confirm-dialogs";
 import { EmptyState } from "@/components/app/empty-state";
@@ -207,35 +208,38 @@ function LibraryView({
                   draggable={draggable && !checked}
                   overlay={<SongOverlay song={song} />}
                 >
-                  <button
-                    type="button"
-                    aria-pressed={checked}
-                    aria-label={s.title}
-                    data-checked={checked}
-                    disabled={builder.busy}
-                    onClick={() =>
-                      void guarded((to) => editor.toggle(song, to))
-                    }
-                    className={cn(
-                      "flex h-14 w-full touch-manipulation items-center gap-2.5 rounded-2xl border bg-card px-2.5 shadow-soft transition-colors outline-none hover:bg-accent/50 focus-visible:ring-3 focus-visible:ring-ring/50",
-                      draggable && !checked && "cursor-grab",
-                    )}
-                  >
-                    <SongLine song={song} />
-                    <span
-                      aria-hidden
+                  <div className="flex h-14 items-center rounded-2xl border bg-card shadow-soft transition-colors has-[a]:pr-1 has-[button:hover]:bg-accent/50">
+                    <button
+                      type="button"
+                      aria-pressed={checked}
+                      aria-label={s.title}
+                      data-checked={checked}
+                      disabled={builder.busy}
+                      onClick={() =>
+                        void guarded((to) => editor.toggle(song, to))
+                      }
                       className={cn(
-                        "flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
-                        checked
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-muted-foreground/30",
+                        "flex h-full min-w-0 flex-1 touch-manipulation items-center gap-2.5 rounded-2xl px-2.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                        draggable && !checked && "cursor-grab",
                       )}
                     >
-                      {checked ? (
-                        <Check className="size-3.5" strokeWidth={3} />
-                      ) : null}
-                    </span>
-                  </button>
+                      <SongLine song={song} />
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
+                          checked
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-muted-foreground/30",
+                        )}
+                      >
+                        {checked ? (
+                          <Check className="size-3.5" strokeWidth={3} />
+                        ) : null}
+                      </span>
+                    </button>
+                    <SongCredit song={s} />
+                  </div>
                 </PickerRow>
               );
             })}

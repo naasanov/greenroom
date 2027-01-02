@@ -9,6 +9,7 @@ import {
   tabPath,
   useLastTab,
 } from "@/components/app/routed-shell";
+import { LegalLinks } from "@/components/app/legal-links";
 import { GoogleLinkReturn } from "@/components/google/google-link-return";
 import { ConnectionsSection } from "@/components/settings/connections-section";
 import { DeleteAccountSection } from "@/components/settings/delete-account-section";
@@ -92,6 +93,7 @@ export function SettingsView() {
           ) : null}
         </div>
       </div>
+      <LegalLinks />
     </div>
   );
 }

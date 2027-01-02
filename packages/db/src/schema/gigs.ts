@@ -29,6 +29,7 @@ export const gigs = pgTable(
     venueName: text("venue_name"),
     address: text("address"),
     googlePlaceId: text("google_place_id"),
+    // Nothing reads or writes coordinates; both columns hold only null.
     lat: doublePrecision("lat"),
     lng: doublePrecision("lng"),
     contactName: text("contact_name"),
