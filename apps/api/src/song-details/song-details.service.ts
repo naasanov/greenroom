@@ -38,11 +38,14 @@ import {
   SONG_PROVIDERS,
   YOUTUBE_MAX_AGE_MS,
   adoptFields,
+  clipText,
+  isYoutubeVideoId,
   pauseMs,
   planRefresh,
+  providerSeconds,
   type SongProvider,
 } from "./plan.js";
-import { saveRecord, songLinkState } from "./record.js";
+import { linkedIds, saveRecord } from "./record.js";
 
 export const SONG_DETAILS_QUEUE = "songs-details-refresh";
 const EVERY_TEN_MINUTES = "*/10 * * * *";
@@ -50,7 +53,6 @@ const EVERY_TEN_MINUTES = "*/10 * * * *";
 const BATCH: Record<SongProvider, number> = { spotify: 20, youtube: 50 };
 const EXPIRE_BATCH = 200;
 const TEXT_MAX = 300;
-const DURATION_MAX = 86_400;
 
 interface Item {
   songId: string;
@@ -58,9 +60,9 @@ interface Item {
 }
 
 const trackDetails = (t: SpotifyTrack): FetchedSongDetails => ({
-  title: t.title.trim().slice(0, TEXT_MAX) || null,
-  artist: t.artists.join(", ").trim().slice(0, TEXT_MAX) || null,
-  durationSeconds: Math.min(DURATION_MAX, Math.round(t.durationMs / 1000)),
+  title: clipText(t.title.trim(), TEXT_MAX) || null,
+  artist: clipText(t.artists.join(", ").trim(), TEXT_MAX) || null,
+  durationSeconds: providerSeconds(t.durationMs / 1000),
   imageUrl: t.albumArtUrl,
 });
 
@@ -130,35 +132,54 @@ export class SongDetailsService implements OnModuleInit {
         }
         read.set(item.externalId, fresh);
       }
-      await this.apply("spotify", item, fresh);
+      await this.attempt("spotify", item, () =>
+        this.apply("spotify", item, fresh),
+      );
     }
     await this.resume("spotify");
   }
 
   private async refreshYoutube(items: Item[]): Promise<void> {
-    let lengths: Map<string, number | null>;
-    try {
-      lengths = await this.youtube.getVideoLengths([
-        ...new Set(items.map((i) => i.externalId)),
-      ]);
-    } catch (err) {
-      await this.pause("youtube", err);
-      return;
+    let lengths = new Map<string, number | null>();
+    // A malformed id is never sent, so it cannot fail the other ids' request.
+    const ids = [
+      ...new Set(items.map((i) => i.externalId).filter(isYoutubeVideoId)),
+    ];
+    if (ids.length > 0) {
+      try {
+        lengths = await this.youtube.getVideoLengths(ids);
+      } catch (err) {
+        await this.pause("youtube", err);
+        return;
+      }
     }
     for (const item of items) {
       const sec = lengths.get(item.externalId);
-      await this.apply(
-        "youtube",
-        item,
-        sec === undefined
-          ? null
-          : {
-              durationSeconds:
-                sec === null ? null : Math.min(sec, DURATION_MAX),
-            },
+      const fresh =
+        sec === undefined ? null : { durationSeconds: providerSeconds(sec) };
+      await this.attempt("youtube", item, () =>
+        this.apply("youtube", item, fresh),
       );
     }
     await this.resume("youtube");
+  }
+
+  /** A write that fails is retried in a day, and the rest of the batch goes on. */
+  private async attempt(
+    provider: SongProvider,
+    item: Item,
+    write: () => Promise<unknown>,
+  ): Promise<void> {
+    try {
+      await write();
+    } catch (err) {
+      this.log.error(
+        `${provider} write failed songId=${item.songId}: ${message(err)}`,
+      );
+      await this.defer(provider, item).catch((e) =>
+        this.log.error(`${provider} defer failed: ${message(e)}`),
+      );
+    }
   }
 
   /** Records due for a check, then linked songs that have no record yet. */
@@ -218,7 +239,7 @@ export class SongDetailsService implements OnModuleInit {
       .orderBy(asc(songs.createdAt))
       .limit(BATCH[provider] - items.length);
     for (const song of unrecorded) {
-      const externalId = (await songLinkState(this.db, song)).ids[provider];
+      const externalId = (await linkedIds(this.db, song))[provider];
       if (externalId) {
         items.push({ songId: song.id, externalId });
       } else {
@@ -257,10 +278,7 @@ export class SongDetailsService implements OnModuleInit {
         .where(eq(songFetchedDetails.songId, songId));
       const record = records.find((r) => r.provider === provider);
       if (record && record.externalId !== externalId) return;
-      if (
-        !record &&
-        (await songLinkState(tx, song)).ids[provider] !== externalId
-      ) {
+      if (!record && (await linkedIds(tx, song))[provider] !== externalId) {
         return;
       }
       const now = clock.date();
@@ -319,36 +337,46 @@ export class SongDetailsService implements OnModuleInit {
       lt(r.fetchedAt, cutoff),
       sql`${r.details} ->> 'durationSeconds' is not null`,
     );
+    // A deferred record sorts last, so failures never crowd out the others.
     const rows = await this.db
-      .select({ songId: r.songId })
+      .select({ songId: r.songId, externalId: r.externalId })
       .from(r)
       .where(stale)
+      .orderBy(asc(r.checkedAt))
       .limit(EXPIRE_BATCH);
-    for (const { songId } of rows) {
-      await this.db.transaction(async (tx) => {
-        const [song] = await tx
-          .select()
-          .from(songs)
-          .where(eq(songs.id, songId))
-          .for("update");
-        const [record] = await tx
-          .select()
-          .from(r)
-          .where(and(eq(r.songId, songId), stale));
-        if (!song || !record) return;
-        const fetched = song.durationSeconds === record.details.durationSeconds;
-        if (fetched) {
-          await tx
-            .update(songs)
-            .set({ durationSeconds: null, updatedAt: clock.date() })
-            .where(eq(songs.id, songId));
-        }
-        // The null stays claimed, so a later successful read restores the length.
-        await saveRecord(tx, {
-          ...record,
-          details: fetched ? { durationSeconds: null } : {},
+    for (const item of rows) {
+      const { songId } = item;
+      const expire = () =>
+        this.db.transaction(async (tx) => {
+          const [song] = await tx
+            .select()
+            .from(songs)
+            .where(eq(songs.id, songId))
+            .for("update");
+          const [record] = await tx
+            .select()
+            .from(r)
+            .where(and(eq(r.songId, songId), stale));
+          if (!song || !record) return;
+          const fetched =
+            song.durationSeconds === record.details.durationSeconds;
+          if (fetched) {
+            await tx
+              .update(songs)
+              .set({ durationSeconds: null, updatedAt: clock.date() })
+              .where(eq(songs.id, songId));
+          }
+          // A null stays claimed only while the video is linked, so a later read
+          // restores the length there and never brings back another video's.
+          const restorable =
+            fetched &&
+            (await linkedIds(tx, song)).youtube === record.externalId;
+          await saveRecord(tx, {
+            ...record,
+            details: restorable ? { durationSeconds: null } : {},
+          });
         });
-      });
+      await this.attempt("youtube", item, expire);
     }
   }
 

@@ -29,9 +29,9 @@ import {
   type Database,
 } from "@greenroom/db";
 import {
+  FETCHED_SONG_FIELDS,
   SONG_ERROR_CODES,
   deriveSpotifyTrackId,
-  deriveYoutubeUrl,
   findMagicReference,
   isSpotifyShortLink,
   spotifyTrackUrl,
@@ -58,13 +58,12 @@ import {
   YOUTUBE,
   type SpotifyAdapter,
   type YoutubeAdapter,
-  parseYoutubeId,
 } from "../integrations/index.js";
+import { providerSeconds } from "../song-details/plan.js";
 import {
-  lengthFromOtherVideo,
+  linkedIds,
   recordCreated,
   recordEdit,
-  songLinkState,
 } from "../song-details/record.js";
 import {
   linksFromReferences,
@@ -79,6 +78,15 @@ type SongRow = typeof songs.$inferSelect;
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** `values` without the provider-kept details that only repeat what `row` held. */
+const withoutEchoes = <T extends object>(values: T, row: SongRow): Partial<T> =>
+  Object.fromEntries(
+    Object.entries(values).filter(
+      ([key, value]) =>
+        !FETCHED_SONG_FIELDS.some((f) => f === key && row[f] === value),
+    ),
+  ) as Partial<T>;
 
 const escapeLike = (s: string): string => s.replace(/[\\%_]/g, "\\$&");
 
@@ -222,17 +230,11 @@ export class SongsService {
         });
       }
     }
-    const youtubeUrl = youtubeReferenceUrl(references) ?? input.youtubeUrl;
-    // A length claimed from another video than the linked one is looked up again.
-    const videoId = parseYoutubeId(youtubeUrl ?? "");
-    const otherVideo =
-      input.fetched?.provider === "youtube" &&
-      input.fetched.fields.includes("durationSeconds") &&
-      videoId !== null &&
-      input.fetched.externalId !== videoId;
-    const givenSeconds = otherVideo ? null : (input.durationSeconds ?? null);
     const durationSeconds =
-      givenSeconds ?? (await this.youtubeDuration(youtubeUrl));
+      input.durationSeconds ??
+      (await this.youtubeDuration(
+        youtubeReferenceUrl(references) ?? input.youtubeUrl,
+      ));
     const row = await this.db.transaction(async (tx) => {
       const [created] = await tx
         .insert(songs)
@@ -252,7 +254,7 @@ export class SongsService {
         tx,
         created!,
         input.fetched,
-        givenSeconds === null && videoId !== null,
+        input.durationSeconds == null,
       );
       return created!;
     });
@@ -278,33 +280,9 @@ export class SongsService {
     const references = rawRefs
       ? await this.resolveSpotifyShortLink(normalizeReferences(rawRefs, stored))
       : undefined;
-    const linked = await songLinkState(this.db, existing);
-    // A length fetched from the previous video follows the link to the new one.
-    const dropsYoutube =
-      !!references &&
-      !!youtubeReferenceUrl(linked.refs) &&
-      !youtubeReferenceUrl(references) &&
-      fields.youtubeUrl === undefined;
-    const nextUrl = dropsYoutube
-      ? null
-      : deriveYoutubeUrl(
-          references ?? linked.refs,
-          fields.youtubeUrl === undefined
-            ? existing.youtubeUrl
-            : fields.youtubeUrl,
-        );
-    const nextVideo = parseYoutubeId(nextUrl ?? "");
+    const linkedBefore = await linkedIds(this.db, existing);
     let filledLength = false;
-    if (
-      nextVideo &&
-      (fields.durationSeconds === undefined ||
-        fields.durationSeconds === existing.durationSeconds) &&
-      (await lengthFromOtherVideo(this.db, existing, nextVideo))
-    ) {
-      fields.durationSeconds = await this.youtubeDuration(nextUrl);
-      filledLength = true;
-    }
-    // An added or changed YouTube link fills an empty duration; a hand-set duration is never overwritten.
+    // An added or changed YouTube link fills an empty duration; a set duration is never overwritten.
     const newYoutube =
       (references && youtubeReferenceUrl(references)) || fields.youtubeUrl;
     const oldYoutube =
@@ -341,18 +319,24 @@ export class SongsService {
       Object.entries(fields).filter(([, v]) => v !== undefined),
     );
     await this.db.transaction(async (tx) => {
+      // A refresh may have committed since `existing` was read.
+      const [current] = await tx
+        .select()
+        .from(songs)
+        .where(eq(songs.id, songId))
+        .for("update");
       await tx
         .update(songs)
-        .set({ ...patch, updatedAt: clock.date() })
+        .set({ ...withoutEchoes(patch, existing), updatedAt: clock.date() })
         .where(eq(songs.id, songId));
       if (references) {
         await tx.delete(songLinks).where(eq(songLinks.songId, songId));
         await this.insertReferences(tx, songId, references);
       }
       await recordEdit(tx, {
-        before: existing,
-        linkedBefore: linked.ids,
-        edit: input,
+        before: current!,
+        linkedBefore,
+        edit: withoutEchoes(input, existing),
         filledLength,
       });
     });
@@ -367,7 +351,7 @@ export class SongsService {
     try {
       const res = await this.youtube.getVideoMetadata(url);
       const sec = res.status === "ok" ? res.video.durationSeconds : null;
-      return sec === null ? null : Math.min(sec, 86_400);
+      return providerSeconds(sec);
     } catch {
       return null;
     }

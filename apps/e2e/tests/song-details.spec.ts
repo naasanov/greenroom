@@ -18,6 +18,8 @@ import {
 
 const DAY_MS = 86_400_000;
 const VIDEO = "https://www.youtube.com/watch?v=fakeVid0001";
+const VIDEO2 = "https://www.youtube.com/watch?v=fakeVid0002";
+const UNKNOWN_VIDEO = "https://www.youtube.com/watch?v=noSuchVid99";
 const TRACK = "https://open.spotify.com/track/fakeTrack1";
 const ART = "https://fake-spotify.test/art/fakeTrack1.jpg";
 
@@ -230,6 +232,59 @@ test.describe("refresh job", () => {
     await testApi.setClock(daysFromNow(90));
     await testApi.refreshSongDetails();
     await expect.poll(() => seconds(db, added)).toBe(240);
+  });
+
+  test("a swapped link keeps the length, refreshed from its own video", async ({
+    testApi,
+    db,
+  }) => {
+    const { api, base, add } = await band(testApi);
+    const id = await add({
+      title: "Fetched",
+      references: [{ label: "YouTube", value: VIDEO }],
+    });
+    const res = await api.patch(`${base}/${id}`, {
+      data: { references: [{ label: "YouTube", value: VIDEO2 }] },
+    });
+    expect(res.ok()).toBe(true);
+    await expect.poll(() => seconds(db, id)).toBe(215);
+
+    await testApi.setYoutubeVideo({
+      videoId: "fakeVid0001",
+      durationSeconds: 240,
+    });
+    await testApi.setClock(daysFromNow(8));
+    await testApi.refreshSongDetails();
+    await expect.poll(() => seconds(db, id)).toBe(240);
+  });
+
+  test("a deleted length does not return once its link is removed or swapped", async ({
+    testApi,
+    db,
+  }) => {
+    const { api, base, add } = await band(testApi);
+    const references = [{ label: "YouTube", value: VIDEO }];
+    const removed = await add({ title: "Removed", references });
+    const swapped = await add({ title: "Swapped", references });
+    await testApi.setYoutubeLengthFailure(true);
+    await testApi.setClock(daysFromNow(29.5));
+    await testApi.refreshSongDetails();
+    await expect.poll(() => seconds(db, removed)).toBeNull();
+
+    for (const [id, next] of [
+      [removed, []],
+      [swapped, [{ label: "YouTube", value: UNKNOWN_VIDEO }]],
+    ] as const) {
+      const res = await api.patch(`${base}/${id}`, {
+        data: { references: next },
+      });
+      expect(res.ok()).toBe(true);
+    }
+    await testApi.setYoutubeLengthFailure(false);
+    await testApi.setClock(daysFromNow(29.9));
+    await testApi.refreshSongDetails();
+    await expect.poll(() => seconds(db, removed)).toBeNull();
+    await expect.poll(() => seconds(db, swapped)).toBeNull();
   });
 
   test("backs off after a rate limit", async ({ testApi, db }) => {

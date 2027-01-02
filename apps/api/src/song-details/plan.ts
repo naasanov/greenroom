@@ -18,6 +18,29 @@ export const PROVIDER_FIELDS: Record<
   readonly FetchedSongField[]
 > = { spotify: FETCHED_SONG_FIELDS, youtube: ["durationSeconds"] };
 
+const DURATION_MAX = 86_400;
+
+/** A provider length in whole seconds; missing or zero means it gave none. */
+export function providerSeconds(
+  seconds: number | null | undefined,
+): number | null {
+  if (!seconds || seconds < 0) return null;
+  return Math.min(Math.round(seconds), DURATION_MAX) || null;
+}
+
+/** At most `max` code units, never ending in half a surrogate pair. */
+export const clipText = (text: string, max: number): string =>
+  text.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
+
+export const isYoutubeVideoId = (id: string): boolean =>
+  /^[A-Za-z0-9_-]{11}$/.test(id);
+
+/** True while the song holds a length that a video really gave. */
+export const holdsFetchedLength = (
+  claimed: number | null | undefined,
+  current: number | null,
+): boolean => claimed != null && claimed === current;
+
 /** 15 minutes doubling to a day, never shorter than the provider asked for. */
 export function pauseMs(failures: number, retryAfterSeconds = 0): number {
   const doubled = 15 * MINUTE_MS * 2 ** Math.min(failures - 1, 10);

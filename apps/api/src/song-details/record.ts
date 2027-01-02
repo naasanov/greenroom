@@ -18,6 +18,8 @@ import {
   PROVIDER_FIELDS,
   SONG_PROVIDERS,
   editedFields,
+  holdsFetchedLength,
+  isYoutubeVideoId,
   type SongProvider,
 } from "./plan.js";
 
@@ -32,22 +34,21 @@ const pick = (
   fields: readonly FetchedSongField[],
 ): FetchedSongDetails => Object.fromEntries(fields.map((f) => [f, song[f]]));
 
-/** A song's reference rows and the Spotify track and YouTube video it points at. */
-export async function songLinkState(db: Db, song: SongRow) {
+/** The Spotify track and YouTube video a song points at. */
+export async function linkedIds(db: Db, song: SongRow): Promise<LinkedIds> {
   const refs = await db
     .select({ label: songLinks.label, value: songLinks.value })
     .from(songLinks)
     .where(eq(songLinks.songId, song.id))
     .orderBy(asc(songLinks.position), asc(songLinks.id));
   const links = linksFromReferences(refs, song);
-  const ids: LinkedIds = {
+  return {
     spotify:
       links.spotifyTrackId === null
         ? null
         : parseSpotifyId(links.spotifyTrackId),
     youtube: parseYoutubeId(links.youtubeUrl ?? ""),
   };
-  return { refs, ids };
 }
 
 export async function saveRecord(
@@ -78,9 +79,13 @@ export async function recordCreated(
   claim: FetchedSong | undefined,
   filledLength: boolean,
 ): Promise<void> {
-  const { ids } = await songLinkState(db, song);
+  const ids = await linkedIds(db, song);
   for (const provider of SONG_PROVIDERS) {
-    const claimed = claim?.provider === provider ? claim : undefined;
+    const claimed =
+      claim?.provider === provider &&
+      (provider !== "youtube" || isYoutubeVideoId(claim.externalId))
+        ? claim
+        : undefined;
     let externalId = ids[provider];
     let fields: FetchedSongField[] = [];
     if (provider === "spotify") {
@@ -125,31 +130,9 @@ export async function recordImported(
   });
 }
 
-/** True when the song's length was fetched from a video other than `videoId`. */
-export async function lengthFromOtherVideo(
-  db: Db,
-  song: SongRow,
-  videoId: string,
-): Promise<boolean> {
-  const [record] = await db
-    .select()
-    .from(songFetchedDetails)
-    .where(
-      and(
-        eq(songFetchedDetails.songId, song.id),
-        eq(songFetchedDetails.provider, "youtube"),
-      ),
-    );
-  return (
-    !!record &&
-    record.externalId !== videoId &&
-    record.details.durationSeconds === song.durationSeconds
-  );
-}
-
 /**
  * Applies a hand edit, inside its transaction: edited fields leave the records,
- * and a changed link starts a record that claims nothing for the new id.
+ * and a changed link starts an empty record unless a fetched length remains.
  */
 export async function recordEdit(
   db: Db,
@@ -164,7 +147,7 @@ export async function recordEdit(
   const songId = change.before.id;
   const [after] = await db.select().from(songs).where(eq(songs.id, songId));
   if (!after) return;
-  const { ids } = await songLinkState(db, after);
+  const ids = await linkedIds(db, after);
   const edited = editedFields(change.before, change.edit);
   const records = await db
     .select()
@@ -176,11 +159,10 @@ export async function recordEdit(
     const byHand = PROVIDER_FIELDS[provider].every((f) => edited.includes(f));
     const details: FetchedSongDetails = { ...record?.details };
     for (const f of edited) delete details[f];
-    // A fetched length stays tied to its source video when the link goes away.
+    // A fetched length stays tied to its source video when the link changes.
     const keepsSource =
       provider === "youtube" &&
-      "durationSeconds" in details &&
-      details.durationSeconds === after.durationSeconds;
+      holdsFetchedLength(details.durationSeconds, after.durationSeconds);
 
     if (provider === "youtube" && change.filledLength && externalId) {
       await saveRecord(db, {
@@ -190,13 +172,7 @@ export async function recordEdit(
         details: pick(after, ["durationSeconds"]),
         ...stamped(),
       });
-    } else if (
-      externalId !== change.linkedBefore[provider] &&
-      !(
-        keepsSource &&
-        (externalId === null || externalId === record?.externalId)
-      )
-    ) {
+    } else if (externalId !== change.linkedBefore[provider] && !keepsSource) {
       if (externalId) {
         await saveRecord(db, {
           songId,
