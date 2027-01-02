@@ -10,25 +10,16 @@ const DEFAULT_PLACES: PlaceDetails[] = [
     placeId: "fake-place-bowery",
     name: "Bowery Ballroom",
     address: "6 Delancey St, New York, NY 10002, USA",
-    lat: 40.7204,
-    lng: -73.9937,
-    photoUrls: ["https://fake-places.test/photos/bowery-1.jpg"],
   },
   {
     placeId: "fake-place-troubadour",
     name: "The Troubadour",
     address: "9081 Santa Monica Blvd, West Hollywood, CA 90069, USA",
-    lat: 34.0807,
-    lng: -118.3893,
-    photoUrls: ["https://fake-places.test/photos/troubadour-1.jpg"],
   },
   {
     placeId: "fake-place-exit-in",
     name: "Exit/In",
     address: "2208 Elliston Pl, Nashville, TN 37203, USA",
-    lat: 36.1522,
-    lng: -86.8032,
-    photoUrls: [],
   },
 ];
 
@@ -52,9 +43,7 @@ export class FakeGooglePlacesAdapter implements GooglePlacesAdapter {
 
   async getDetails(placeId: string): Promise<PlaceDetailsResult> {
     const p = this.places.get(placeId);
-    return p
-      ? { status: "ok", place: { ...p, photoUrls: [...p.photoUrls] } }
-      : { status: "not-found" };
+    return p ? { status: "ok", place: { ...p } } : { status: "not-found" };
   }
 
   // ---- test controls ----

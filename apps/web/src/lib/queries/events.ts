@@ -40,9 +40,6 @@ export interface PlaceDetails {
   placeId: string;
   name: string;
   address: string;
-  lat: number;
-  lng: number;
-  photoUrls: string[];
 }
 
 export const eventKeys = {

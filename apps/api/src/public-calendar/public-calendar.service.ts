@@ -66,6 +66,7 @@ export class PublicCalendarService {
         startsAt: gigs.startsAt,
         timeZone: gigs.timeZone,
         venueName: gigs.venueName,
+        googlePlaceId: gigs.googlePlaceId,
       })
       .from(gigs)
       .where(
@@ -94,6 +95,7 @@ export class PublicCalendarService {
         date: r.date,
         startTime: r.startsAt ? localTime(r.startsAt, r.timeZone) : null,
         venueName: r.venueName,
+        venueFromGoogle: Boolean(r.venueName && r.googlePlaceId),
       })),
     };
   }

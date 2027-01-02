@@ -150,7 +150,7 @@ A web app for a small local band that plays a handful of gigs. The goal is to re
 # Gig data class (fields)
 - Core/required: title, date & time. A gig can be dropped on the calendar with just these (e.g. a tentative gig) and fleshed out later — most other fields are optional by design, matching how bands actually book ("something that weekend, details TBD").
 - Date & time: start and end, plus a separate call/load-in time (distinct from go-on time — "be there at 6, play at 9").
-- Location/address: searchable via Google Maps / Places API type-ahead rather than manual address entry. (Same integration as the existing venue-photos Maps note — treat as one thing: Places API gives both address search and venue info/photos.)
+- Location/address: searchable via Google Maps / Places API type-ahead rather than manual address entry. Greenroom keeps the venue name, address and place id; it fetches no venue photos and stores no coordinates (decided 2026-12-31). The venue picker, gigs and the public calendar credit Google Maps.
 - Lineup: who in the band is actually playing this gig (not everyone makes every gig).
 - Point of contact: optional — booker / sound person, with phone or email.
 - Setlist, notes (already covered).
@@ -287,6 +287,7 @@ A web app for a small local band that plays a handful of gigs. The goal is to re
 ## Library list
 - Looks like a Spotify playlist: horizontal cards stacked vertically, showing thumbnail, title, artist, and duration.
 - Thumbnail: Spotify album art, else the YouTube thumbnail, else placeholder art. Users can optionally upload their own image.
+- **Provider credits (decided 2026-12-31):** wherever Spotify cover art or song details show, the Spotify logo links back to the song; YouTube thumbnails are labelled YouTube. A terms page links YouTube's Terms of Service and the privacy page mentions YouTube.
 - Cards must look good with only a title filled in.
 
 ## Song detail sheet

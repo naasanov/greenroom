@@ -160,7 +160,7 @@ async function main(): Promise<void> {
   const preds = await places.autocomplete("bowery");
   assert.equal(preds.length, 1);
   const pd = await places.getDetails(preds[0]?.placeId ?? "");
-  assert.ok(pd.status === "ok" && pd.place.photoUrls.length > 0);
+  assert.ok(pd.status === "ok" && pd.place.address.length > 0);
   assert.equal((await places.getDetails("nope")).status, "not-found");
 
   // spotify

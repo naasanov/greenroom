@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { SongCredit } from "@/components/library/song-credit";
 import {
   EXPORT_PARAMS,
   ExportDialog,
@@ -300,6 +301,7 @@ export function SetlistSection({
                     >
                       <SongLine song={song} hideDuration />
                     </div>
+                    <SongCredit song={item} />
                     <SongChordsLink
                       bandId={builder.bandId}
                       songId={item.songId}

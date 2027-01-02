@@ -4,6 +4,7 @@ import { Music2 } from "lucide-react";
 import type { SongCandidate } from "@greenroom/shared";
 import { Thumbnail } from "@/components/app/list-card";
 import { Button } from "@/components/ui/button";
+import { SONG_ART_RADIUS, SongCredit } from "./song-credit";
 import { formatDuration } from "./song-utils";
 
 /**
@@ -28,7 +29,7 @@ export function CandidatePreview({
       <Thumbnail
         src={candidate.imageUrl}
         seed={candidate.title}
-        className="size-40 rounded-2xl"
+        className={`size-40 ${SONG_ART_RADIUS}`}
         icon={<Music2 className="size-14 opacity-70" />}
       />
       <div className="flex min-w-0 flex-col gap-0.5">
@@ -42,6 +43,9 @@ export function CandidatePreview({
             Already in your library
           </p>
         ) : null}
+      </div>
+      <div className="flex justify-center empty:hidden">
+        <SongCredit song={candidate} variant="logo" />
       </div>
       <div className="flex w-full flex-col gap-2">
         <Button type="button" size="lg" onClick={onConfirm}>

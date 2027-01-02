@@ -2,6 +2,7 @@
 
 import { Loader2, MapPin, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { GoogleMapsCredit } from "@/components/app/provider-credit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -15,23 +16,19 @@ export interface PlaceValue {
   venueName: string;
   address: string;
   googlePlaceId: string;
-  lat: number | null;
-  lng: number | null;
 }
 
 export const EMPTY_PLACE: PlaceValue = {
   venueName: "",
   address: "",
   googlePlaceId: "",
-  lat: null,
-  lng: null,
 };
 
 const DEBOUNCE_MS = 250;
 
 /**
  * Venue field with Places type-ahead. Typing sets a free-text venue name; picking
- * a suggestion fills the name, address, place id and coordinates.
+ * a suggestion fills the name, address and place id.
  */
 export function PlacePicker({
   bandId,
@@ -64,7 +61,7 @@ export function PlacePicker({
       ? (suggestions.data ?? [])
       : [];
   const open = options.length > 0;
-  const listRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   // Brings the suggestions above the drawer's sticky footer as they appear.
   useEffect(() => {
     if (open) listRef.current?.scrollIntoView({ block: "nearest" });
@@ -87,8 +84,6 @@ export function PlacePicker({
         venueName: place.name,
         address: place.address,
         googlePlaceId: place.placeId,
-        lat: place.lat,
-        lng: place.lng,
       });
       setQuery("");
       setActive(-1);
@@ -159,38 +154,41 @@ export function PlacePicker({
         ) : null}
       </div>
       {open ? (
-        <ul
+        <div
           ref={listRef}
-          id={listId}
-          role="listbox"
-          aria-label="Venue suggestions"
           className="scroll-mb-28 overflow-hidden rounded-xl border bg-popover shadow-soft"
         >
-          {options.map((o, i) => (
-            <li
-              key={o.placeId}
-              id={`${listId}-${i}`}
-              role="option"
-              aria-selected={i === active}
-              // mousedown keeps focus in the input so blur does not close the list first.
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => void pick(o.placeId)}
-              className={cn(
-                "flex min-h-11 cursor-pointer items-center gap-2 px-3 py-2 text-sm",
-                i === active ? "bg-accent" : "hover:bg-muted",
-              )}
-            >
-              <MapPin className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1">{o.description}</span>
-            </li>
-          ))}
-        </ul>
+          <ul id={listId} role="listbox" aria-label="Venue suggestions">
+            {options.map((o, i) => (
+              <li
+                key={o.placeId}
+                id={`${listId}-${i}`}
+                role="option"
+                aria-selected={i === active}
+                // mousedown keeps focus in the input so blur does not close the list first.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void pick(o.placeId)}
+                className={cn(
+                  "flex min-h-11 cursor-pointer items-center gap-2 px-3 py-2 text-sm",
+                  i === active ? "bg-accent" : "hover:bg-muted",
+                )}
+              >
+                <MapPin className="size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1">{o.description}</span>
+              </li>
+            ))}
+          </ul>
+          <GoogleMapsCredit className="justify-end border-t" />
+        </div>
       ) : null}
       {value.address ? (
         <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
           <MapPin className="mt-0.5 size-3.5 shrink-0" />
           {value.address}
         </p>
+      ) : null}
+      {value.googlePlaceId && !open ? (
+        <GoogleMapsCredit className="-mt-2 -ml-2.5 self-start" />
       ) : null}
       {failed ? (
         <p role="alert" className="text-xs text-destructive">

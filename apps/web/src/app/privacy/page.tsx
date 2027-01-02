@@ -24,7 +24,7 @@ export default function PrivacyPage() {
         Privacy Policy
       </h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        Last updated October 26, 2026
+        Last updated January 1, 2027
       </p>
 
       <div className="mt-8 space-y-8 leading-relaxed text-foreground/90 [&_h2]:mb-2 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-foreground [&_p+p]:mt-3">
@@ -71,6 +71,42 @@ export default function PrivacyPage() {
             We do not sell data, use it for ads, or let humans read it except
             for security, legal compliance, or with your permission to debug a
             problem.
+          </p>
+        </section>
+
+        <section>
+          <h2>YouTube</h2>
+          <p>
+            Greenroom uses YouTube API Services. It looks up the title, channel,
+            length and thumbnail of a video you add, and your band sees what you
+            save.
+          </p>
+          <p>
+            If you connect YouTube, Greenroom stores that sign-in, encrypted,
+            and the account&apos;s email, to save playlists to your account.
+            Disconnecting in settings deletes them. You can also revoke access
+            on the{" "}
+            <a
+              href="https://security.google.com/settings/security/permissions"
+              className={linkClass}
+            >
+              Google security settings page
+            </a>
+            .
+          </p>
+          <p>
+            The{" "}
+            <a
+              href="http://www.google.com/policies/privacy"
+              className={linkClass}
+            >
+              Google Privacy Policy
+            </a>{" "}
+            and the{" "}
+            <Link href="/terms" className={linkClass}>
+              Greenroom Terms of Use
+            </Link>{" "}
+            also apply.
           </p>
         </section>
 

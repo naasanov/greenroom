@@ -53,6 +53,7 @@ export function ListCard({
   meta,
   thumbnail,
   thumbnailIcon,
+  thumbnailClassName,
   draggable: showHandle,
   handleProps,
   checked,
@@ -66,6 +67,7 @@ export function ListCard({
   meta?: string;
   thumbnail?: string | null;
   thumbnailIcon?: ReactNode;
+  thumbnailClassName?: string;
   /** Shows a leading drag handle (wire `handleProps` to dnd-kit later). */
   draggable?: boolean;
   handleProps?: HTMLAttributes<HTMLButtonElement>;
@@ -108,7 +110,12 @@ export function ListCard({
         aria-pressed={checked}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-0.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default"
       >
-        <Thumbnail src={thumbnail} seed={title} icon={thumbnailIcon} />
+        <Thumbnail
+          src={thumbnail}
+          seed={title}
+          icon={thumbnailIcon}
+          className={thumbnailClassName}
+        />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-[0.95rem] leading-snug font-semibold">
             {title}

@@ -150,6 +150,7 @@ test("the response never leaks private fields", async ({ testApi, db }) => {
       "date",
       "startTime",
       "title",
+      "venueFromGoogle",
       "venueName",
     ]);
   }

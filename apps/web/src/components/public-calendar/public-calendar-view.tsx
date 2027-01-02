@@ -17,6 +17,8 @@ import {
   type PublicCalendarGig,
 } from "@greenroom/shared";
 import { BandAvatar } from "@/components/app/band-switcher";
+import { LegalLinks } from "@/components/app/legal-links";
+import { GoogleMapsCredit } from "@/components/app/provider-credit";
 import { Brand } from "@/components/onboarding/auth-layout";
 import { dayLabel, time12 } from "@/components/events/time";
 import { isApiError } from "@/lib/api";
@@ -77,6 +79,7 @@ export function PublicCalendarView() {
         ) : (
           <Loaded data={q.data} />
         )}
+        <LegalLinks />
       </div>
     </main>
   );
@@ -186,6 +189,13 @@ function When({ gig }: { gig: PublicCalendarGig }) {
   return gig.startTime ? time12(gig.startTime) : "Time to be announced";
 }
 
+/** One Google Maps credit under a list with any venue picked from Places. */
+function VenueCredit({ gigs }: { gigs: PublicCalendarGig[] }) {
+  return gigs.some((g) => g.venueFromGoogle) ? (
+    <GoogleMapsCredit className="justify-end" />
+  ) : null;
+}
+
 function ShowList({ gigs }: { gigs: PublicCalendarGig[] }) {
   if (!gigs.length) {
     return (
@@ -198,24 +208,27 @@ function ShowList({ gigs }: { gigs: PublicCalendarGig[] }) {
     );
   }
   return (
-    <ul data-testid="public-calendar-list" className="flex flex-col gap-2">
-      {gigs.map((g, i) => (
-        <li
-          key={`${g.date}-${i}`}
-          data-testid="public-gig"
-          className="flex flex-col gap-0.5 rounded-2xl border bg-card p-4 shadow-soft"
-        >
-          <span className="text-xs font-medium text-muted-foreground">
-            {dayLabel(g.date)}
-          </span>
-          <span className="font-semibold">{g.title}</span>
-          <span className="text-sm text-muted-foreground">
-            <When gig={g} />
-            {g.venueName ? ` at ${g.venueName}` : ""}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col">
+      <ul data-testid="public-calendar-list" className="flex flex-col gap-2">
+        {gigs.map((g, i) => (
+          <li
+            key={`${g.date}-${i}`}
+            data-testid="public-gig"
+            className="flex flex-col gap-0.5 rounded-2xl border bg-card p-4 shadow-soft"
+          >
+            <span className="text-xs font-medium text-muted-foreground">
+              {dayLabel(g.date)}
+            </span>
+            <span className="font-semibold">{g.title}</span>
+            <span className="text-sm text-muted-foreground">
+              <When gig={g} />
+              {g.venueName ? ` at ${g.venueName}` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <VenueCredit gigs={gigs} />
+    </div>
   );
 }
 
@@ -326,6 +339,7 @@ function ShowMonth({ gigs }: { gigs: PublicCalendarGig[] }) {
           No shows this month.
         </p>
       )}
+      <VenueCredit gigs={monthGigs} />
     </div>
   );
 }

@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { ExportDialog, useExportReturn } from "./export-dialog";
 import { ImportDialog } from "./import-dialog";
 import { SortMenu } from "./sort-menu";
+import { SONG_ART_RADIUS, SongCredit } from "./song-credit";
 import { SongSheet, type SheetTarget } from "./song-sheet";
 import { formatDuration, loadSort, songArt } from "./song-utils";
 import { useDebounced } from "./use-debounced";
@@ -205,6 +206,8 @@ export function LibraryView({ bandId }: { bandId: string }) {
                     subtitle={s.artist ?? undefined}
                     meta={formatDuration(s.durationSeconds) ?? undefined}
                     thumbnail={songArt(s)}
+                    thumbnailClassName={SONG_ART_RADIUS}
+                    trailing={<SongCredit song={s} />}
                     selected={s.id === selectedId}
                     onClick={() => selectSong(s.id)}
                   />

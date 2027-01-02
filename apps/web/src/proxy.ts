@@ -7,6 +7,7 @@ const PUBLIC_PREFIXES = [
   "/showcase",
   "/status",
   "/privacy",
+  "/terms",
   "/u/",
   "/c/",
 ];

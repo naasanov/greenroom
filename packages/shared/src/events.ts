@@ -33,8 +33,6 @@ const gigFields = {
   venueName: z.string().trim().max(200).nullable(),
   address: z.string().trim().max(500).nullable(),
   googlePlaceId: z.string().trim().max(300).nullable(),
-  lat: z.number().min(-90).max(90).nullable(),
-  lng: z.number().min(-180).max(180).nullable(),
   contactName: z.string().trim().max(200).nullable(),
   contactPhone: z.string().trim().max(50).nullable(),
   contactEmail: z.string().trim().email().max(254).nullable(),
@@ -53,8 +51,6 @@ export const createGigSchema = z.object({
   venueName: gigFields.venueName.optional(),
   address: gigFields.address.optional(),
   googlePlaceId: gigFields.googlePlaceId.optional(),
-  lat: gigFields.lat.optional(),
-  lng: gigFields.lng.optional(),
   contactName: gigFields.contactName.optional(),
   contactPhone: gigFields.contactPhone.optional(),
   contactEmail: gigFields.contactEmail.optional(),
@@ -85,8 +81,6 @@ export interface Gig {
   venueName: string | null;
   address: string | null;
   googlePlaceId: string | null;
-  lat: number | null;
-  lng: number | null;
   contactName: string | null;
   contactPhone: string | null;
   contactEmail: string | null;
@@ -293,6 +287,8 @@ export interface GigEvent {
   endsAt: string | null;
   timeZone: string;
   venueName: string | null;
+  /** The venue name was picked from Google Places, which the UI credits. */
+  venueFromGoogle: boolean;
   /** User ids of the people in the gig's lineup. */
   lineupUserIds: string[];
 }

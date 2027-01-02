@@ -110,8 +110,6 @@ test("gig: minimal create, full create, patch, get", async ({ testApi }) => {
         venueName: "Bowery Ballroom",
         googlePlaceId: "fake-place-bowery",
         address: "6 Delancey St",
-        lat: 40.72,
-        lng: -73.99,
         contactName: "Sam",
         contactPhone: "555-0100",
         contactEmail: "sam@example.com",
@@ -128,8 +126,9 @@ test("gig: minimal create, full create, patch, get", async ({ testApi }) => {
     startTime: "21:00",
     endTime: "00:30",
     showOnPublicCalendar: false,
-    lat: 40.72,
   });
+  expect(full).not.toHaveProperty("lat");
+  expect(full).not.toHaveProperty("lng");
 
   const patched = await (
     await api.patch(`/bands/${bandId}/gigs/${full.id}`, {
@@ -188,9 +187,6 @@ test("gig: validation", async ({ testApi }) => {
     (
       await post({ title: "x", date: "2026-12-05", timeZone: "Mars/Base" })
     ).status(),
-  ).toBe(400);
-  expect(
-    (await post({ title: "x", date: "2026-12-05", lat: 120 })).status(),
   ).toBe(400);
 });
 
@@ -1425,7 +1421,6 @@ test("places: autocomplete and details through the adapter", async ({
   expect(await det.json()).toMatchObject({
     placeId: "fake-place-bowery",
     name: "Bowery Ballroom",
-    lat: 40.7204,
   });
   expect((await api.get(`/bands/${bandId}/places/nope`)).status()).toBe(404);
   expect((await api.get(`/bands/${bandId}/places/autocomplete`)).status()).toBe(

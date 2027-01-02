@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useChordsIndex } from "@/lib/queries/chords";
 import type { SongSummary } from "@greenroom/shared";
 import { Thumbnail } from "@/components/app/list-card";
+import { SONG_ART_RADIUS } from "@/components/library/song-credit";
 import { formatDuration, songArt } from "@/components/library/song-utils";
 import type { SetlistSong } from "@/lib/queries/setlists";
 import { cn } from "@/lib/utils";
@@ -62,7 +63,7 @@ export function SongLine({
       <Thumbnail
         src={song.imageUrl}
         seed={song.title}
-        className="size-10 rounded-lg"
+        className={cn("size-10", SONG_ART_RADIUS)}
         icon={<Music2 className="size-4 opacity-70" />}
       />
       <span className="flex min-w-0 flex-1 flex-col text-left">

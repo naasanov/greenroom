@@ -5,6 +5,7 @@ import { ExternalLink, Loader2, Pencil, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CreateGig, Gig } from "@greenroom/shared";
 import { BottomDrawer } from "@/components/app/bottom-drawer";
+import { GoogleMapsCredit } from "@/components/app/provider-credit";
 import {
   ConfirmDialog,
   DiscardChangesDialog,
@@ -187,6 +188,9 @@ function GigDetails({
                       </span>
                     ) : null}
                   </span>
+                  {gig.googlePlaceId ? (
+                    <GoogleMapsCredit className="-ml-2.5" />
+                  ) : null}
                 </Fact>
               ) : null}
               {hasContact ? (
